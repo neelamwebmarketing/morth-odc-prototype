@@ -1,0 +1,26 @@
+// Questions for Varun. "on" = screens where the question shows.
+window.QUESTIONS = [
+ {id:"g1", group:"Scope", on:["*"], q:"Is V1 standalone only, with tendered / repeat corridors (and 4D) in a later phase? The requirement brief says so; page 14 shows both tracks."},
+ {id:"g2", group:"Scope", on:["*"], q:"Design data: keep real JM Baxi vehicle numbers and documents, or anonymise all personal and vehicle identifiers as the brief asks?"},
+ {id:"g3", group:"Scope", on:["*"], q:"Who prepared the 16 Dec realigned screen set, and is it the version you want us to follow?"},
+ {id:"s1a", group:"1 · Cargo scope", on:["1A","1B"], q:"Declared value per car: ₹ 7.43 Cr (page 13) or ₹ 9.80 Cr (16 Dec set)?"},
+ {id:"s1b", group:"1 · Cargo scope", on:["1A","1B"], q:"Which invoice and packing-list fields are mandatory, and which document wins if they disagree?"},
+ {id:"s2a", group:"2 · Commerce & movement", on:["2A","2B"], q:"Does the movement type replace the 'Upload permit Now / At handoff' choice we agreed on 26 Nov, for every client?"},
+ {id:"s2b", group:"2 · Commerce & movement", on:["2A","2B"], q:"In V1, should the Maker see the movement-type choice, or should a new MoRTH inspection start straight as standalone?"},
+ {id:"s3a", group:"3 · Planning documents", on:["3A","3B"], q:"Is the separate route survey step (agreed 24 Nov) dropped, with the survey as document 2 of 5?"},
+ {id:"s3b", group:"3 · Planning documents", on:["3A","3B"], q:"Are all five planning documents mandatory for every standalone cargo, or are some conditional?"},
+ {id:"s3c", group:"3 · Planning documents", on:["3A","3B","4C"], q:"CG missing on the OEM drawing: keep Cannot assess / Hold (our rule), or allow an assumed geometric centre as Provisional (lashing method)?"},
+ {id:"s4a1", group:"4A · Route", on:["4AA","4AB","6B"], q:"End point: the permit says LBS Marg, Thane West; route survey p.39 says Teen Hath Naka; LR and challan say Gaimukh. Which is right?"},
+ {id:"s4a2", group:"4A · Route", on:["4AA","4AB"], q:"The 19.284 N coordinate problem: page 13 puts it on the end point (p.39), the 16 Dec set on point 3. Which?"},
+ {id:"s4b1", group:"4B · Assets", on:["4BA","4BB","5R"], q:"Puller and trailer fitness: expired on Vahan (page 13), or renewed and accepted by the Checker on 01 Nov (16 Dec set)?"},
+ {id:"s4b2", group:"4B · Assets", on:["4BB","4D"], q:"On tendered projects, are crane, puller and trailer papers checked once per contract or for every movement?"},
+ {id:"s4b3", group:"4B · Assets", on:["4BA","4BB","4C"], q:"Unloading crane: the method statement says 200 t and 400 t cranes, the crane papers name ZAT5500H. Which applies?"},
+ {id:"s4c1", group:"4C · Engineering", on:["4C"], q:"Car width: 3.4 m (coach table p.2) or 3.20 m (lashing calculation p.26)?"},
+ {id:"s4c2", group:"4C · Engineering", on:["4C"], q:"Formulas, standards and limits for the five safety checks (sideways stability, forward and braking, hold-down, tipping, rollover). Is the lashing method the engine for MoRTH V1?"},
+ {id:"s4c3", group:"4C · Engineering", on:["4C","5I"], q:"Loaded height: declared only (our rule: no on-site measuring), or re-measured at P01 as the brief says?"},
+ {id:"s5a", group:"5 · Inspection & release", on:["5I","5S","5R","6A","6B"], q:"Is the binding release decided at Stage 5 (as drawn), or after the Stage 6 handoff?"},
+ {id:"s5b", group:"5 · Inspection & release", on:["5I","5R"], q:"Journey control (P01 → P02, breakdowns): inside Stage 5, or under Platform › Tracking after handoff?"},
+ {id:"s5c", group:"5 · Inspection & release", on:["5I"], q:"Unloading inspection (reverse of loading): inside the same standalone case?"},
+ {id:"s6a", group:"6 · Handoff", on:["6A","6B"], q:"If release is pending, should handoff be blocked (as drawn) or only show a warning?"},
+ {id:"s6b", group:"6 · Handoff", on:["6B"], q:"Keep the chain-certificate line in the handoff checklist? It is on page 13 but not in the 16 Dec set."}
+];

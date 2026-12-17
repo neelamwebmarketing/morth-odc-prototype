@@ -1,0 +1,59 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex,nofollow">
+<title>MoRTH ODC · six stages · prototype for review</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body class="home">
+<div class="bar">
+  <a class="brand" href="#" title="Overview">MoRTH ODC · review</a>
+  <div class="seg" role="group" aria-label="Track"><button id="trA" class="on">Standalone · V1</button><button id="trB">Tendered · later</button></div>
+  <div class="nav"><button id="prev" aria-label="Previous screen">←</button><span id="count"></span><button id="next" aria-label="Next screen">→</button></div>
+  <button id="qhere" hidden></button>
+  <span class="spacer"></span>
+  <button class="tool" id="hsbtn" aria-pressed="false" title="Show clickable areas (H)">Clickable areas</button>
+  <a class="tool" id="fig" target="_blank" rel="noopener" href="https://www.figma.com/design/kwAZtIks35Sc8Rh6leW81U/iCargoFinsure?node-id=2889-15101">Open in Figma</a>
+  <button class="tool" id="qbtn">Questions for Varun</button>
+</div>
+
+<section class="homepage">
+  <h1>MoRTH ODC · six stages, two tracks</h1>
+  <p class="lead">A clickable version of Figma page 14. Every screen is the Figma frame itself; buttons, stage steps, 4A–4D tabs and the movement-type cards are clickable. Open questions sit in the panel on the right, so you can answer while you click through.</p>
+  <div class="cards">
+    <div class="card"><span class="tag">V1 · first</span><h2>Standalone move</h2><p>One cargo, one route, one MoRTH permit, one movement. The permit is document 5 at Stage 3 and is compared with the route survey at 4A. 10 screens.</p><button class="start" data-start="A">Start standalone</button></div>
+    <div class="card"><span class="tag later">Later phase</span><h2>Tendered · repeat corridor</h2><p>JM Baxi Metro Line 4A. Many movements on one corridor; one permit per movement at Stage 6; 4D Movement register. 11 screens, real data.</p><button class="start sec" data-start="B">Start tendered</button></div>
+  </div>
+  <div class="how"><strong>How to review</strong>
+    <ul>
+      <li>Use the buttons on the screen, or ← → on the keyboard. Press H to see what's clickable.</li>
+      <li>Switch track at the top to compare the same step on both tracks.</li>
+      <li>Standalone values are <em>sample data</em>, labelled on screen. 4C and Stage 5 use the tendered example on both tracks for now.</li>
+      <li>Type answers in <strong>Questions for Varun</strong>, then press <em>Copy answers</em> and send them to Neelam. Answers stay in this browser only.</li>
+    </ul>
+  </div>
+  <div class="how"><strong>Rules on every screen</strong>
+    <ul>
+      <li>A cross-check shows only when both documents exist; otherwise "Not compared yet".</li>
+      <li>No e-way bill before Stage 6. Crane, puller and trailer papers only in 4B. 4C comes before inspection.</li>
+      <li>Release is decided at Stage 5; handoff never changes it. Calculation, evidence and release stay separate results.</li>
+      <li>Unknown values show as "Needs source", never filled in. Conflicts between documents are shown, never hidden.</li>
+    </ul>
+  </div>
+</section>
+
+<main><div id="screen"><div id="shared" hidden>Standalone version not drawn yet: this screen shows the tendered example (JM Baxi). The layout is the same.</div><img id="shot" alt=""><div id="hs"></div></div></main>
+
+<aside class="drawer" aria-label="Questions for Varun">
+  <header><h2>Questions for Varun</h2><button class="x" id="qclose" aria-label="Close">×</button></header>
+  <div id="qlist"></div>
+  <footer><span id="qcount"></span><button class="start" id="copy">Copy answers</button></footer>
+</aside>
+<div id="toast" role="status"></div>
+<script src="screens.js"></script>
+<script src="questions.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
