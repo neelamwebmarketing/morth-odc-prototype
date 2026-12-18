@@ -120,15 +120,20 @@
     pages.forEach(function (page) {
       var start = page.lines.findIndex(function (line) { return /DESCRIPTION OF GOODS/i.test(line); });
       if (start < 0) return;
+      var pending = "";
       for (var i = start + 1; i < page.lines.length; i++) {
         var line = page.lines[i];
         if (/^\s*TOTAL\b/i.test(line) || /TOTAL FULL CIF VALUE/i.test(line)) break;
-        var item = line.match(/^(.+?)\s+([\d,]+)\s+(UNITS?|SETS?|PKG|PACKAGES?|COPIES|PCS)\b/i);
+        var combined = (pending + " " + line).replace(/\s+/g, " ").trim();
+        var item = combined.match(/^(.+?)\s+([\d,]+)\s+(UNITS?|SETS?|PKG|PACKAGES?|COPIES|PCS)\b/i);
         if (item) {
           var description = item[1].replace(/\s+/g, " ").replace(/[;,]+$/, "").trim();
           if (description && !items.some(function (existing) { return existing.name.toLowerCase() === description.toLowerCase(); })) {
             items.push({ name: description, quantity: cleanNumber(item[2]), unit: item[3].toLowerCase(), page: page.number });
           }
+          pending = "";
+        } else {
+          pending = combined;
         }
       }
     });
