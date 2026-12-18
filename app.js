@@ -108,8 +108,6 @@
 
   function firstMatch(pages, regex) {
     for (var i = 0; i < pages.length; i++) {
-      // PDF.js can split table labels and values into separate text runs.
-      // Search the normalised page text, not individual visual lines.
       var text = String(pages[i].text || "").replace(/\s+/g, " ").trim();
       var match = text.match(regex);
       if (match) return { match: match, page: pages[i].number, line: text };
@@ -118,10 +116,12 @@
   }
 
   function findTotalLine(pages) {
-    return firstMatch(
-      pages,
-      /\bTOTAL\s+([\d,]+)\s+PACKAGES?\s+([\d,]+(?:\.\d{1,2})?)\s+([\d,]+(?:\.\d{1,2})?)\s+([\d,]+(?:\.\d{1,2})?)/i
-    );
+    for (var i = 0; i < pages.length; i++) {
+      var text = String(pages[i].text || "").replace(/\s+/g, " ").trim();
+      var match = text.match(/\bTOTAL\b[\s\S]{0,90}?([\d,]+)\s+PACKAGES?\s+([\d,]+(?:\.\d{1,2})?)\s+([\d,]+(?:\.\d{1,2})?)\s+([\d,]+(?:\.\d{1,2})?)/i);
+      if (match) return { match: match, page: pages[i].number, line: text };
+    }
+    return null;
   }
 
   function getPositionedClusters(page) {
@@ -208,60 +208,42 @@
 
   function extractLineItems(pages, documentType) {
     var items = [];
-    var headerPattern = /DESCRIPTION OF GOODS[\s\S]{0,250}?(?:AMOUNT\\s*\\([A-Z]{3}\\)|VOLUME\s*\(CBM\))/i;
-    var rowPattern = documentType === "invoice"
-      ? /([\d,]+)\s+(UNITS?|SETS?|PKG|PACKAGES?|COPIES|PCS)\s+([\d,]+(?:\.\d{1,2})?)\s+([\d,]+(?:\.\d{1,2})?)/gi
-      : /([\d,]+)\s+(UNITS?|SETS?|PKG|PACKAGES?|COPIES|PCS)\s+([\d,]+(?:\.\d{1,2})?)\s+([\d,]+(?:\.\d{1,2})?)\s+([\d,]+(?:\.\d{1,2})?)\s+([\d,]+(?:\.\d{1,2})?)/gi;
-
     pages.forEach(function (page) {
-      var text = String(page.text || "").replace(/\s+/g, " ").trim();
-      var header = headerPattern.exec(text);
-      if (!header) return;
-
-      var section = text.slice(header.index + header[0].length);
-      var endPattern = documentType === "invoice"
-        ? /\bTOTAL\s+FULL\s+CIF\s+VALUE\b/i
-        : /\bTOTAL\s+[\d,]+\s+PACKAGES?\b/i;
-      var end = endPattern.exec(section);
-      if (end) section = section.slice(0, end.index);
-
-      rowPattern.lastIndex = 0;
-      var cursor = 0;
-      var match;
-      while ((match = rowPattern.exec(section)) !== null) {
-        var description = section.slice(cursor, match.index).replace(/\s+/g, " ").trim();
-        cursor = rowPattern.lastIndex;
-
-        // The source PDF sometimes wraps a long description after its numeric
-        // row. Keep that continuation with the preceding item where recognisable.
-        var continuation = description.match(/^(CHARGE,\s*NO COMMERCIAL VALUE\)\s*)(.*)$/i);
-        if (continuation && items.length) {
-          items[items.length - 1].name += " " + continuation[1].trim();
-          description = continuation[2];
+      var pending = "";
+      page.lines.forEach(function (line) {
+        var text = String(line || "").replace(/\s+/g, " ").trim();
+        if (!text || /^DESCRIPTION OF GOODS/i.test(text) || /^TOTAL\b/i.test(text) || /^TOTAL FULL CIF VALUE/i.test(text)) return;
+        var match = text.match(/^(.+?)\s+([\d,]+)\s+(UNITS?|SETS?|PKG|PACKAGES?|COPIES|PCS)\b(?:\s+(.+))?$/i);
+        if (match) {
+          if (pending) {
+            items.push({ name: pending, quantity: null, unit: null, page: page.number, continuation: true });
+            pending = "";
+          }
+          var name = (match[1] || "").replace(/[;,]+\s*$/, "").trim();
+          if (name) {
+            items.push({
+              name: name,
+              quantity: cleanNumber(match[2]),
+              unit: match[3].toLowerCase(),
+              page: page.number,
+              trailing: match[4] || ""
+            });
+          }
+          return;
         }
-
-        description = description.replace(/^[\s,;]+|[\s,;]+$/g, "");
-        if (!description || /^\d+$/.test(description)) continue;
-
-        items.push({
-          name: description,
-          quantity: cleanNumber(match[1]),
-          unit: match[2].toLowerCase(),
-          page: page.number,
-          unitValue: cleanNumber(match[3]),
-          rowValue: cleanNumber(match[4])
-        });
-      }
-
-      // Text that follows the final numeric row is often a wrapped description,
-      // especially in packing lists. Preserve it with the final line item.
-      var trailingDescription = section.slice(cursor).replace(/\s+/g, " ").trim();
-      if (trailingDescription && items.length) {
-        items[items.length - 1].name += " " + trailingDescription;
-      }
+        if (/^\(?\d/.test(text) && items.length) return;
+        if (items.length && documentType === "packing-list") {
+          items[items.length - 1].name = (items[items.length - 1].name + " " + text).replace(/\s+/g, " ").trim();
+        } else if (!items.length) {
+          pending = (pending + " " + text).trim();
+        }
+      });
     });
-
-    return items;
+    return items.filter(function (item) { return !item.continuation; }).map(function (item) {
+      if (item.trailing) item.name = (item.name + " " + item.trailing).trim();
+      delete item.trailing;
+      return item;
+    });
   }
 
   function extractDimensions(pages) {
@@ -280,73 +262,74 @@
     var match = text.match(pattern);
     if (!match) return null;
     var value = match[1];
-    (stripPatterns || []).forEach(function (pattern) { value = value.replace(pattern, " "); });
-    value = value.replace(/\\s+/g, " ").replace(/^[:;,.\\s]+|[:;,.\\s]+$/g, "").trim();
+    (stripPatterns || []).forEach(function (stripPattern) { value = value.replace(stripPattern, " "); });
+    value = value.replace(/\s+/g, " ").replace(/^[:;,. \t]+|[:;,. \t]+$/g, "").trim();
     return value || null;
   }
 
   function extractInvoiceMeta(data) {
     var text = data.fullText || "";
-    var consignee = extractLabeledBlock(text, "Consignee:", "Remarks:|NOTIFY\\s+PARTY:", [/L\\/C\\s+No\\.[\\s\\S]*$/i]);
-    var notifyParty = extractLabeledBlock(text, "NOTIFY PARTY:", "Port of Loading:|Vessel & Voyage:", [/Incoterms:[\\s\\S]*$/i, /Booking No\\.[\\s\\S]*$/i, /B\\/L No\\.[\\s\\S]*$/i]);
-    var portLoading = extractLabeledBlock(text, "Port of Loading:", "Place of Delivery:|Vessel & Voyage:", []);
+    var consignee = extractLabeledBlock(text, "Consignee:", "Remarks:|NOTIFY\\s+PARTY:", [/L\/C\s+No\.[\s\S]*$/i]);
+    var notifyParty = extractLabeledBlock(text, "NOTIFY PARTY:", "Port of Loading:|Vessel & Voyage:", [/Incoterms:[\s\S]*$/i, /Booking No\.[\s\S]*$/i, /B\/L No\.[\s\S]*$/i]);
+    var portLoading = extractLabeledBlock(text, "Port of\\s+Loading:", "Place of Delivery:|Vessel & Voyage:", []);
     var placeDelivery = extractLabeledBlock(text, "Place of Delivery:", "Shipping Mark:|Vessel & Voyage:", []);
-    var incoterms = firstMatch(data.pages, /\\bIncoterms?\\s*:\\s*([A-Z]{3}[^\\n]*)/i);
-    return { consignee: consignee, notifyParty: notifyParty, portLoading: portLoading, placeDelivery: placeDelivery, incoterms: incoterms ? incoterms.match[1].trim() : null };
+    var incoterms = firstMatch(data.pages, /\bIncoterms?\s*:\s*([A-Z]{3}[^\n]*)/i);
+    return {
+      consignee: consignee,
+      notifyParty: notifyParty,
+      portLoading: portLoading,
+      placeDelivery: placeDelivery,
+      incoterms: incoterms ? incoterms.match[1].trim() : null
+    };
   }
+
   function extractInvoice(data) {
     var pages = data.pages;
-    var text = data.fullText;
-    var currencyMatch = text.match(/\\b(?:AMOUNT|UNIT PRICE)\\s*\\(([A-Z]{3})\\)/i);
+    var text = data.fullText || "";
+    var currencyMatch = text.match(/\b(?:AMOUNT|UNIT PRICE)\s*\(([A-Z]{3})\)/i);
     var currency = currencyMatch ? currencyMatch[1].toUpperCase() : null;
-    var table = parsePositionedTable(pages, "invoice");
-    var items = table.items || [];
-    var total = table.total || null;
-    var hsn = firstMatch(pages, /\\b(?:HSN|HS CODE|H\\.S\\. CODE)\\s*[:#-]?\\s*([A-Z0-9.-]+)/i);
+    var total = firstMatch(pages, /\bTOTAL\s+FULL\s+CIF\s+VALUE\s*:?\s*([\d,]+)\s+PACKAGES?\s+([\d,]+(?:\.\d{1,2})?)/i);
+    var packageMatch = total ? total.match : null;
+    var items = extractLineItems(pages, "invoice");
+    var hsn = firstMatch(pages, /\b(?:HSN|HS CODE|H\.S\. CODE)\s*[:#-]?\s*([A-Z0-9.-]+)/i);
     var dimensions = extractDimensions(pages);
-    var gross = firstMatch(pages, /\\b(?:TOTAL\\s+)?(?:GROSS\\s+WEIGHT|TOTAL\\s+G\\.?W\\.?T\\.?)\\s*[:\\-]?\\s*([\\d,]+(?:\\.\\d+)?)\\s*(KG|KGS|T|TONNES?)\\b/i);
-    var invoiceId = firstMatch(pages, /\\bPI[\\w/-]+\\b/i);
-    var cargoValue = total && total.cargoValue ? {
-      value: (currency ? currency + " " : "") + total.cargoValue.value,
-      number: total.cargoValue.number,
-      currency: currency,
-      page: total.cargoValue.page
-    } : null;
-
+    var gross = firstMatch(pages, /\b(?:TOTAL\s+)?(?:GROSS\s+WEIGHT|TOTAL\s+G\.?W\.?T\.?)\s*[:\-]?\s*([\d,]+(?:\.\d+)?)\s*(KG|KGS|T|TONNES?)\b/i);
     return {
       type: "invoice",
       meta: extractInvoiceMeta(data),
       items: items,
       cargoDescription: items.length ? items.map(function (item) { return item.name; }).join("; ") : null,
-      cargoValue: cargoValue,
+      cargoValue: total ? {
+        value: (currency ? currency + " " : "") + total.match[2],
+        number: cleanNumber(total.match[2]),
+        currency: currency,
+        page: total.page
+      } : null,
       hsnCode: hsn ? { value: hsn.match[1], page: hsn.page } : null,
-      packageCount: total ? total.packageCount : null,
+      packageCount: total ? { value: total.match[1] + " packages", number: cleanNumber(total.match[1]), page: total.page } : null,
       grossWeight: gross ? {
         value: gross.match[1] + " " + gross.match[2],
         number: /^(kg|kgs)$/i.test(gross.match[2]) ? cleanNumber(gross.match[1]) : cleanNumber(gross.match[1]) * 1000,
         page: gross.page
       } : null,
-      dimensions: dimensions,
-      invoiceReference: invoiceId ? { value: invoiceId.match[0], page: invoiceId.page } : null
+      dimensions: dimensions
     };
   }
 
   function extractPackingList(data) {
     var pages = data.pages;
-    var table = parsePositionedTable(pages, "packing-list");
-    var total = table.total || null;
-    var items = table.items || [];
+    var total = findTotalLine(pages);
+    var items = extractLineItems(pages, "packing-list");
     var dimensions = extractDimensions(pages);
-    var hsn = firstMatch(pages, /\\b(?:HSN|HS CODE|H\\.S\\. CODE)\\s*[:#-]?\\s*([A-Z0-9.-]+)/i);
-
+    var hsn = firstMatch(pages, /\b(?:HSN|HS CODE|H\.S\. CODE)\s*[:#-]?\s*([A-Z0-9.-]+)/i);
     return {
       type: "packing-list",
       items: items,
       cargoDescription: items.length ? items.map(function (item) { return item.name; }).join("; ") : null,
-      packageCount: total ? total.packageCount : null,
-      netWeight: total ? total.netWeight : null,
-      grossWeight: total ? total.grossWeight : null,
-      volume: total ? total.volume : null,
+      packageCount: total ? { value: total.match[1] + " packages", number: cleanNumber(total.match[1]), page: total.page } : null,
+      netWeight: total ? { value: total.match[2] + " kg", number: cleanNumber(total.match[2]), page: total.page } : null,
+      grossWeight: total ? { value: total.match[3] + " kg", number: cleanNumber(total.match[3]), page: total.page } : null,
+      volume: total ? { value: total.match[4] + " CBM", number: cleanNumber(total.match[4]), page: total.page, basis: "declared" } : null,
       dimensions: dimensions,
       hsnCode: hsn ? { value: hsn.match[1], page: hsn.page } : null
     };
