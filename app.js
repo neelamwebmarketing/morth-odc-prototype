@@ -128,12 +128,16 @@
         var item = combined.match(/^(.+?)\s+([\d,]+)\s+(UNITS?|SETS?|PKG|PACKAGES?|COPIES|PCS)\b/i);
         if (item) {
           var description = item[1].replace(/\s+/g, " ").replace(/[;,]+$/, "").trim();
-          if (description && !items.some(function (existing) { return existing.name.toLowerCase() === description.toLowerCase(); })) {
-            items.push({ name: description, quantity: cleanNumber(item[2]), unit: item[3].toLowerCase(), page: page.number });
-          }
+          if (description) items.push({ name: description, quantity: cleanNumber(item[2]), unit: item[3].toLowerCase(), page: page.number });
           pending = "";
-        } else {
+        } else if (pending) {
           pending = combined;
+        } else if (items.length) {
+          // Some packing lists put the quantity on the first row and continue
+          // the description on following rows.
+          items[items.length - 1].name += " " + line;
+        } else {
+          pending = line;
         }
       }
     });
