@@ -78,3 +78,22 @@ The Stage 1 Continue action now opens a Stage 2 screen based on the standalone a
 The Continue to Planning documents button currently validates Stage 2 and displays a handoff message. Stage 3 is not implemented yet.
 
 The party and port extraction is tuned to the supplied one-page invoice layout. It is a prototype rule, not a general invoice parser. Validate it against more invoice formats before relying on it.
+
+
+## Stage 2 · Commerce & movement · latest Figma layout
+
+The Stage 2 screen follows the latest supplied MoRTH ODC screen reference.
+
+- Trade context choices: Port / ICD arrival, OEM factory dispatch, Domestic.
+- Inspection site choices: Port / terminal, Factory / OEM yard, Depot / dispatch point, Project site.
+- Requires a specific site / leg detail entered by the Maker; it is not inferred from the invoice's port of delivery.
+- Movement type: Standalone movement or Tendered · repeat corridor.
+- Includes a full impact comparison for MoRTH permit timing, permit-to-route check, route survey / planning document reuse, crane / puller / trailer papers, loading / unloading inspection, and e-way bill / LR / challan.
+- Highlights the selected movement-type column.
+- Shows the Movement Register (4D) in the stage navigation only for tendered movement.
+- Includes the note that changing movement type later resets dependent Stage 3 / 4 checks while retaining confirmed audit history.
+- The Stage 2 screen is responsive and retains user choices when returning to Stage 1 in the same page session.
+
+The exact project reference, corridor / route leg and inspection-site name are not available in the sample invoice. The prototype therefore leaves the site / leg entry to the Maker instead of filling in a fabricated destination.
+
+The Continue to Planning documents action remains a placeholder until Stage 3 is implemented.
