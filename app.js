@@ -123,6 +123,58 @@
     );
   }
 
+  function getPositionedClusters(page) {
+    var clusters = [];
+    (page.items || []).slice().sort(function (a, b) { return b.y - a.y; }).forEach(function (item) {
+      var cluster = clusters.find(function (candidate) { return Math.abs(candidate.y - item.y) <= 4.5; });
+      if (!cluster) { cluster = { y: item.y, items: [] }; clusters.push(cluster); }
+      cluster.items.push(item);
+      cluster.y = cluster.items.reduce(function (sum, part) { return sum + part.y; }, 0) / cluster.items.length;
+    });
+    clusters.forEach(function (cluster) { cluster.items.sort(function (a, b) { return a.x - b.x; }); });
+    return clusters;
+  }
+
+  function positionedTotal(pages, documentType) {
+    for (var p = 0; p < pages.length; p++) {
+      var page = pages[p];
+      var clusters = getPositionedClusters(page);
+      var total = clusters.find(function (cluster) {
+        return /\\bTOTAL\\b/i.test(cluster.items.map(function (item) { return item.text; }).join(" "));
+      });
+      if (!total) continue;
+
+      var rowItems = (page.items || []).filter(function (item) { return Math.abs(item.y - total.y) <= 5.5; })
+        .sort(function (a, b) { return a.x - b.x; });
+      var rowText = rowItems.map(function (item) { return item.text; }).join(" ").replace(/\\s+/g, " ").trim();
+      var packageMatch = rowText.match(/([\\d,]+)\\s+PACKAGES?\\b/i);
+      var numberItems = rowItems.map(function (item) {
+        return { x: item.x, text: item.text, number: cleanNumber(item.text) };
+      }).filter(function (item) { return item.number != null && item.x > 250; }).sort(function (a, b) { return a.x - b.x; });
+
+      if (documentType === "packing-list" && packageMatch && numberItems.length >= 3) {
+        return {
+          page: page.number,
+          packageCount: { value: packageMatch[1] + " packages", number: cleanNumber(packageMatch[1]), page: page.number },
+          netWeight: { value: numberItems[0].text + " kg", number: numberItems[0].number, page: page.number },
+          grossWeight: { value: numberItems[1].text + " kg", number: numberItems[1].number, page: page.number },
+          volume: { value: numberItems[2].text + " CBM", number: numberItems[2].number, page: page.number, basis: "declared" }
+        };
+      }
+
+      if (documentType === "invoice" && packageMatch && numberItems.length) {
+        var amountItems = numberItems.filter(function (item) { return item.x > 400; });
+        var amount = amountItems.length ? amountItems[amountItems.length - 1] : numberItems[numberItems.length - 1];
+        return {
+          page: page.number,
+          packageCount: { value: packageMatch[1] + " packages", number: cleanNumber(packageMatch[1]), page: page.number },
+          cargoValue: { value: amount.text, number: amount.number, page: page.number }
+        };
+      }
+    }
+    return null;
+  }
+
   function extractLineItems(pages, documentType) {
     var items = [];
     var headerPattern = /DESCRIPTION OF GOODS[\s\S]{0,250}?(?:AMOUNT\\s*\\([A-Z]{3}\\)|VOLUME\s*\(CBM\))/i;
