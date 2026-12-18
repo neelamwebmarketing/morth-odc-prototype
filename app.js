@@ -561,7 +561,18 @@
     if (target && file) handleUpload(target.dataset.doc, file);
   });
 
-  $("#close-source").addEventListener("click", function () { $("#sourceDialog").close(); });\n  $("#sourceDialog").addEventListener("click", function (event) { if (event.target === $("#sourceDialog")) $("#sourceDialog").close(); });\n\n  $("#go").addEventListener("click", function () {
+  $("#close-source").addEventListener("click", function () { $("#sourceDialog").close(); });\n  $("#sourceDialog").addEventListener("click", function (event) { if (event.target === $("#sourceDialog")) $("#sourceDialog").close(); });\n\n  $("#close-source").addEventListener("click", function () { $("#sourceDialog").close(); });
+  $("#sourceDialog").addEventListener("click", function (event) {
+    if (event.target === $("#sourceDialog")) $("#sourceDialog").close();
+  });
+
+  window.addEventListener("beforeunload", function () {
+    ["inv", "pl"].forEach(function (key) {
+      if (DOCS[key].url) URL.revokeObjectURL(DOCS[key].url);
+    });
+  });
+
+  $("#go").addEventListener("click", function () {
     showToast("Stage 2 is not part of this prototype yet.");
   });
   $("#draft").addEventListener("click", function () {
