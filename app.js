@@ -261,49 +261,65 @@
     return value || null;
   }
 
+  function joinPositionedWords(items) {
+    return items.slice().sort(function (a, b) { return a.y - b.y || a.x - b.x; })
+      .map(function (item) { return item.text; }).join(" ")
+      .replace(/\s+/g, " ").replace(/[, ]+$/g, "").trim();
+  }
+
+  function extractInvoicePartiesFromLayout(data) {
+    var page = data.pages && data.pages[0];
+    var items = page && page.items ? page.items : [];
+    var label = items.find(function (item) {
+      return /^Consignee:?$/i.test(item.text.trim()) && item.x < 100;
+    });
+    if (!label) return null;
+    var words = items.filter(function (item) {
+      return item.x < 280 && item.y < label.y - 2 && item.y > label.y - 58 &&
+        !/^Consignee:?$/i.test(item.text.trim());
+    });
+    return joinPositionedWords(words) || null;
+  }
+
   function extractPortRouteFromLayout(data) {
     var page = data.pages && data.pages[0];
     var items = page && page.items ? page.items : [];
     if (!items.length) return { portLoading: null, placeDelivery: null };
 
-    var loadingLabel = items.some(function (item) { return /^Loading:?$/i.test(item.text); });
-    var deliveryLabel = items.some(function (item) { return /^Delivery:?$/i.test(item.text); });
-    if (!loadingLabel || !deliveryLabel) return { portLoading: null, placeDelivery: null };
+    var loadingLabel = items.find(function (item) {
+      return /^Loading:?$/i.test(item.text.trim()) && item.x < 100;
+    });
+    var deliveryLabel = items.find(function (item) {
+      return /Delivery:?$/i.test(item.text.trim()) && item.x >= 130 && item.x < 260;
+    });
 
-    var left = items.filter(function (item) {
-      return item.x < 120 && item.y >= 350 && item.y <= 385 &&
-        !/^(Port|of|Loading:?)$/i.test(item.text);
-    }).sort(function (a, b) { return a.y - b.y || a.x - b.x; });
-    var right = items.filter(function (item) {
-      return item.x >= 135 && item.x < 260 && item.y >= 340 && item.y <= 380 &&
-        !/^(Place|of|Delivery:)$/i.test(item.text);
-    }).sort(function (a, b) { return a.y - b.y || a.x - b.x; });
+    var left = loadingLabel ? items.filter(function (item) {
+      return item.x < 120 && item.y < loadingLabel.y - 2 && item.y > loadingLabel.y - 38 &&
+        !/^(Port|of|Loading:?)$/i.test(item.text.trim());
+    }) : [];
 
-    function joinWords(list) {
-      return list.map(function (item) { return item.text; }).join(" ")
-        .replace(/\s+/g, " ").replace(/[, ]+$/g, "").trim();
-    }
-    var portLoading = joinWords(left);
-    var placeDelivery = joinWords(right);
+    var right = deliveryLabel ? items.filter(function (item) {
+      return item.x >= 130 && item.x < 260 && item.y < deliveryLabel.y - 2 &&
+        item.y > deliveryLabel.y - 62 && !/^(Place|of|Delivery:?)$/i.test(item.text.trim());
+    }) : [];
+
     return {
-      portLoading: portLoading || null,
-      placeDelivery: placeDelivery || null
+      portLoading: joinPositionedWords(left) || null,
+      placeDelivery: joinPositionedWords(right) || null
     };
   }
 
   function extractInvoiceMeta(data) {
     var text = data.fullText || "";
-    var consignee = extractLabeledBlock(text, "Consignee:", "Remarks:|NOTIFY\\s+PARTY:", [/L\/C\s+No\.[\s\S]*$/i]);
+    var consignee = extractInvoicePartiesFromLayout(data);
     var notifyParty = extractLabeledBlock(text, "NOTIFY PARTY:", "Port of Loading:|Vessel & Voyage:", [/Incoterms:[\s\S]*$/i, /Booking No\.[\s\S]*$/i, /B\/L No\.[\s\S]*$/i]);
     var route = extractPortRouteFromLayout(data);
-    var portLoading = route.portLoading;
-    var placeDelivery = route.placeDelivery;
     var incoterms = firstMatch(data.pages, /\bIncoterms?\s*:\s*([A-Z]{3}[^\n]*)/i);
     return {
       consignee: consignee,
       notifyParty: notifyParty,
-      portLoading: portLoading,
-      placeDelivery: placeDelivery,
+      portLoading: route.portLoading,
+      placeDelivery: route.placeDelivery,
       incoterms: incoterms ? incoterms.match[1].trim() : null
     };
   }
