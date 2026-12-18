@@ -171,7 +171,14 @@
       cargoValue: amount && amount.number != null ? { value: (currency ? currency + " " : "") + amount.raw, number: amount.number, currency: currency, page: amount.page } : null,
       hsnCode: hsn ? { value: hsn.match[1], page: hsn.page } : null,
       packageCount: packageCount ? { value: packageCount.match[1] + " packages", number: cleanNumber(packageCount.match[1]), page: packageCount.page } : null,
-      grossWeight: (function () {\n        var match = firstMatch(pages, /\\b(?:TOTAL\\s+)?(?:GROSS\\s+WEIGHT|TOTAL\\s+G\\.?W\\.?T\\.?)\\s*[:\\-]?\\s*([\\d,]+(?:\\.\\d+)?)\\s*(KG|KGS|T|TONNES?)\\b/i);\n        if (!match) return null;\n        var raw = cleanNumber(match.match[1]);\n        var unit = match.match[2].toLowerCase();\n        var kg = unit === "kg" || unit === "kgs" ? raw : raw * 1000;\n        return { value: match.match[1] + " " + match.match[2], number: kg, page: match.page };\n      })(),
+      grossWeight: (function () {
+        var match = firstMatch(pages, /\b(?:TOTAL\s+)?(?:GROSS\s+WEIGHT|TOTAL\s+G\.?W\.?T\.?)\s*[:\-]?\s*([\d,]+(?:\.\d+)?)\s*(KG|KGS|T|TONNES?)\b/i);
+        if (!match) return null;
+        var raw = cleanNumber(match.match[1]);
+        var unit = match.match[2].toLowerCase();
+        var kg = unit === "kg" || unit === "kgs" ? raw : raw * 1000;
+        return { value: match.match[1] + " " + match.match[2], number: kg, page: match.page };
+      })(),
       dimensions: dimensions,
       invoiceReference: invoiceId ? { value: invoiceId.match[1], page: invoiceId.page } : null
     };
