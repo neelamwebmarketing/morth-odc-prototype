@@ -262,7 +262,7 @@
   }
 
   function joinPositionedWords(items) {
-    return items.slice().sort(function (a, b) { return a.y - b.y || a.x - b.x; })
+    return items.slice().sort(function (a, b) { return b.y - a.y || a.x - b.x; })
       .map(function (item) { return item.text; }).join(" ")
       .replace(/\s+/g, " ").replace(/[, ]+$/g, "").trim();
   }
