@@ -78,7 +78,17 @@
       var lines = groupTextItems(content.items || []);
       var text = lines.join("\n");
       totalTextChars += text.replace(/\s/g, "").length;
-      pages.push({ number: pageNumber, lines: lines, text: text });
+      var positionedItems = (content.items || []).filter(function (item) {
+        return item && typeof item.str === "string" && item.str.trim();
+      }).map(function (item) {
+        return {
+          text: item.str.trim(),
+          x: Number(item.transform && item.transform[4] || 0),
+          y: Number(item.transform && item.transform[5] || 0),
+          width: Number(item.width || 0)
+        };
+      });
+      pages.push({ number: pageNumber, lines: lines, text: text, items: positionedItems });
     }
 
     if (!totalTextChars) {
