@@ -625,16 +625,34 @@
     var pick = event.target.closest("[data-pick]");
     var remove = event.target.closest("[data-remove]");
     var source = event.target.closest("[data-source]");
+    var contextButton = event.target.closest("[data-context]");
+    var siteButton = event.target.closest("[data-site]");
+    var movementButton = event.target.closest("[data-movement]");
+
     if (pick) $("#f-" + pick.dataset.pick).click();
     if (remove) removeFile(remove.dataset.remove);
     if (source) showSource(source.dataset.source, source.dataset.page || 1);
+
+    if (contextButton) {
+      stage2State.tradeContext = contextButton.dataset.context;
+      stage2State.tradeContextConfirmed = true;
+      renderStage2();
+    }
+    if (siteButton) {
+      stage2State.inspectionSite = siteButton.dataset.site;
+      renderStage2();
+    }
+    if (movementButton) {
+      stage2State.movementType = movementButton.dataset.movement;
+      renderStage2();
+    }
+
     if (event.target.id === "confirm-gross" && draftGrossSource && draftReason.trim()) {
       selectedGrossSource = draftGrossSource;
       render();
     }
     if (event.target.id === "close-source") $("#sourceDialog").close();
   });
-
   ["inv", "pl"].forEach(function (key) {
     $("#f-" + key).addEventListener("change", function (event) {
       var file = event.target.files && event.target.files[0];
@@ -687,9 +705,103 @@
     });
   });
 
+  function setStage(stage) {
+    $("#stage1").hidden = stage !== 1;
+    $("#stage2").hidden = stage !== 2;
+    if (stage === 2) renderStage2();
+    window.scrollTo({ top: 0, behavior: "auto" });
+  }
+
+  function stage2Pill(kind, label) {
+    return '<span class="pill ' + kind + '"><i></i>' + escapeHtml(label) + '</span>';
+  }
+
+  function stage2Source(key, page, filename) {
+    if (!filename) return "";
+    return '<button class="srclink" type="button" data-source="' + escapeHtml(key) + '" data-page="' + page + '">' + escapeHtml(filename) + ' · p.' + page + '</button>';
+  }
+
+  function selectStage2Options(selector, dataKey, value, suggested) {
+    document.querySelectorAll(selector).forEach(function (button) {
+      var selected = button.dataset[dataKey] === value;
+      button.classList.toggle("selected", selected);
+      button.classList.toggle("suggested", selected && !!suggested);
+      button.setAttribute("aria-pressed", selected ? "true" : "false");
+    });
+  }
+
+  function renderStage2() {
+    var invoice = isRead(DOCS.inv) ? DOCS.inv.data : null;
+    var meta = invoice && invoice.meta ? invoice.meta : {};
+    var invoiceName = isRead(DOCS.inv) ? DOCS.inv.name : "";
+    var readCount = 0;
+    ["inv", "pl"].forEach(function (key) {
+      if (isRead(DOCS[key])) readCount += DOCS[key].data.fieldCount || 0;
+    });
+    $("#s2ReadCount").textContent = readCount;
+
+    $("#s2Consignee").textContent = meta.consignee || "Not found in uploaded invoice";
+    $("#s2ConsigneeSource").innerHTML = meta.consignee ? stage2Source("inv", 1, "Invoice") : "";
+    $("#s2ConsigneeStatus").innerHTML = meta.consignee ? stage2Pill("extracted", "Extracted") : stage2Pill("miss", "Not found");
+
+    var routeValue = [meta.portLoading, meta.placeDelivery].filter(Boolean).join(" → ");
+    $("#s2Route").textContent = routeValue || "Not found in uploaded invoice";
+    $("#s2RouteSource").innerHTML = routeValue ? stage2Source("inv", 1, "Invoice") : "";
+    $("#s2RouteStatus").innerHTML = routeValue ? stage2Pill("extracted", "Extracted") : stage2Pill("miss", "Not found");
+
+    if (!stage2State.suggestedTradeContext && meta.incoterms && meta.placeDelivery && /CIF|CFR|CIP|DAP|DPU|DDP/i.test(meta.incoterms)) {
+      stage2State.suggestedTradeContext = "port";
+    }
+    var tradeValue = stage2State.tradeContext || stage2State.suggestedTradeContext;
+    selectStage2Options("[data-context]", "context", tradeValue, !!tradeValue && !stage2State.tradeContextConfirmed);
+    if (stage2State.tradeContextConfirmed) {
+      $("#s2TradeTag").textContent = "Confirmed";
+      $("#s2TradeTag").className = "s2-tag";
+      $("#s2TradeSupport").textContent = "Trade context confirmed by the Maker.";
+    } else if (tradeValue) {
+      $("#s2TradeTag").textContent = "Suggested · confirm";
+      $("#s2TradeTag").className = "s2-tag suggested";
+      $("#s2TradeSupport").textContent = "Suggested from the invoice's delivery terms and port of delivery. Select an option to confirm it.";
+    } else {
+      $("#s2TradeTag").textContent = "Required";
+      $("#s2TradeTag").className = "s2-tag required";
+      $("#s2TradeSupport").textContent = "Choose the trade context for this movement.";
+    }
+
+    selectStage2Options("[data-site]", "site", stage2State.inspectionSite, false);
+    $("#s2SiteSupport").textContent = stage2State.inspectionSite
+      ? "Selected by the Maker. Confirm this is where loading will be inspected."
+      : "Select the place where the Maker physically inspects the loading. This is not necessarily the final delivery address.";
+
+    selectStage2Options("[data-movement]", "movement", stage2State.movementType, false);
+    var tendered = stage2State.movementType === "tendered";
+    $("#s2TrackBadge").textContent = tendered ? "Tendered · repeat corridor" : "Standalone move";
+    $("#s2DocChoice").textContent = tendered ? "Tender work order" : "MoRTH permit";
+    $("#s2PermitTiming").textContent = tendered ? "Stage 6, per movement" : "Stage 3, before references";
+    $("#s2Register").textContent = tendered ? "Used" : "Not used";
+    $("#s2RouteCheck").textContent = tendered ? "At Stage 6" : "At Stage 4A";
+
+    var todos = [];
+    if (!stage2State.tradeContextConfirmed) todos.push("Confirm the trade context.");
+    if (!stage2State.inspectionSite) todos.push("Choose the inspection site.");
+    $("#s2ReviewCount").textContent = todos.length;
+    $("#s2Todo").textContent = todos.length ? todos.join(" ") : "Required choices are confirmed.";
+    $("#s2Hint").textContent = todos.length ? todos.join(" ") : "Stage 2 is complete. Continue to Planning documents.";
+    $("#continue-stage3").disabled = todos.length > 0;
+  }
+
   $("#go").addEventListener("click", function () {
-    showToast("Stage 2 is not part of this prototype yet.");
+    if ($("#go").disabled) return;
+    setStage(2);
   });
+  $("#back-stage1").addEventListener("click", function () {
+    setStage(1);
+  });
+  $("#continue-stage3").addEventListener("click", function () {
+    if ($("#continue-stage3").disabled) return;
+    showToast("Stage 2 choices are ready. Stage 3 · Planning documents will be the next module.");
+  });
+
   $("#draft").addEventListener("click", function () {
     showToast("Draft saving is not connected in this prototype yet.");
   });
