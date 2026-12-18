@@ -1,241 +1,554 @@
 (function () {
-  'use strict';
-  var $ = function (s, r) { return (r || document).querySelector(s); };
-  var READ_MS = 2000;
+  "use strict";
 
-  // Sample values, labelled as sample on screen. Nothing is read from the files.
-  var SAMPLE = {
-    inv: { cargo: 'Concentrator · mineral processing', cargoValue: '₹ 4.20 Cr', hsn: '8474 20', gross: '106.5 t', n: 4 },
-    pl: { packages: '1 · skid-mounted', size: '9.8 × 4.6 × 4.1 m', gross: '107 t', volume: '184.8 m³', n: 3 }
-  };
-
+  var $ = function (selector, root) { return (root || document).querySelector(selector); };
   var DOCS = {
-    inv: { id: 'inv', label: 'Commercial invoice', short: 'Invoice', add: 'Add the commercial invoice', should: 'Should show: cargo, cargo value and HSN code.', st: 'none', name: '', err: '', token: 0 },
-    pl: { id: 'pl', label: 'Packing list', short: 'Packing list', add: 'Add the packing list', should: 'Should show: packages, size and gross weight.', st: 'none', name: '', err: '', token: 0 }
+    inv: { id: "inv", label: "Commercial invoice", short: "Invoice", add: "Add the commercial invoice", should: "Should show: cargo, cargo value and HSN code.", status: "none", name: "", error: "", data: null, token: 0 },
+    pl: { id: "pl", label: "Packing list", short: "Packing list", add: "Add the packing list", should: "Should show: packages, size and gross weight.", status: "none", name: "", error: "", data: null, token: 0 }
   };
-  var choice = null;      // 'pl' | 'inv' once the Maker has chosen the gross weight
-  var draftPick = null;   // radio selected but not yet confirmed
-  var draftWhy = '';
-  var toastT;
+  var selectedGrossSource = null;
+  var draftGrossSource = null;
+  var draftReason = "";
+  var activePreview = null;
+  var toastTimer = null;
 
-  function esc(s) { return String(s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
-  function toast(m) { var t = $('#toast'); t.textContent = m; t.hidden = false; clearTimeout(toastT); toastT = setTimeout(function () { t.hidden = true; }, 3200); }
-  function isRead(d) { return d.st === 'read'; }
+  function escapeHtml(value) {
+    return String(value == null ? "" : value).replace(/[&<>"']/g, function (char) {
+      return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[char];
+    });
+  }
+
+  function showToast(message) {
+    var toast = $("#toast");
+    toast.textContent = message;
+    toast.hidden = false;
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(function () { toast.hidden = true; }, 3600);
+  }
+
+  function isRead(doc) { return doc.status === "read" && !!doc.data; }
   function bothRead() { return isRead(DOCS.inv) && isRead(DOCS.pl); }
-  function anyRead() { return isRead(DOCS.inv) || isRead(DOCS.pl); }
-  function anyAdded() { return DOCS.inv.st !== 'none' || DOCS.pl.st !== 'none'; }
-  function conflictOpen() { return bothRead() && !choice; }
-  function errors() { return ['inv', 'pl'].filter(function (k) { return DOCS[k].st === 'error'; }); }
-  function srcLink(t) { return '<button class="srclink" type="button" data-src>' + esc(t) + '</button>'; }
+  function anyAdded() { return DOCS.inv.status !== "none" || DOCS.pl.status !== "none"; }
+  function hasConflict() {
+    var a = getField("inv", "grossWeight");
+    var b = getField("pl", "grossWeight");
+    return !!(a && b && Math.abs(a.number - b.number) > 0.001);
+  }
+  function conflictOpen() { return bothRead() && hasConflict() && !selectedGrossSource; }
+  function allPages(doc) { return doc.data ? doc.data.pages : []; }
 
-  // ---- table rows --------------------------------------------------------
-  function pill(cls, label) { return { cls: cls, label: label }; }
-  function rowsData() {
-    var inv = DOCS.inv, pl = DOCS.pl;
-    function fromInv(key) {
-      if (isRead(inv)) return { v: SAMPLE.inv[key], src: srcLink('Invoice p.1'), p: pill('ver', 'Verified') };
-      if (inv.st === 'reading') return { v: 'Reading…', src: 'Invoice', p: pill('rd', 'Reading'), busy: true };
-      return { v: 'Needs source', src: '', p: null, miss: true };
-    }
-    function fromPl(key) {
-      if (isRead(pl)) return { v: SAMPLE.pl[key], src: srcLink('Packing list p.1'), p: pill('ver', 'Verified') };
-      if (pl.st === 'reading') return { v: 'Reading…', src: 'Packing list', p: pill('rd', 'Reading'), busy: true };
-      return { v: 'Needs source', src: '', p: null, miss: true };
-    }
-    var volume = isRead(pl)
-      ? { v: SAMPLE.pl.volume, src: 'Worked out from the size', p: pill('calc', 'Calculated') }
-      : { v: 'Needs source', src: '', p: null, miss: true };
-    var gross, help = 'Declared, not measured on site', open = false;
-    if (bothRead()) {
-      if (choice) {
-        gross = { v: SAMPLE[choice].gross, src: srcLink('Invoice p.1 · Packing list p.1'), p: pill('ver', 'Verified') };
-        help = 'You chose this one. Both values stay on record.';
-      } else {
-        gross = { v: SAMPLE.inv.gross + ' or ' + SAMPLE.pl.gross, src: srcLink('Invoice p.1 · Packing list p.1'), p: pill('conf', 'Conflict'), faint: true };
-        open = true;
+  function groupTextItems(items) {
+    var lines = [];
+    items.filter(function (item) { return item && typeof item.str === "string" && item.str.trim(); }).forEach(function (item) {
+      var transform = item.transform || [];
+      var x = Number(transform[4] || 0);
+      var y = Number(transform[5] || 0);
+      var line = lines.find(function (candidate) { return Math.abs(candidate.y - y) <= 2.5; });
+      if (!line) {
+        line = { y: y, parts: [] };
+        lines.push(line);
       }
-    } else if (isRead(inv)) {
-      gross = { v: SAMPLE.inv.gross, src: srcLink('Invoice p.1 only'), p: pill('prov', 'Provisional') };
-      help = 'Not compared yet. Add the packing list.';
-    } else if (isRead(pl)) {
-      gross = { v: SAMPLE.pl.gross, src: srcLink('Packing list p.1 only'), p: pill('prov', 'Provisional') };
-      help = 'Not compared yet. Add the invoice.';
-    } else if (inv.st === 'reading' || pl.st === 'reading') {
-      gross = { v: 'Reading…', src: '', p: pill('rd', 'Reading'), busy: true };
-    } else {
-      gross = { v: 'Needs source', src: '', p: null, miss: true };
+      line.parts.push({ x: x, width: Number(item.width || 0), text: item.str });
+    });
+    return lines.sort(function (a, b) { return b.y - a.y; }).map(function (line) {
+      var parts = line.parts.sort(function (a, b) { return a.x - b.x; });
+      var output = "";
+      var previousEnd = null;
+      parts.forEach(function (part) {
+        var gap = previousEnd == null ? 0 : part.x - previousEnd;
+        if (output && (gap > 2.5 || /\S$/.test(output))) output += " ";
+        output += part.text;
+        previousEnd = part.x + part.width;
+      });
+      return output.replace(/\s+/g, " ").trim();
+    }).filter(Boolean);
+  }
+
+  async function readPdf(file) {
+    if (!window.pdfjsLib) throw new Error("The PDF reader could not load. Check your internet connection and try again.");
+    var bytes = new Uint8Array(await file.arrayBuffer());
+    var loadingTask = window.pdfjsLib.getDocument({ data: bytes });
+    var pdf = await loadingTask.promise;
+    var pages = [];
+    var totalTextChars = 0;
+
+    for (var pageNumber = 1; pageNumber <= pdf.numPages; pageNumber++) {
+      var page = await pdf.getPage(pageNumber);
+      var content = await page.getTextContent();
+      var lines = groupTextItems(content.items || []);
+      var text = lines.join("\n");
+      totalTextChars += text.replace(/\s/g, "").length;
+      pages.push({ number: pageNumber, lines: lines, text: text });
     }
-    return [
-      ['Cargo', 'Type of cargo', fromInv('cargo')],
-      ['Cargo value', 'Declared value', fromInv('cargoValue')],
-      ['HSN code', 'Customs classification', fromInv('hsn')],
-      ['Packages', 'Number and type', fromPl('packages')],
-      ['Size', 'Length × width × height', fromPl('size')],
-      ['Volume', 'Calculated from the size', volume],
-      ['Gross weight', help, gross, open]
-    ];
-  }
-  function conflictForm() {
-    return '<div class="choose"><h4>Choose the gross weight</h4>' +
-      '<p>The invoice and the packing list show different values. Pick one and say why. Both stay on record.</p>' +
-      '<label class="opt"><input type="radio" name="gw" value="inv"' + (draftPick === 'inv' ? ' checked' : '') + '><span>' + SAMPLE.inv.gross + ' · Commercial invoice, page 1</span></label>' +
-      '<label class="opt"><input type="radio" name="gw" value="pl"' + (draftPick === 'pl' ? ' checked' : '') + '><span>' + SAMPLE.pl.gross + ' · Packing list, page 1</span></label>' +
-      '<label class="fld" for="why">Why this value? <i class="req" aria-hidden="true">*</i></label>' +
-      '<input id="why" type="text" autocomplete="off" placeholder="For example, the packing list is the latest" value="' + esc(draftWhy) + '" aria-describedby="whyHelp">' +
-      '<small id="whyHelp">Required. We keep your reason with the value.</small>' +
-      '<button class="btn dis" id="use" type="button"' + (draftPick && draftWhy.trim() ? '' : ' disabled') + '>Use this value</button></div>';
-  }
-  function renderRows() {
-    var data = rowsData(), ver = 0, html = '';
-    data.forEach(function (r) {
-      var d = r[2];
-      if (d.p && d.p.cls === 'ver') ver++;
-      html += '<div class="row' + (r[3] ? ' open' : '') + '"><div class="rw">' +
-        '<div class="k"><b>' + esc(r[0]) + '</b><small>' + esc(r[1]) + '</small></div>' +
-        '<div class="v' + (d.miss ? ' miss' : '') + (d.busy ? ' busy' : '') + (d.faint ? ' faint' : '') + '">' + esc(d.v) + '</div>' +
-        '<div class="src">' + d.src + '</div>' +
-        '<div>' + (d.p ? '<span class="pill ' + d.p.cls + '"><i></i>' + esc(d.p.label) + '</span>' : '') + '</div></div>' +
-        (r[3] ? conflictForm() : '') + '</div>';
-    });
-    var keep = document.activeElement && document.activeElement.id === 'why';
-    var pos = keep ? document.activeElement.selectionStart : 0;
-    $('#rows').innerHTML = html;
-    if (keep) { var w = $('#why'); if (w) { w.focus(); w.setSelectionRange(pos, pos); } }
-    return ver;
+
+    if (!totalTextChars) {
+      throw new Error("We couldn't find selectable text in this PDF. It may be a scanned document. OCR is not enabled yet.");
+    }
+
+    return { pages: pages, pageCount: pdf.numPages, fullText: pages.map(function (p) { return p.text; }).join("\n\n") };
   }
 
-  // ---- documents ---------------------------------------------------------
-  var UP = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 16V4M7 9l5-5 5 5M5 20h14"/></svg>';
-  var FILE = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5M9 13h6M9 17h6"/></svg>';
-  function renderDocs() {
-    var html = '';
-    ['inv', 'pl'].forEach(function (k) {
-      var d = DOCS[k], tile, actions = '';
-      if (d.st === 'none') {
-        tile = '<button class="drop" type="button" data-pick="' + k + '" data-doc="' + k + '">' + UP +
-          '<span class="t"><b>' + d.add + '</b><small>PDF, JPG or PNG · drag here or browse</small></span></button>';
-      } else {
-        var sub, cls = '';
-        if (d.st === 'reading') { sub = '<span class="spin" aria-hidden="true"></span>Reading the document…'; cls = ' rd-t'; }
-        else if (d.st === 'read') { sub = 'Read · ' + SAMPLE[k].n + ' values found'; cls = ' ok-t'; }
-        else { sub = esc(d.err); cls = ' er-t'; }
-        tile = '<div class="tile' + (d.st === 'error' ? ' err' : '') + '" data-doc="' + k + '">' + FILE +
-          '<span class="t"><b>' + esc(d.name) + '</b><small>' + d.label + '</small><small class="' + cls.trim() + '">' + sub + '</small></span></div>';
-        actions = '<div class="acts">' +
-          (d.st === 'read' ? '<button class="link" type="button" data-view>View</button>' : '') +
-          (d.st === 'error' ? '<button class="link" type="button" data-pick="' + k + '">Choose another file</button>' : '') +
-          '<button class="link" type="button" data-remove="' + k + '">Remove</button></div>';
+  function cleanNumber(value) {
+    if (value == null) return null;
+    var cleaned = String(value).replace(/,/g, "").replace(/[^\d.-]/g, "");
+    var number = Number(cleaned);
+    return Number.isFinite(number) ? number : null;
+  }
+
+  function firstMatch(pages, regex) {
+    for (var i = 0; i < pages.length; i++) {
+      for (var j = 0; j < pages[i].lines.length; j++) {
+        var match = pages[i].lines[j].match(regex);
+        if (match) return { match: match, page: pages[i].number, line: pages[i].lines[j] };
       }
-      html += '<div class="slot">' + tile + (d.st === 'none' ? '<p class="should">' + d.should + '</p>' : actions) + '</div>';
-    });
-    $('#docs').innerHTML = html;
+    }
+    return null;
   }
 
-  // ---- right rail --------------------------------------------------------
-  function todo() {
+  function findTotalLine(pages) {
+    for (var i = 0; i < pages.length; i++) {
+      for (var j = 0; j < pages[i].lines.length; j++) {
+        var line = pages[i].lines[j];
+        if (/\bTOTAL\b/i.test(line) && /\bPACKAGES?\b/i.test(line)) return { line: line, page: pages[i].number };
+      }
+    }
+    return null;
+  }
+
+  function extractLineItems(pages) {
     var items = [];
-    ['inv', 'pl'].forEach(function (k) {
-      var d = DOCS[k];
-      if (d.st === 'none') items.push(d.add);
-      else if (d.st === 'error') items.push(d.kind === 'type'
-        ? 'Replace the ' + d.short.toLowerCase() + '. We couldn\'t read ' + d.name + '.'
-        : 'Add the ' + d.short.toLowerCase() + ' again. ' + d.name + ' is empty.');
+    pages.forEach(function (page) {
+      var start = page.lines.findIndex(function (line) { return /DESCRIPTION OF GOODS/i.test(line); });
+      if (start < 0) return;
+      for (var i = start + 1; i < page.lines.length; i++) {
+        var line = page.lines[i];
+        if (/^\s*TOTAL\b/i.test(line) || /TOTAL FULL CIF VALUE/i.test(line)) break;
+        var item = line.match(/^(.+?)\s+([\d,]+)\s+(UNITS?|SETS?|PKG|PACKAGES?|COPIES|PCS)\b/i);
+        if (item) {
+          var description = item[1].replace(/\s+/g, " ").replace(/[;,]+$/, "").trim();
+          if (description && !items.some(function (existing) { return existing.name.toLowerCase() === description.toLowerCase(); })) {
+            items.push({ name: description, quantity: cleanNumber(item[2]), unit: item[3].toLowerCase(), page: page.number });
+          }
+        }
+      }
     });
-    if (conflictOpen()) items.push('Choose the gross weight. The invoice says ' + SAMPLE.inv.gross + ', the packing list says ' + SAMPLE.pl.gross + '.');
     return items;
   }
-  function renderNeeds() {
-    var items = todo(), html = '<h3 class="amber"><i></i>To do · ' + items.length + '</h3>';
-    if (!items.length) html += '<p>' + (choice ? 'Nothing left to do. Both values stay on record.' : 'Nothing to do while the documents are read.') + '</p>';
-    items.forEach(function (t) { html += '<p class="todo">' + esc(t) + '</p>'; });
-    $('#needs').innerHTML = html;
+
+  function extractDimensions(pages) {
+    var found = firstMatch(pages, /\b(\d+(?:\.\d+)?)\s*[x×]\s*(\d+(?:\.\d+)?)\s*[x×]\s*(\d+(?:\.\d+)?)\s*(mm|cm|m)\b/i);
+    if (!found) return null;
+    return {
+      value: found.match[1] + " × " + found.match[2] + " × " + found.match[3] + " " + found.match[4],
+      page: found.page,
+      numbers: [cleanNumber(found.match[1]), cleanNumber(found.match[2]), cleanNumber(found.match[3])],
+      unit: found.match[4].toLowerCase()
+    };
+  }
+
+  function extractInvoice(data) {
+    var pages = data.pages;
+    var text = data.fullText;
+    var currencyMatch = text.match(/\b(?:AMOUNT|UNIT PRICE)\s*\(([A-Z]{3})\)/i);
+    var currency = currencyMatch ? currencyMatch[1].toUpperCase() : null;
+    var totalLine = firstMatch(pages, /TOTAL FULL CIF VALUE/i);
+    var amount = null;
+    if (totalLine) {
+      var amountTokens = totalLine.line.match(/[\d,]+(?:\.\d{1,2})?/g) || [];
+      if (amountTokens.length) amount = { number: cleanNumber(amountTokens[amountTokens.length - 1]), raw: amountTokens[amountTokens.length - 1], page: totalLine.page };
+    }
+
+    var packageCount = firstMatch(pages, /TOTAL.*?([\d,]+)\s+PACKAGES?/i);
+    var hsn = firstMatch(pages, /\b(?:HSN|HS CODE|H\.S\. CODE)\s*[:#-]?\s*([A-Z0-9.-]+)/i);
+    var dimensions = extractDimensions(pages);
+    var items = extractLineItems(pages);
+    var invoiceId = firstMatch(pages, /\b(?:INVOICE\s*(?:NO\.?|NUMBER)|NO\.?\s*&\s*DATE OF INVOICE)\s*[:#]?\s*([A-Z0-9/-]+)/i);
+
+    return {
+      type: "invoice",
+      items: items,
+      cargoDescription: items.length ? items.map(function (item) { return item.name; }).join("; ") : null,
+      cargoValue: amount && amount.number != null ? { value: (currency ? currency + " " : "") + amount.raw, number: amount.number, currency: currency, page: amount.page } : null,
+      hsnCode: hsn ? { value: hsn.match[1], page: hsn.page } : null,
+      packageCount: packageCount ? { value: packageCount.match[1] + " packages", number: cleanNumber(packageCount.match[1]), page: packageCount.page } : null,
+      grossWeight: null,
+      dimensions: dimensions,
+      invoiceReference: invoiceId ? { value: invoiceId.match[1], page: invoiceId.page } : null
+    };
+  }
+
+  function extractPackingList(data) {
+    var pages = data.pages;
+    var total = findTotalLine(pages);
+    var packageCount = null, netWeight = null, grossWeight = null, volume = null;
+
+    if (total) {
+      var tokens = total.line.match(/[\d,]+(?:\.\d{1,2})?/g) || [];
+      if (tokens.length >= 4) {
+        packageCount = { value: tokens[0] + " packages", number: cleanNumber(tokens[0]), page: total.page };
+        netWeight = { value: tokens[1] + " kg", number: cleanNumber(tokens[1]), page: total.page };
+        grossWeight = { value: tokens[2] + " kg", number: cleanNumber(tokens[2]), page: total.page };
+        volume = { value: tokens[3] + " CBM", number: cleanNumber(tokens[3]), page: total.page, basis: "declared" };
+      }
+    }
+
+    var dimensions = extractDimensions(pages);
+    var hsn = firstMatch(pages, /\b(?:HSN|HS CODE|H\.S\. CODE)\s*[:#-]?\s*([A-Z0-9.-]+)/i);
+    var items = extractLineItems(pages);
+    return {
+      type: "packing-list",
+      items: items,
+      packageCount: packageCount,
+      netWeight: netWeight,
+      grossWeight: grossWeight,
+      volume: volume,
+      dimensions: dimensions,
+      hsnCode: hsn ? { value: hsn.match[1], page: hsn.page } : null
+    };
+  }
+
+  function parseDocument(type, raw) {
+    return type === "inv" ? extractInvoice(raw) : extractPackingList(raw);
+  }
+
+  function field(value, source, status) {
+    if (!value) return null;
+    return {
+      value: value.value,
+      number: value.number,
+      page: value.page,
+      source: source,
+      status: status || "extracted"
+    };
+  }
+
+  function getField(type, key) {
+    var doc = DOCS[type];
+    if (!isRead(doc)) return null;
+    var value = doc.data[key];
+    if (!value) return null;
+    return field(value, type);
+  }
+
+  function sourceButton(fieldData, labelOverride) {
+    if (!fieldData) return "";
+    var doc = DOCS[fieldData.source];
+    var label = labelOverride || ((doc ? doc.name : "Source") + " · p." + fieldData.page);
+    return '<button class="srclink" type="button" data-source="' + escapeHtml(fieldData.source) + '" data-page="' + fieldData.page + '">' + escapeHtml(label) + '</button>';
+  }
+
+  function statusPill(kind, label) {
+    return '<span class="pill ' + kind + '"><i></i>' + escapeHtml(label) + '</span>';
+  }
+
+  function makeRow(label, helper, value, sourceHtml, statusHtml, extraClass) {
+    return '<div class="rw' + (extraClass ? " " + extraClass : "") + '">' +
+      '<div class="k"><b>' + escapeHtml(label) + '</b><small>' + escapeHtml(helper) + '</small></div>' +
+      '<div class="v' + (value ? "" : " miss") + '">' + (value ? escapeHtml(value) : "Not found in uploaded documents") + '</div>' +
+      '<div class="src">' + (sourceHtml || "") + '</div>' +
+      '<div>' + (statusHtml || statusPill("miss", "Not found")) + '</div></div>';
+  }
+
+  function rowsData() {
+    var inv = DOCS.inv.data;
+    var pl = DOCS.pl.data;
+    var rows = [];
+
+    var cargo = isRead(DOCS.inv) && inv.cargoDescription
+      ? { value: inv.cargoDescription, page: inv.items[0] ? inv.items[0].page : 1, source: "inv" }
+      : null;
+    rows.push(makeRow("Cargo", "Goods listed on the invoice", cargo && cargo.value, cargo && sourceButton(cargo), cargo && statusPill("extracted", "Extracted")));
+
+    var cargoValue = isRead(DOCS.inv) ? field(inv.cargoValue, "inv") : null;
+    rows.push(makeRow("Cargo value", "Declared commercial value", cargoValue && cargoValue.value, cargoValue && sourceButton(cargoValue), cargoValue && statusPill("extracted", "Extracted")));
+
+    var hsn = isRead(DOCS.inv) ? field(inv.hsnCode, "inv") : (isRead(DOCS.pl) ? field(pl.hsnCode, "pl") : null);
+    rows.push(makeRow("HSN code", "Customs classification", hsn && hsn.value, hsn && sourceButton(hsn), hsn && statusPill("extracted", "Extracted")));
+
+    var invoicePackages = isRead(DOCS.inv) ? field(inv.packageCount, "inv") : null;
+    var packingPackages = isRead(DOCS.pl) ? field(pl.packageCount, "pl") : null;
+    var packageValue = packingPackages || invoicePackages;
+    var packageSources = [invoicePackages, packingPackages].filter(Boolean);
+    var packageStatus = packageSources.length === 2
+      ? (invoicePackages.number === packingPackages.number ? statusPill("matched", "Matches") : statusPill("conf", "Conflict"))
+      : (packageValue ? statusPill("extracted", "Extracted") : null);
+    rows.push(makeRow("Packages", "Package count declared in documents", packageValue && packageValue.value,
+      packageSources.map(function (item) { return sourceButton(item); }).join(" · "), packageStatus));
+
+    var dimensions = isRead(DOCS.pl) ? field(pl.dimensions, "pl") : (isRead(DOCS.inv) ? field(inv.dimensions, "inv") : null);
+    rows.push(makeRow("Size", "Length × width × height", dimensions && dimensions.value, dimensions && sourceButton(dimensions), dimensions && statusPill("extracted", "Extracted")));
+
+    var volume = isRead(DOCS.pl) ? field(pl.volume, "pl") : null;
+    rows.push(makeRow("Volume", "Declared in the packing list", volume && volume.value, volume && sourceButton(volume), volume && statusPill("declared", "Declared")));
+
+    var invoiceGross = isRead(DOCS.inv) ? field(inv.grossWeight, "inv") : null;
+    var packingGross = isRead(DOCS.pl) ? field(pl.grossWeight, "pl") : null;
+    var gross = packingGross || invoiceGross;
+    var grossSources = [invoiceGross, packingGross].filter(Boolean);
+    var grossStatus = null;
+    if (grossSources.length === 2) {
+      if (Math.abs(invoiceGross.number - packingGross.number) > 0.001) {
+        grossStatus = statusPill("conf", "Conflict");
+        gross = { value: invoiceGross.value + " or " + packingGross.value, page: invoiceGross.page, source: "inv" };
+      } else {
+        grossStatus = statusPill("matched", "Matches");
+      }
+    } else if (gross) {
+      grossStatus = statusPill("extracted", "Extracted");
+    }
+    if (selectedGrossSource && grossSources.length === 2) {
+      gross = selectedGrossSource === "inv" ? invoiceGross : packingGross;
+      grossStatus = statusPill("selected", "Maker selected");
+    }
+    var grossSourceHtml = grossSources.map(function (item) { return sourceButton(item); }).join(" · ");
+    rows.push(makeRow("Gross weight", "Declared, not measured on site", gross && gross.value, grossSourceHtml, grossStatus, grossStatus && grossStatus.indexOf("Conflict") > -1 ? "open" : ""));
+
+    return rows.join("");
+  }
+
+  function conflictPanel() {
+    if (!conflictOpen()) return "";
+    var a = field(DOCS.inv.data.grossWeight, "inv");
+    var b = field(DOCS.pl.data.grossWeight, "pl");
+    return '<div class="choose"><h4>Gross weight differs between documents</h4>' +
+      '<p>Choose which source value to carry forward and explain why. Both original values remain available for review.</p>' +
+      '<label class="opt"><input type="radio" name="gross-source" value="inv"' + (draftGrossSource === "inv" ? " checked" : "") + '><span>' + escapeHtml(a.value) + ' · Commercial invoice, page ' + a.page + '</span></label>' +
+      '<label class="opt"><input type="radio" name="gross-source" value="pl"' + (draftGrossSource === "pl" ? " checked" : "") + '><span>' + escapeHtml(b.value) + ' · Packing list, page ' + b.page + '</span></label>' +
+      '<label class="fld" for="gross-reason">Reason <i class="req" aria-hidden="true">*</i></label>' +
+      '<input id="gross-reason" type="text" autocomplete="off" placeholder="Explain why this source is being used" value="' + escapeHtml(draftReason) + '">' +
+      '<small>Required for this prototype. Confirm the final conflict-resolution rule with the stakeholder.</small>' +
+      '<button class="btn dis" id="confirm-gross" type="button"' + (draftGrossSource && draftReason.trim() ? "" : " disabled") + '>Use selected value</button></div>';
+  }
+
+  function renderRows() {
+    var rows = rowsData();
+    var wrapper = $("#rows");
+    wrapper.innerHTML = rows + conflictPanel();
+  }
+
+  function renderDocuments() {
+    var html = "";
+    ["inv", "pl"].forEach(function (key) {
+      var doc = DOCS[key];
+      var tile = "";
+      var actions = "";
+      if (doc.status === "none") {
+        tile = '<button class="drop" type="button" data-pick="' + key + '" data-doc="' + key + '">' +
+          '<span class="upload-icon" aria-hidden="true">↥</span><span class="t"><b>' + escapeHtml(doc.add) + '</b><small>PDF with selectable text · browse or drop here</small></span></button>';
+      } else {
+        var detail = "";
+        var tileClass = "";
+        if (doc.status === "reading") { detail = '<span class="spinner" aria-hidden="true"></span>Reading PDF text…'; tileClass = "reading"; }
+        else if (doc.status === "read") { detail = "Read · " + doc.data.fieldCount + " values found across " + doc.data.pageCount + " page(s)"; tileClass = "success"; }
+        else { detail = escapeHtml(doc.error); tileClass = "error"; }
+        tile = '<div class="tile ' + tileClass + '" data-doc="' + key + '"><span class="file-icon" aria-hidden="true">PDF</span>' +
+          '<span class="t"><b title="' + escapeHtml(doc.name) + '">' + escapeHtml(doc.name) + '</b><small>' + escapeHtml(doc.label) + '</small><small class="doc-detail">' + detail + '</small></span></div>';
+        actions = '<div class="acts">' +
+          (doc.status === "read" ? '<button class="link" type="button" data-source="' + key + '" data-page="1">View text</button>' : "") +
+          (doc.status === "error" ? '<button class="link" type="button" data-pick="' + key + '">Choose another file</button>' : "") +
+          '<button class="link" type="button" data-remove="' + key + '">Remove</button></div>';
+      }
+      html += '<div class="slot">' + tile + (doc.status === "none" ? '<p class="should">' + escapeHtml(doc.should) + '</p>' : actions) + '</div>';
+    });
+    $("#docs").innerHTML = html;
+  }
+
+  function countExtractedFields() {
+    var count = 0;
+    ["inv", "pl"].forEach(function (key) {
+      if (!isRead(DOCS[key])) return;
+      var data = DOCS[key].data;
+      ["cargoDescription", "cargoValue", "hsnCode", "packageCount", "grossWeight", "netWeight", "volume", "dimensions"].forEach(function (fieldName) {
+        if (data[fieldName]) count++;
+      });
+    });
+    return count;
+  }
+
+  function toDoItems() {
+    var items = [];
+    ["inv", "pl"].forEach(function (key) {
+      var doc = DOCS[key];
+      if (doc.status === "none") items.push(doc.add);
+      if (doc.status === "error") items.push("Replace " + doc.short.toLowerCase() + ": " + doc.error);
+    });
+    if (conflictOpen()) items.push("Review the gross-weight difference between the invoice and packing list.");
+    return items;
+  }
+
+  function renderRightRail() {
+    var items = toDoItems();
+    var html = '<h3 class="amber"><i></i>To do · ' + items.length + '</h3>';
+    if (!items.length) html += '<p>Both documents have been read. Check the extracted values before continuing.</p>';
+    items.forEach(function (item) { html += '<p class="todo">' + escapeHtml(item) + '</p>'; });
+    $("#needs").innerHTML = html;
+    $("#startHere").hidden = anyAdded();
     return items.length;
   }
 
-  // ---- whole screen ------------------------------------------------------
-  function hintText() {
-    var inv = DOCS.inv, pl = DOCS.pl;
-    if (bothRead()) return conflictOpen() ? 'Choose the gross weight to continue.' : 'Both documents read.';
-    var need = [];
-    [inv, pl].forEach(function (d) {
-      var nm = d.id === 'inv' ? 'invoice' : 'packing list';
-      if (d.st === 'none') need.push(d.st === 'none' && inv.st === 'none' && pl.st === 'none' ? '' : 'the ' + nm);
-      if (d.st === 'error') need.push('a readable ' + nm);
-    });
-    if (inv.st === 'none' && pl.st === 'none') return 'Add both documents to continue.';
-    if (inv.st === 'error' && pl.st === 'none') return 'Add a readable invoice and the packing list to continue.';
-    if (pl.st === 'error' && inv.st === 'none') return 'Add the invoice and a readable packing list to continue.';
-    if (need.length) return 'Add ' + need.join(' and ') + ' to continue.';
-    return 'Reading the documents…';
-  }
   function render() {
-    renderDocs();
-    var ver = renderRows();
-    var n = renderNeeds();
-    var waiting = ['inv', 'pl'].filter(function (k) { return DOCS[k].st === 'none' || DOCS[k].st === 'error'; }).length;
-    $('#cVer').textContent = ver;
-    $('#cRev').textContent = errors().length + (conflictOpen() ? 1 : 0);
-    $('#chipRev').classList.toggle('r', errors().length + (conflictOpen() ? 1 : 0) > 0);
-    $('#cWait').textContent = waiting;
-    $('#cWaitL').textContent = waiting === 1 ? 'awaiting document' : 'awaiting documents';
-    $('#reader').classList.toggle('on', anyRead());
-    $('#startHere').hidden = anyAdded();
-    $('#trackTxt').textContent = anyRead() ? 'Maker · Sample values' : 'Maker';
-    $('#scopeSub').textContent = anyRead() ? 'Sample values · not from a real client' : 'Values appear here as documents are read';
-    $('#hint').textContent = hintText();
-    $('#go').disabled = !bothRead() || conflictOpen();
-    return n;
+    renderDocuments();
+    renderRows();
+    var todoCount = renderRightRail();
+    var awaiting = ["inv", "pl"].filter(function (key) { return DOCS[key].status === "none" || DOCS[key].status === "error"; }).length;
+    var review = (conflictOpen() ? 1 : 0) + ["inv", "pl"].filter(function (key) { return DOCS[key].status === "error"; }).length;
+    $("#cVer").textContent = countExtractedFields();
+    $("#cRev").textContent = review;
+    $("#chipRev").classList.toggle("r", review > 0);
+    $("#cWait").textContent = awaiting;
+    $("#cWaitL").textContent = awaiting === 1 ? "awaiting document" : "awaiting documents";
+    $("#reader").classList.toggle("on", anyAdded());
+    $("#scopeSub").textContent = anyAdded() ? "Values are extracted from the uploaded PDFs. Check each source before continuing." : "Values appear here as documents are read";
+    $("#hint").textContent = bothRead()
+      ? (conflictOpen() ? "Resolve the gross-weight difference to continue." : "Check the extracted values before continuing.")
+      : "Add both documents to continue.";
+    $("#go").disabled = !bothRead() || conflictOpen();
+    return todoCount;
   }
 
-  // ---- file handling -----------------------------------------------------
-  function typeOk(f) {
-    var ext = (f.name.split('.').pop() || '').toLowerCase();
-    return ['pdf', 'png', 'jpg', 'jpeg'].indexOf(ext) > -1 || ['application/pdf', 'image/png', 'image/jpeg'].indexOf(f.type) > -1;
+  async function handleUpload(key, file) {
+    var doc = DOCS[key];
+    doc.token++;
+    var token = doc.token;
+    doc.name = file.name;
+    doc.data = null;
+    selectedGrossSource = null;
+    draftGrossSource = null;
+    draftReason = "";
+
+    if (!/\.pdf$/i.test(file.name) && file.type !== "application/pdf") {
+      doc.status = "error";
+      doc.error = "This version reads PDFs only. Add a PDF document.";
+      render();
+      return;
+    }
+    if (!file.size) {
+      doc.status = "error";
+      doc.error = "This file is empty. Choose another PDF.";
+      render();
+      return;
+    }
+
+    doc.status = "reading";
+    doc.error = "";
+    render();
+
+    try {
+      var raw = await readPdf(file);
+      if (doc.token !== token) return;
+      var parsed = parseDocument(key, raw);
+      parsed.pages = raw.pages;
+      parsed.pageCount = raw.pageCount;
+      parsed.fieldCount = [
+        parsed.cargoDescription, parsed.cargoValue, parsed.hsnCode,
+        parsed.packageCount, parsed.grossWeight, parsed.netWeight,
+        parsed.volume, parsed.dimensions
+      ].filter(Boolean).length;
+
+      if (parsed.fieldCount === 0) {
+        throw new Error("We read the PDF text, but couldn't identify the expected fields. This document layout needs a mapping rule.");
+      }
+      doc.data = parsed;
+      doc.status = "read";
+      render();
+    } catch (error) {
+      if (doc.token !== token) return;
+      doc.status = "error";
+      doc.error = error && error.message ? error.message : "We couldn't read this PDF. Choose another file.";
+      render();
+    }
   }
-  function addFile(k, f) {
-    var d = DOCS[k];
-    d.token++; var tok = d.token;
-    d.name = f.name;
-    choice = null; draftPick = null; draftWhy = '';
-    if (!typeOk(f)) { d.st = 'error'; d.kind = 'type'; d.err = 'We couldn\'t read this file. Use a PDF, JPG or PNG.'; render(); return; }
-    if (f.size === 0) { d.st = 'error'; d.kind = 'empty'; d.err = 'We couldn\'t read this file. It is empty. Add the document again.'; render(); return; }
-    d.st = 'reading'; d.err = ''; render();
-    setTimeout(function () { if (d.token === tok && d.st === 'reading') { d.st = 'read'; render(); } }, READ_MS);
-  }
-  function removeFile(k) {
-    var d = DOCS[k]; d.token++; d.st = 'none'; d.name = ''; d.err = '';
-    choice = null; draftPick = null; draftWhy = '';
-    $('#f-' + k).value = '';
+
+  function removeFile(key) {
+    var doc = DOCS[key];
+    doc.token++;
+    doc.status = "none";
+    doc.name = "";
+    doc.error = "";
+    doc.data = null;
+    selectedGrossSource = null;
+    draftGrossSource = null;
+    draftReason = "";
+    $("#f-" + key).value = "";
     render();
   }
 
-  document.addEventListener('click', function (e) {
-    var p = e.target.closest('[data-pick]'), r = e.target.closest('[data-remove]');
-    if (p) $('#f-' + p.dataset.pick).click();
-    if (r) removeFile(r.dataset.remove);
-    if (e.target.closest('[data-view]')) toast('Preview is not part of this prototype yet.');
-    if (e.target.closest('[data-src]')) toast('Opening the source page is not part of this prototype yet.');
-    if (e.target.id === 'use' && draftPick && draftWhy.trim()) { choice = draftPick; render(); }
+  function showSource(key, pageNumber) {
+    var doc = DOCS[key];
+    if (!isRead(doc)) return;
+    var page = doc.data.pages.find(function (item) { return item.number === Number(pageNumber); });
+    if (!page) return;
+    activePreview = { key: key, page: page.number };
+    $("#sourceTitle").textContent = doc.name;
+    $("#sourceMeta").textContent = "Page " + page.number + " · Text extracted in this browser. The original PDF is not uploaded to a server.";
+    $("#sourceText").textContent = page.text || "No selectable text found on this page.";
+    var dialog = $("#sourceDialog");
+    if (dialog && typeof dialog.showModal === "function") dialog.showModal();
+    else showToast("Page " + page.number + " source text is available in the document.");
+  }
+
+  document.addEventListener("click", function (event) {
+    var pick = event.target.closest("[data-pick]");
+    var remove = event.target.closest("[data-remove]");
+    var source = event.target.closest("[data-source]");
+    if (pick) $("#f-" + pick.dataset.pick).click();
+    if (remove) removeFile(remove.dataset.remove);
+    if (source) showSource(source.dataset.source, source.dataset.page || 1);
+    if (event.target.id === "confirm-gross" && draftGrossSource && draftReason.trim()) {
+      selectedGrossSource = draftGrossSource;
+      render();
+    }
+    if (event.target.id === "close-source") $("#sourceDialog").close();
   });
-  ['inv', 'pl'].forEach(function (k) {
-    $('#f-' + k).addEventListener('change', function (e) { var f = e.target.files[0]; if (f) addFile(k, f); e.target.value = ''; });
+
+  ["inv", "pl"].forEach(function (key) {
+    $("#f-" + key).addEventListener("change", function (event) {
+      var file = event.target.files && event.target.files[0];
+      if (file) handleUpload(key, file);
+      event.target.value = "";
+    });
   });
-  function syncUse() { var u = $('#use'); if (u) u.disabled = !(draftPick && draftWhy.trim()); }
-  document.addEventListener('change', function (e) { if (e.target.name === 'gw') { draftPick = e.target.value; syncUse(); } });
-  document.addEventListener('input', function (e) { if (e.target.id === 'why') { draftWhy = e.target.value; syncUse(); } });
-  var docs = $('#docs');
-  ['dragenter', 'dragover'].forEach(function (ev) {
-    docs.addEventListener(ev, function (e) { var b = e.target.closest('.drop'); if (b) { e.preventDefault(); b.classList.add('over'); } });
+
+  document.addEventListener("change", function (event) {
+    if (event.target.name === "gross-source") {
+      draftGrossSource = event.target.value;
+      var button = $("#confirm-gross");
+      if (button) button.disabled = !(draftGrossSource && draftReason.trim());
+    }
   });
-  ['dragleave', 'drop'].forEach(function (ev) {
-    docs.addEventListener(ev, function (e) { var b = e.target.closest('.drop'); if (b) { e.preventDefault(); b.classList.remove('over'); } });
+  document.addEventListener("input", function (event) {
+    if (event.target.id === "gross-reason") {
+      draftReason = event.target.value;
+      var button = $("#confirm-gross");
+      if (button) button.disabled = !(draftGrossSource && draftReason.trim());
+    }
   });
-  docs.addEventListener('drop', function (e) {
-    var b = e.target.closest('.drop'), f = e.dataTransfer && e.dataTransfer.files[0];
-    if (b && f) addFile(b.dataset.doc, f);
+
+  var docsElement = $("#docs");
+  ["dragenter", "dragover"].forEach(function (name) {
+    docsElement.addEventListener(name, function (event) {
+      var target = event.target.closest(".drop");
+      if (target) { event.preventDefault(); target.classList.add("over"); }
+    });
   });
-  $('#go').addEventListener('click', function () { toast('Stage 2 is not part of this prototype yet.'); });
-  $('#draft').addEventListener('click', function () { toast('Saving a draft is not part of this prototype yet.'); });
+  ["dragleave", "drop"].forEach(function (name) {
+    docsElement.addEventListener(name, function (event) {
+      var target = event.target.closest(".drop");
+      if (target) { event.preventDefault(); target.classList.remove("over"); }
+    });
+  });
+  docsElement.addEventListener("drop", function (event) {
+    var target = event.target.closest(".drop");
+    var file = event.dataTransfer && event.dataTransfer.files && event.dataTransfer.files[0];
+    if (target && file) handleUpload(target.dataset.doc, file);
+  });
+
+  $("#go").addEventListener("click", function () {
+    showToast("Stage 2 is not part of this prototype yet.");
+  });
+  $("#draft").addEventListener("click", function () {
+    showToast("Draft saving is not connected in this prototype yet.");
+  });
 
   render();
 })();
