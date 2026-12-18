@@ -5,13 +5,13 @@
 
   // Sample values, labelled as sample on screen. Nothing is read from the files.
   var SAMPLE = {
-    inv: { cargo: 'Concentrator · mineral processing', cargoValue: '₹ 4.20 Cr', hsn: '8474 20', gross: '106.5 t' },
-    pl: { packages: '1 · skid-mounted', size: '9.8 × 4.6 × 4.1 m', gross: '107 t', volume: '184.8 m³' }
+    inv: { cargo: 'Concentrator · mineral processing', cargoValue: '₹ 4.20 Cr', hsn: '8474 20', gross: '106.5 t', n: 4 },
+    pl: { packages: '1 · skid-mounted', size: '9.8 × 4.6 × 4.1 m', gross: '107 t', volume: '184.8 m³', n: 3 }
   };
 
   var DOCS = {
-    inv: { id: 'inv', label: 'Commercial invoice', short: 'invoice', pick: 'Upload invoice', st: 'none', name: '', err: '', token: 0 },
-    pl: { id: 'pl', label: 'Packing list', short: 'packing list', pick: 'Upload packing list', st: 'none', name: '', err: '', token: 0 }
+    inv: { id: 'inv', label: 'Commercial invoice', short: 'Invoice', add: 'Add the commercial invoice', should: 'Should show: cargo, cargo value and HSN code.', st: 'none', name: '', err: '', token: 0 },
+    pl: { id: 'pl', label: 'Packing list', short: 'Packing list', add: 'Add the packing list', should: 'Should show: packages, size and gross weight.', st: 'none', name: '', err: '', token: 0 }
   };
   var choice = null;      // 'pl' | 'inv' once the Maker has chosen the gross weight
   var draftPick = null;   // radio selected but not yet confirmed
@@ -23,165 +23,168 @@
   function isRead(d) { return d.st === 'read'; }
   function bothRead() { return isRead(DOCS.inv) && isRead(DOCS.pl); }
   function anyRead() { return isRead(DOCS.inv) || isRead(DOCS.pl); }
-  function anyAdded() { return DOCS.inv.st === 'reading' || DOCS.pl.st === 'reading' || anyRead(); }
+  function anyAdded() { return DOCS.inv.st !== 'none' || DOCS.pl.st !== 'none'; }
+  function conflictOpen() { return bothRead() && !choice; }
+  function errors() { return ['inv', 'pl'].filter(function (k) { return DOCS[k].st === 'error'; }); }
+  function srcLink(t) { return '<button class="srclink" type="button" data-src>' + esc(t) + '</button>'; }
 
   // ---- table rows --------------------------------------------------------
   function pill(cls, label) { return { cls: cls, label: label }; }
   function rowsData() {
     var inv = DOCS.inv, pl = DOCS.pl;
-    function fromInv(key, o) {
-      if (isRead(inv)) return { v: SAMPLE.inv[key], src: 'Invoice p.1', p: pill('ver', 'Verified') };
+    function fromInv(key) {
+      if (isRead(inv)) return { v: SAMPLE.inv[key], src: srcLink('Invoice p.1'), p: pill('ver', 'Verified') };
       if (inv.st === 'reading') return { v: 'Reading…', src: 'Invoice', p: pill('rd', 'Reading'), busy: true };
-      return { v: 'Needs source', src: 'From the invoice', p: pill('nc', 'Not checked'), miss: true };
+      return { v: 'Needs source', src: '', p: null, miss: true };
     }
     function fromPl(key) {
-      if (isRead(pl)) return { v: SAMPLE.pl[key], src: 'Packing list p.1', p: pill('ver', 'Verified') };
+      if (isRead(pl)) return { v: SAMPLE.pl[key], src: srcLink('Packing list p.1'), p: pill('ver', 'Verified') };
       if (pl.st === 'reading') return { v: 'Reading…', src: 'Packing list', p: pill('rd', 'Reading'), busy: true };
-      return { v: 'Needs source', src: 'From the packing list', p: pill('nc', 'Not checked'), miss: true };
+      return { v: 'Needs source', src: '', p: null, miss: true };
     }
-    var cargo = fromInv('cargo'), value = fromInv('cargoValue'), hsn = fromInv('hsn');
-    var packages = fromPl('packages'), size = fromPl('size');
     var volume = isRead(pl)
-      ? { v: SAMPLE.pl.volume, src: 'Calculated from packing list', p: pill('ver', 'Verified') }
-      : { v: 'Calculated later', src: 'From the size', p: pill('calc', 'Calculated later'), calc: true };
-    var gross, grossHelp = 'From the documents';
+      ? { v: SAMPLE.pl.volume, src: 'Worked out from the size', p: pill('calc', 'Calculated') }
+      : { v: 'Needs source', src: '', p: null, miss: true };
+    var gross, help = 'Declared, not measured on site', open = false;
     if (bothRead()) {
       if (choice) {
-        gross = { v: SAMPLE[choice].gross, src: 'Packing list p.1 · Invoice p.1', p: pill('ver', 'Verified') };
-        grossHelp = 'You chose this one. Both values stay on record.';
+        gross = { v: SAMPLE[choice].gross, src: srcLink('Invoice p.1 · Packing list p.1'), p: pill('ver', 'Verified') };
+        help = 'You chose this one. Both values stay on record.';
       } else {
-        gross = { v: SAMPLE.pl.gross + ' / ' + SAMPLE.inv.gross, src: 'Packing list p.1 · Invoice p.1', p: pill('conf', 'Conflict') };
-        grossHelp = 'Two documents disagree';
+        gross = { v: SAMPLE.inv.gross + ' or ' + SAMPLE.pl.gross, src: srcLink('Invoice p.1 · Packing list p.1'), p: pill('conf', 'Conflict'), faint: true };
+        open = true;
       }
     } else if (isRead(inv)) {
-      gross = { v: SAMPLE.inv.gross, src: 'Invoice p.1 only', p: pill('prov', 'Provisional') };
-      grossHelp = 'Not compared yet · needs the packing list';
+      gross = { v: SAMPLE.inv.gross, src: srcLink('Invoice p.1 only'), p: pill('prov', 'Provisional') };
+      help = 'Not compared yet. Add the packing list.';
     } else if (isRead(pl)) {
-      gross = { v: SAMPLE.pl.gross, src: 'Packing list p.1 only', p: pill('prov', 'Provisional') };
-      grossHelp = 'Not compared yet · needs the invoice';
+      gross = { v: SAMPLE.pl.gross, src: srcLink('Packing list p.1 only'), p: pill('prov', 'Provisional') };
+      help = 'Not compared yet. Add the invoice.';
+    } else if (inv.st === 'reading' || pl.st === 'reading') {
+      gross = { v: 'Reading…', src: '', p: pill('rd', 'Reading'), busy: true };
     } else {
-      gross = { v: 'Needs source', src: 'From the packing list and invoice', p: pill('nc', 'Not checked'), miss: true };
+      gross = { v: 'Needs source', src: '', p: null, miss: true };
     }
     return [
-      ['Cargo', 'Description on the invoice', cargo],
-      ['Packages', 'Count and type', packages],
-      ['Size (L × W × H)', 'Declared, not measured on site', size],
-      ['Gross weight', grossHelp, gross],
-      ['Volume', 'Length × width × height', volume],
-      ['Cargo value', 'As declared', value],
-      ['HSN code', 'Checked again against the e-way bill at Stage 6', hsn]
+      ['Cargo', 'Type of cargo', fromInv('cargo')],
+      ['Cargo value', 'Declared value', fromInv('cargoValue')],
+      ['HSN code', 'Customs classification', fromInv('hsn')],
+      ['Packages', 'Number and type', fromPl('packages')],
+      ['Size', 'Length × width × height', fromPl('size')],
+      ['Volume', 'Calculated from the size', volume],
+      ['Gross weight', help, gross, open]
     ];
+  }
+  function conflictForm() {
+    return '<div class="choose"><h4>Choose the gross weight</h4>' +
+      '<p>The invoice and the packing list show different values. Pick one and say why. Both stay on record.</p>' +
+      '<label class="opt"><input type="radio" name="gw" value="inv"' + (draftPick === 'inv' ? ' checked' : '') + '><span>' + SAMPLE.inv.gross + ' · Commercial invoice, page 1</span></label>' +
+      '<label class="opt"><input type="radio" name="gw" value="pl"' + (draftPick === 'pl' ? ' checked' : '') + '><span>' + SAMPLE.pl.gross + ' · Packing list, page 1</span></label>' +
+      '<label class="fld" for="why">Why this value? <i class="req" aria-hidden="true">*</i></label>' +
+      '<input id="why" type="text" autocomplete="off" placeholder="For example, the packing list is the latest" value="' + esc(draftWhy) + '" aria-describedby="whyHelp">' +
+      '<small id="whyHelp">Required. We keep your reason with the value.</small>' +
+      '<button class="btn dis" id="use" type="button"' + (draftPick && draftWhy.trim() ? '' : ' disabled') + '>Use this value</button></div>';
   }
   function renderRows() {
     var data = rowsData(), ver = 0, html = '';
     data.forEach(function (r) {
       var d = r[2];
-      if (d.p.cls === 'ver') ver++;
-      html += '<div class="row"><div class="k"><b>' + esc(r[0]) + '</b><small>' + esc(r[1]) + '</small></div>' +
-        '<div class="v' + (d.miss || d.calc ? ' miss' : '') + (d.busy ? ' busy' : '') + '">' + esc(d.v) + '</div>' +
-        '<div class="src">' + esc(d.src) + '</div>' +
-        '<span class="pill ' + d.p.cls + '"><i></i>' + esc(d.p.label) + '</span></div>';
+      if (d.p && d.p.cls === 'ver') ver++;
+      html += '<div class="row' + (r[3] ? ' open' : '') + '"><div class="rw">' +
+        '<div class="k"><b>' + esc(r[0]) + '</b><small>' + esc(r[1]) + '</small></div>' +
+        '<div class="v' + (d.miss ? ' miss' : '') + (d.busy ? ' busy' : '') + (d.faint ? ' faint' : '') + '">' + esc(d.v) + '</div>' +
+        '<div class="src">' + d.src + '</div>' +
+        '<div>' + (d.p ? '<span class="pill ' + d.p.cls + '"><i></i>' + esc(d.p.label) + '</span>' : '') + '</div></div>' +
+        (r[3] ? conflictForm() : '') + '</div>';
     });
+    var keep = document.activeElement && document.activeElement.id === 'why';
+    var pos = keep ? document.activeElement.selectionStart : 0;
     $('#rows').innerHTML = html;
+    if (keep) { var w = $('#why'); if (w) { w.focus(); w.setSelectionRange(pos, pos); } }
     return ver;
   }
 
   // ---- documents ---------------------------------------------------------
-  var ICON = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5M9 13h6M9 17h6"/></svg>';
+  var UP = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 16V4M7 9l5-5 5 5M5 20h14"/></svg>';
+  var FILE = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5M9 13h6M9 17h6"/></svg>';
   function renderDocs() {
     var html = '';
     ['inv', 'pl'].forEach(function (k) {
-      var d = DOCS[k];
+      var d = DOCS[k], tile, actions = '';
       if (d.st === 'none') {
-        html += '<div class="drop" data-doc="' + k + '"><div>' + ICON +
-          '<div class="t"><b>' + d.label + '</b><small>PDF, JPG or PNG · drag here or browse</small></div>' +
-          '<button class="btn sec" type="button" data-pick="' + k + '">' + d.pick + '</button></div></div>';
-      } else if (d.st === 'reading') {
-        html += '<div class="drop has" data-doc="' + k + '"><div>' + ICON +
-          '<div class="t"><b>' + esc(d.name) + '</b><small class="rd-t"><span class="spin" aria-hidden="true"></span>Reading the document…</small></div>' +
-          '<button class="link" type="button" data-remove="' + k + '">Remove</button></div></div>';
-      } else if (d.st === 'read') {
-        html += '<div class="drop has" data-doc="' + k + '"><div>' + ICON +
-          '<div class="t"><b>' + esc(d.name) + '</b><small class="ok-t">Read automatically · ' + d.label + ' p.1</small></div>' +
-          '<button class="link" type="button" data-remove="' + k + '">Remove</button></div></div>';
+        tile = '<button class="drop" type="button" data-pick="' + k + '" data-doc="' + k + '">' + UP +
+          '<span class="t"><b>' + d.add + '</b><small>PDF, JPG or PNG · drag here or browse</small></span></button>';
       } else {
-        html += '<div class="drop err" data-doc="' + k + '"><div>' + ICON +
-          '<div class="t"><b>' + esc(d.name) + '</b><small class="er-t">' + esc(d.err) + '</small></div>' +
-          '<button class="btn sec" type="button" data-pick="' + k + '">Choose another file</button>' +
-          '<button class="link" type="button" data-remove="' + k + '">Remove</button></div></div>';
+        var sub, cls = '';
+        if (d.st === 'reading') { sub = '<span class="spin" aria-hidden="true"></span>Reading the document…'; cls = ' rd-t'; }
+        else if (d.st === 'read') { sub = 'Read · ' + SAMPLE[k].n + ' values found'; cls = ' ok-t'; }
+        else { sub = esc(d.err); cls = ' er-t'; }
+        tile = '<div class="tile' + (d.st === 'error' ? ' err' : '') + '" data-doc="' + k + '">' + FILE +
+          '<span class="t"><b>' + esc(d.name) + '</b><small>' + d.label + '</small><small class="' + cls.trim() + '">' + sub + '</small></span></div>';
+        actions = '<div class="acts">' +
+          (d.st === 'read' ? '<button class="link" type="button" data-view>View</button>' : '') +
+          (d.st === 'error' ? '<button class="link" type="button" data-pick="' + k + '">Choose another file</button>' : '') +
+          '<button class="link" type="button" data-remove="' + k + '">Remove</button></div>';
       }
+      html += '<div class="slot">' + tile + (d.st === 'none' ? '<p class="should">' + d.should + '</p>' : actions) + '</div>';
     });
     $('#docs').innerHTML = html;
   }
 
-  // ---- right column ------------------------------------------------------
-  function stepText(d, n) {
-    if (d.st === 'none') return n + ' · Upload the ' + (d.id === 'inv' ? 'commercial invoice' : 'packing list') + '.';
-    if (d.st === 'reading') return n + ' · ' + d.label + ' added. Reading it now.';
-    if (d.st === 'read') return n + ' · ' + d.label + ' added and read.';
-    var nm = d.id === 'inv' ? 'commercial invoice' : 'packing list';
-    return n + ' · ' + (d.kind === 'type' ? 'Add the ' + nm + ' as a PDF, JPG or PNG.' : 'Add the ' + nm + ' again.');
-  }
-  function renderSteps() {
-    var html = '';
-    [[DOCS.inv, 1], [DOCS.pl, 2]].forEach(function (a) { html += '<li><span>' + a[1] + '</span>' + esc(stepText(a[0], a[1]).replace(/^\d · /, '')) + '</li>'; });
-    html += '<li><span>3</span>Check each value against the page it came from.</li>';
-    $('#steps').innerHTML = html;
-  }
-  function conflictOpen() { return bothRead() && !choice; }
-  function errors() { return ['inv', 'pl'].filter(function (k) { return DOCS[k].st === 'error'; }); }
-  function renderNeeds() {
-    var errs = errors(), n = errs.length + (conflictOpen() ? 1 : 0), html = '<h2>Needs you · ' + n + '</h2>';
-    if (n === 0) {
-      if (choice) html += '<p class="sub">Nothing left to decide. You chose ' + esc(SAMPLE[choice].gross) + ' for gross weight. Both values stay on record.</p>';
-      else if (anyRead()) html += '<p class="sub">Nothing to decide yet. Gross weight is compared once both documents are added.</p>';
-      else html += '<p class="sub">Nothing to decide yet. If the two documents give different values, for example gross weight, they appear here. You choose one and say why. Both stay on record.</p>';
-    }
-    errs.forEach(function (k) {
-      html += '<p class="item"><b>' + DOCS[k].label + ':</b> ' + esc(DOCS[k].kind === 'type' ? 'we couldn\'t read it. Use a PDF, JPG or PNG.' : 'it is empty. Add the document again.') + '</p>';
+  // ---- right rail --------------------------------------------------------
+  function todo() {
+    var items = [];
+    ['inv', 'pl'].forEach(function (k) {
+      var d = DOCS[k];
+      if (d.st === 'none') items.push(d.add);
+      else if (d.st === 'error') items.push(d.kind === 'type'
+        ? 'Replace the ' + d.short.toLowerCase() + '. We couldn\'t read ' + d.name + '.'
+        : 'Add the ' + d.short.toLowerCase() + ' again. ' + d.name + ' is empty.');
     });
-    if (conflictOpen()) {
-      html += '<div class="confbox"><p class="item"><b>Gross weight differs between the two documents.</b></p>' +
-        '<label class="opt"><input type="radio" name="gw" value="pl"' + (draftPick === 'pl' ? ' checked' : '') + '><span><b>' + SAMPLE.pl.gross + '</b><small>Packing list p.1</small></span></label>' +
-        '<label class="opt"><input type="radio" name="gw" value="inv"' + (draftPick === 'inv' ? ' checked' : '') + '><span><b>' + SAMPLE.inv.gross + '</b><small>Invoice p.1</small></span></label>' +
-        '<p class="sub">Choose the value the inspection should use and say why. Both values stay on record.</p>' +
-        '<label class="fld">Why this one?<input id="why" type="text" autocomplete="off" value="' + esc(draftWhy) + '"></label>' +
-        '<button class="btn pri sm" id="use" type="button"' + (draftPick && draftWhy.trim() ? '' : ' disabled') + '>Use this value</button></div>';
-    }
+    if (conflictOpen()) items.push('Choose the gross weight. The invoice says ' + SAMPLE.inv.gross + ', the packing list says ' + SAMPLE.pl.gross + '.');
+    return items;
+  }
+  function renderNeeds() {
+    var items = todo(), html = '<h3 class="amber"><i></i>To do · ' + items.length + '</h3>';
+    if (!items.length) html += '<p>' + (choice ? 'Nothing left to do. Both values stay on record.' : 'Nothing to do while the documents are read.') + '</p>';
+    items.forEach(function (t) { html += '<p class="todo">' + esc(t) + '</p>'; });
     $('#needs').innerHTML = html;
-    return n;
+    return items.length;
   }
 
   // ---- whole screen ------------------------------------------------------
   function hintText() {
     var inv = DOCS.inv, pl = DOCS.pl;
-    if (bothRead()) return conflictOpen() ? 'Both documents read. Gross weight still needs your choice.' : 'Both documents read.';
-    var missing = [];
+    if (bothRead()) return conflictOpen() ? 'Choose the gross weight to continue.' : 'Both documents read.';
+    var need = [];
     [inv, pl].forEach(function (d) {
-      if (d.st === 'none') missing.push('the ' + (d.id === 'inv' ? 'commercial invoice' : 'packing list'));
-      if (d.st === 'error') missing.push('a readable ' + (d.id === 'inv' ? 'commercial invoice' : 'packing list'));
+      var nm = d.id === 'inv' ? 'invoice' : 'packing list';
+      if (d.st === 'none') need.push(d.st === 'none' && inv.st === 'none' && pl.st === 'none' ? '' : 'the ' + nm);
+      if (d.st === 'error') need.push('a readable ' + nm);
     });
-    if (missing.length === 2 && inv.st === 'none' && pl.st === 'none') return 'Add both documents to continue.';
-    if (missing.length) return 'Add ' + missing.join(' and ') + ' to continue.';
+    if (inv.st === 'none' && pl.st === 'none') return 'Add both documents to continue.';
+    if (inv.st === 'error' && pl.st === 'none') return 'Add a readable invoice and the packing list to continue.';
+    if (pl.st === 'error' && inv.st === 'none') return 'Add the invoice and a readable packing list to continue.';
+    if (need.length) return 'Add ' + need.join(' and ') + ' to continue.';
     return 'Reading the documents…';
   }
   function render() {
     renderDocs();
     var ver = renderRows();
-    renderSteps();
     var n = renderNeeds();
     var waiting = ['inv', 'pl'].filter(function (k) { return DOCS[k].st === 'none' || DOCS[k].st === 'error'; }).length;
     $('#cVer').textContent = ver;
-    $('#cRev').textContent = n;
+    $('#cRev').textContent = errors().length + (conflictOpen() ? 1 : 0);
+    $('#chipRev').classList.toggle('r', errors().length + (conflictOpen() ? 1 : 0) > 0);
     $('#cWait').textContent = waiting;
-    $('#cWaitL').textContent = waiting === 1 ? 'document awaited' : 'documents awaited';
+    $('#cWaitL').textContent = waiting === 1 ? 'awaiting document' : 'awaiting documents';
     $('#reader').classList.toggle('on', anyRead());
-    $('#trackTxt').textContent = anyAdded() ? 'Stage 1 · Maker · Sample data' : 'Stage 1 · Maker';
-    $('#sampleNote').hidden = !anyRead();
-    $('#scopeSub').textContent = anyRead() ? 'Each value shows the document and page it came from.'
-      : anyAdded() ? 'Values appear here as each document is read.' : 'No values yet. Each one needs a source document and page.';
+    $('#startHere').hidden = anyAdded();
+    $('#trackTxt').textContent = anyRead() ? 'Maker · Sample values' : 'Maker';
+    $('#scopeSub').textContent = anyRead() ? 'Sample values · not from a real client' : 'Values appear here as documents are read';
     $('#hint').textContent = hintText();
-    $('#go').disabled = !bothRead();
+    $('#go').disabled = !bothRead() || conflictOpen();
+    return n;
   }
 
   // ---- file handling -----------------------------------------------------
@@ -210,17 +213,16 @@
     var p = e.target.closest('[data-pick]'), r = e.target.closest('[data-remove]');
     if (p) $('#f-' + p.dataset.pick).click();
     if (r) removeFile(r.dataset.remove);
+    if (e.target.closest('[data-view]')) toast('Preview is not part of this prototype yet.');
+    if (e.target.closest('[data-src]')) toast('Opening the source page is not part of this prototype yet.');
     if (e.target.id === 'use' && draftPick && draftWhy.trim()) { choice = draftPick; render(); }
   });
   ['inv', 'pl'].forEach(function (k) {
     $('#f-' + k).addEventListener('change', function (e) { var f = e.target.files[0]; if (f) addFile(k, f); e.target.value = ''; });
   });
-  document.addEventListener('change', function (e) {
-    if (e.target.name === 'gw') { draftPick = e.target.value; var u = $('#use'); if (u) u.disabled = !(draftPick && draftWhy.trim()); }
-  });
-  document.addEventListener('input', function (e) {
-    if (e.target.id === 'why') { draftWhy = e.target.value; var u = $('#use'); if (u) u.disabled = !(draftPick && draftWhy.trim()); }
-  });
+  function syncUse() { var u = $('#use'); if (u) u.disabled = !(draftPick && draftWhy.trim()); }
+  document.addEventListener('change', function (e) { if (e.target.name === 'gw') { draftPick = e.target.value; syncUse(); } });
+  document.addEventListener('input', function (e) { if (e.target.id === 'why') { draftWhy = e.target.value; syncUse(); } });
   var docs = $('#docs');
   ['dragenter', 'dragover'].forEach(function (ev) {
     docs.addEventListener(ev, function (e) { var b = e.target.closest('.drop'); if (b) { e.preventDefault(); b.classList.add('over'); } });
@@ -233,6 +235,7 @@
     if (b && f) addFile(b.dataset.doc, f);
   });
   $('#go').addEventListener('click', function () { toast('Stage 2 is not part of this prototype yet.'); });
+  $('#draft').addEventListener('click', function () { toast('Saving a draft is not part of this prototype yet.'); });
 
   render();
 })();

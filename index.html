@@ -31,62 +31,52 @@
   </aside>
 
   <main class="main">
-    <p class="crumb">Inspections / New inspection / Cargo scope</p>
-    <div class="titlerow"><h1>Cargo scope</h1><div class="track"><span class="badge"><i></i>Standalone move</span><span class="step-of" id="trackTxt">Stage 1 · Maker</span></div></div>
-    <p class="lede">What is being moved. Add the invoice and packing list, and each value shows the page it came from.</p>
+    <p class="crumb">MoRTH ODC · Standalone · New inspection</p>
+    <div class="titlerow"><h1>Cargo scope</h1><div class="track"><span class="badge"><i></i>Standalone</span><span class="step-of" id="trackTxt">Maker</span></div></div>
+    <p class="lede">Add the invoice and the packing list. We read the values and show where each one came from.</p>
 
     <ol class="miles" aria-label="Stages">
-      <li class="on" aria-current="step"><b>Cargo scope</b><span>What is being moved</span></li>
-      <li><b>Commerce &amp; movement</b><span>Trade, site, movement</span></li>
-      <li><b>Planning documents</b><span>Five documents</span></li>
-      <li><b>References</b><span>4A · 4B · 4C</span></li>
-      <li><b>Inspection &amp; release</b><span>Inspect, sign off, decide</span></li>
-      <li><b>Handoff</b><span>Papers to the transporter</span></li>
+      <li class="on" aria-current="step"><b>1 · Cargo scope</b><span>What is being moved</span></li>
+      <li><b>2 · Commerce &amp; movement</b><span>Trade and movement type</span></li>
+      <li><b>3 · Planning documents</b><span>Five documents</span></li>
+      <li><b>4 · References</b><span>4A · 4B · 4C · 4D</span></li>
+      <li><b>5 · Inspection &amp; release</b><span>Check, sign off, decide</span></li>
+      <li><b>6 · Handoff</b><span>Papers to the transporter</span></li>
     </ol>
 
     <section class="auto" aria-label="Automatic checks">
       <span class="ov">AUTO-CHECKS</span>
-      <span class="chip n"><b id="cVer">0</b> verified automatically</span>
-      <span class="chip n"><b id="cRev">0</b> for you to review</span>
-      <span class="chip n"><b id="cWait">2</b> <span id="cWaitL">documents awaited</span></span>
-      <span class="from">Data from <span class="chip n dot" id="reader">Document reader</span></span>
+      <span class="chip g"><b id="cVer">0</b> verified automatically</span>
+      <span class="chip" id="chipRev"><b id="cRev">0</b> for you to review</span>
+      <span class="chip"><b id="cWait">2</b> <span id="cWaitL">awaiting documents</span></span>
+      <span class="from">Data from <span class="chip dot" id="reader">Document reader</span></span>
     </section>
 
     <div class="body">
       <div class="left">
+        <h2 class="sec">Documents</h2>
+        <div id="docs"></div>
+        <input type="file" id="f-inv" accept=".pdf,.png,.jpg,.jpeg,application/pdf,image/png,image/jpeg" hidden>
+        <input type="file" id="f-pl" accept=".pdf,.png,.jpg,.jpeg,application/pdf,image/png,image/jpeg" hidden>
 
-        <section class="card">
-          <h2>Documents</h2>
-          <p class="sub">Values are read automatically. In this prototype your files stay in your browser.</p>
-          <div id="docs"></div>
-          <input type="file" id="f-inv" accept=".pdf,.png,.jpg,.jpeg,application/pdf,image/png,image/jpeg" hidden>
-          <input type="file" id="f-pl" accept=".pdf,.png,.jpg,.jpeg,application/pdf,image/png,image/jpeg" hidden>
-        </section>
-
-        <section class="card">
-          <h2>Cargo scope</h2>
-          <p class="sub" id="scopeSub">No values yet. Each one needs a source document and page.</p>
-          <p class="note" id="sampleNote" hidden><b>Sample values.</b> This prototype does not read your file. It shows what the values would look like once the documents are read.</p>
-          <div class="rows" id="rows" aria-live="polite"></div>
+        <section class="card values">
+          <div class="vh"><h2>Cargo values</h2><p class="sub" id="scopeSub">Values appear here as documents are read</p></div>
+          <div class="thead" aria-hidden="true"><span>ITEM</span><span>VALUE</span><span>SOURCE</span><span>STATUS</span></div>
+          <div id="rows" aria-live="polite"></div>
         </section>
       </div>
 
-      <div class="right">
-        <section class="card">
-          <h2>Start here</h2>
-          <ol class="steps" id="steps"></ol>
-        </section>
-        <section class="card" id="needs" aria-live="polite"></section>
-        <section class="card">
-          <h2>Next</h2>
-          <p class="sub">Stage 2: trade context, inspection site and movement type.</p>
-        </section>
-      </div>
+      <aside class="right" aria-label="What to do next">
+        <section id="startHere" class="rc"><h3 class="blue">Start here</h3><p>Add the commercial invoice first. We read the cargo, its value and the weight from it.</p></section>
+        <section id="needs" class="rc" aria-live="polite"></section>
+        <section class="rc"><h3 class="mut">Next stage</h3><p class="strong">Stage 2 · Commerce &amp; movement</p></section>
+      </aside>
     </div>
 
     <div class="foot">
       <p id="hint" class="hint">Add both documents to continue.</p>
-      <button class="btn pri" id="go" type="button" disabled>Continue to Commerce &amp; movement</button>
+      <button class="btn sec" id="draft" type="button">Save draft</button>
+      <button class="btn pri" id="go" type="button" disabled>Continue</button>
     </div>
   </main>
 </div>
