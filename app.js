@@ -4,7 +4,7 @@
   var $ = function (selector, root) { return (root || document).querySelector(selector); };
   var DOCS = {
     inv: { id: "inv", label: "Commercial invoice", short: "Invoice", add: "Add the commercial invoice", should: "Should show: cargo, cargo value and HSN code.", status: "none", name: "", error: "", data: null, url: "", token: 0 },
-    pl: { id: "pl", label: "Packing list", short: "Packing list", add: "Add the packing list", should: "Should show: packages, size and gross weight.", status: "none", name: "", error: "", data: null, token: 0 }
+    pl: { id: "pl", label: "Packing list", short: "Packing list", add: "Add the packing list", should: "Should show: packages, size and gross weight.", status: "none", name: "", error: "", data: null, url: "", token: 0 }
   };
   var selectedGrossSource = null;
   var draftGrossSource = null;
@@ -410,6 +410,7 @@
     $("#cWait").textContent = awaiting;
     $("#cWaitL").textContent = awaiting === 1 ? "awaiting document" : "awaiting documents";
     $("#reader").classList.toggle("on", anyAdded());
+    $("#reader").textContent = "Local PDF reader";
     $("#scopeSub").textContent = anyAdded() ? "Values are extracted from the uploaded PDFs. Check each source before continuing." : "Values appear here as documents are read";
     $("#hint").textContent = bothRead()
       ? (conflictOpen() ? "Resolve the gross-weight difference to continue." : "Check the extracted values before continuing.")
@@ -422,6 +423,8 @@
     var doc = DOCS[key];
     doc.token++;
     var token = doc.token;
+    if (doc.url) URL.revokeObjectURL(doc.url);
+    doc.url = URL.createObjectURL(file);
     doc.name = file.name;
     doc.data = null;
     selectedGrossSource = null;
@@ -474,6 +477,8 @@
   function removeFile(key) {
     var doc = DOCS[key];
     doc.token++;
+    if (doc.url) URL.revokeObjectURL(doc.url);
+    doc.url = "";
     doc.status = "none";
     doc.name = "";
     doc.error = "";
@@ -490,9 +495,10 @@
     if (!isRead(doc)) return;
     var page = doc.data.pages.find(function (item) { return item.number === Number(pageNumber); });
     if (!page) return;
-    activePreview = { key: key, page: page.number };
     $("#sourceTitle").textContent = doc.name;
-    $("#sourceMeta").textContent = "Page " + page.number + " · Text extracted in this browser. The original PDF is not uploaded to a server.";
+    $("#sourceMeta").textContent = "Page " + page.number + " · PDF preview and text extraction stay in this browser.";
+    $("#sourcePdf").src = doc.url + "#page=" + page.number;
+    $("#sourcePdf").title = doc.name + ", page " + page.number;
     $("#sourceText").textContent = page.text || "No selectable text found on this page.";
     var dialog = $("#sourceDialog");
     if (dialog && typeof dialog.showModal === "function") dialog.showModal();
