@@ -135,45 +135,75 @@
     return clusters;
   }
 
-  function positionedTotal(pages, documentType) {
+  function parsePositionedTable(pages, documentType) {
     for (var p = 0; p < pages.length; p++) {
       var page = pages[p];
       var clusters = getPositionedClusters(page);
-      var total = clusters.find(function (cluster) {
-        return /\\bTOTAL\\b/i.test(cluster.items.map(function (item) { return item.text; }).join(" "));
+      var headerIndex = clusters.findIndex(function (cluster) {
+        var text = cluster.items.map(function (item) { return item.text; }).join(" ");
+        return /DESCRIPTION/i.test(text) && /GOODS/i.test(text) && /Quantity/i.test(text);
       });
-      if (!total) continue;
+      if (headerIndex < 0) continue;
 
-      var rowItems = (page.items || []).filter(function (item) { return Math.abs(item.y - total.y) <= 5.5; })
-        .sort(function (a, b) { return a.x - b.x; });
-      var rowText = rowItems.map(function (item) { return item.text; }).join(" ").replace(/\\s+/g, " ").trim();
-      var packageMatch = rowText.match(/([\\d,]+)\\s+PACKAGES?\\b/i);
-      var numberItems = rowItems.map(function (item) {
-        return { x: item.x, text: item.text, number: cleanNumber(item.text) };
-      }).filter(function (item) { return item.number != null && item.x > 250; }).sort(function (a, b) { return a.x - b.x; });
+      var header = clusters[headerIndex];
+      var quantityHeader = header.items.find(function (item) { return /Quantity/i.test(item.text); });
+      if (!quantityHeader) continue;
+      var qtyX = quantityHeader.x;
+      var nextHeader = header.items.filter(function (item) { return item.x > qtyX + 3; })
+        .sort(function (a, b) { return a.x - b.x; })[0];
+      var nextX = nextHeader ? nextHeader.x : qtyX + 80;
+      var items = [];
+      var total = null;
 
-      if (documentType === "packing-list" && packageMatch && numberItems.length >= 3) {
-        return {
-          page: page.number,
-          packageCount: { value: packageMatch[1] + " packages", number: cleanNumber(packageMatch[1]), page: page.number },
-          netWeight: { value: numberItems[0].text + " kg", number: numberItems[0].number, page: page.number },
-          grossWeight: { value: numberItems[1].text + " kg", number: numberItems[1].number, page: page.number },
-          volume: { value: numberItems[2].text + " CBM", number: numberItems[2].number, page: page.number, basis: "declared" }
-        };
-      }
+      clusters.slice(headerIndex + 1).forEach(function (cluster) {
+        var descParts = cluster.items.filter(function (item) { return item.x < qtyX - 3; });
+        var qtyParts = cluster.items.filter(function (item) { return item.x >= qtyX - 3 && item.x < nextX - 3; });
+        var numericParts = cluster.items.filter(function (item) { return item.x >= nextX - 3; })
+          .map(function (item) { return { x: item.x, text: item.text, number: cleanNumber(item.text) }; })
+          .filter(function (item) { return item.number != null; })
+          .sort(function (a, b) { return a.x - b.x; });
 
-      if (documentType === "invoice" && packageMatch && numberItems.length) {
-        var amountItems = numberItems.filter(function (item) { return item.x > 400; });
-        var amount = amountItems.length ? amountItems[amountItems.length - 1] : numberItems[numberItems.length - 1];
-        return {
-          page: page.number,
-          packageCount: { value: packageMatch[1] + " packages", number: cleanNumber(packageMatch[1]), page: page.number },
-          cargoValue: { value: amount.text, number: amount.number, page: page.number }
-        };
-      }
+        var description = descParts.map(function (item) { return item.text; }).join(" ").replace(/\\s+/g, " ").trim();
+        var quantityText = qtyParts.map(function (item) { return item.text; }).join(" ").replace(/\\s+/g, " ").trim();
+
+        if (/^TOTAL\\b/i.test(description)) {
+          var packageMatch = quantityText.match(/([\\d,]+)\\s+PACKAGES?\\b/i) ||
+            description.match(/([\\d,]+)\\s+PACKAGES?\\b/i);
+          if (packageMatch) {
+            total = { page: page.number, packageCount: {
+              value: packageMatch[1] + " packages", number: cleanNumber(packageMatch[1]), page: page.number
+            }};
+            if (documentType === "packing-list" && numericParts.length >= 3) {
+              total.netWeight = { value: numericParts[0].text + " kg", number: numericParts[0].number, page: page.number };
+              total.grossWeight = { value: numericParts[1].text + " kg", number: numericParts[1].number, page: page.number };
+              total.volume = { value: numericParts[2].text + " CBM", number: numericParts[2].number, page: page.number, basis: "declared" };
+            } else if (documentType === "invoice" && numericParts.length) {
+              var amountPart = numericParts[numericParts.length - 1];
+              total.cargoValue = { value: amountPart.text, number: amountPart.number, page: page.number };
+            }
+          }
+          return;
+        }
+
+        var quantityMatch = quantityText.match(/^([\\d,]+)\\s*(UNITS?|SETS?|PKG|PACKAGES?|COPIES|PCS)\\b/i);
+        if (quantityMatch) {
+          items.push({
+            name: description,
+            quantity: cleanNumber(quantityMatch[1]),
+            unit: quantityMatch[2].toLowerCase(),
+            page: page.number,
+            values: numericParts.map(function (part) { return part.number; })
+          });
+        } else if (description && items.length) {
+          items[items.length - 1].name = (items[items.length - 1].name + " " + description).replace(/\\s+/g, " ").trim();
+        }
+      });
+
+      return { page: page.number, items: items, total: total };
     }
-    return null;
+    return { items: [], total: null };
   }
+
 
   function extractLineItems(pages, documentType) {
     var items = [];
@@ -247,76 +277,55 @@
   function extractInvoice(data) {
     var pages = data.pages;
     var text = data.fullText;
-    var currencyMatch = text.match(/\b(?:AMOUNT|UNIT PRICE)\s*\(([A-Z]{3})\)/i);
+    var currencyMatch = text.match(/\\b(?:AMOUNT|UNIT PRICE)\\s*\\(([A-Z]{3})\\)/i);
     var currency = currencyMatch ? currencyMatch[1].toUpperCase() : null;
-
-    var total = firstMatch(
-      pages,
-      /\bTOTAL\s+FULL\s+CIF\s+VALUE\s*:?\s*([\d,]+)\s+PACKAGES?\s+([\d,]+(?:\.\d{1,2})?)/i
-    );
-    var amount = total
-      ? { number: cleanNumber(total.match[2]), raw: total.match[2], page: total.page }
-      : null;
-    var packageCount = total
-      ? { value: total.match[1] + " packages", number: cleanNumber(total.match[1]), page: total.page }
-      : firstMatch(pages, /\bTOTAL\s+([\d,]+)\s+PACKAGES?\b/i);
-
-    if (packageCount && !packageCount.value) {
-      packageCount = { value: packageCount.match[1] + " packages", number: cleanNumber(packageCount.match[1]), page: packageCount.page };
-    }
-
-    var hsn = firstMatch(pages, /\b(?:HSN|HS CODE|H\.S\. CODE)\s*[:#-]?\s*([A-Z0-9.-]+)/i);
+    var table = parsePositionedTable(pages, "invoice");
+    var items = table.items || [];
+    var total = table.total || null;
+    var hsn = firstMatch(pages, /\\b(?:HSN|HS CODE|H\\.S\\. CODE)\\s*[:#-]?\\s*([A-Z0-9.-]+)/i);
     var dimensions = extractDimensions(pages);
-    var items = extractLineItems(pages, "invoice");
-    var invoiceId = firstMatch(pages, /\b(?:INVOICE\s*(?:NO\.?|NUMBER)|NO\.?\s*&\s*DATE OF INVOICE)\s*[:#]?\s*([A-Z0-9/-]+)/i);
-    var gross = firstMatch(pages, /\b(?:TOTAL\s+)?(?:GROSS\s+WEIGHT|TOTAL\s+G\.?W\.?T\.?)\s*[:\-]?\s*([\d,]+(?:\.\d+)?)\s*(KG|KGS|T|TONNES?)\b/i);
+    var gross = firstMatch(pages, /\\b(?:TOTAL\\s+)?(?:GROSS\\s+WEIGHT|TOTAL\\s+G\\.?W\\.?T\\.?)\\s*[:\\-]?\\s*([\\d,]+(?:\\.\\d+)?)\\s*(KG|KGS|T|TONNES?)\\b/i);
+    var invoiceId = firstMatch(pages, /\\bPI[\\w/-]+\\b/i);
+    var cargoValue = total && total.cargoValue ? {
+      value: (currency ? currency + " " : "") + total.cargoValue.value,
+      number: total.cargoValue.number,
+      currency: currency,
+      page: total.cargoValue.page
+    } : null;
 
     return {
       type: "invoice",
       items: items,
       cargoDescription: items.length ? items.map(function (item) { return item.name; }).join("; ") : null,
-      cargoValue: amount && amount.number != null
-        ? { value: (currency ? currency + " " : "") + amount.raw, number: amount.number, currency: currency, page: amount.page }
-        : null,
+      cargoValue: cargoValue,
       hsnCode: hsn ? { value: hsn.match[1], page: hsn.page } : null,
-      packageCount: packageCount && packageCount.value
-        ? packageCount
-        : null,
-      grossWeight: gross
-        ? {
-            value: gross.match[1] + " " + gross.match[2],
-            number: /^(kg|kgs)$/i.test(gross.match[2]) ? cleanNumber(gross.match[1]) : cleanNumber(gross.match[1]) * 1000,
-            page: gross.page
-          }
-        : null,
+      packageCount: total ? total.packageCount : null,
+      grossWeight: gross ? {
+        value: gross.match[1] + " " + gross.match[2],
+        number: /^(kg|kgs)$/i.test(gross.match[2]) ? cleanNumber(gross.match[1]) : cleanNumber(gross.match[1]) * 1000,
+        page: gross.page
+      } : null,
       dimensions: dimensions,
-      invoiceReference: invoiceId ? { value: invoiceId.match[1], page: invoiceId.page } : null
+      invoiceReference: invoiceId ? { value: invoiceId.match[0], page: invoiceId.page } : null
     };
   }
 
   function extractPackingList(data) {
     var pages = data.pages;
-    var total = findTotalLine(pages);
-    var packageCount = null, netWeight = null, grossWeight = null, volume = null;
-
-    if (total) {
-      packageCount = { value: total.match[1] + " packages", number: cleanNumber(total.match[1]), page: total.page };
-      netWeight = { value: total.match[2] + " kg", number: cleanNumber(total.match[2]), page: total.page };
-      grossWeight = { value: total.match[3] + " kg", number: cleanNumber(total.match[3]), page: total.page };
-      volume = { value: total.match[4] + " CBM", number: cleanNumber(total.match[4]), page: total.page, basis: "declared" };
-    }
-
+    var table = parsePositionedTable(pages, "packing-list");
+    var total = table.total || null;
+    var items = table.items || [];
     var dimensions = extractDimensions(pages);
-    var hsn = firstMatch(pages, /\b(?:HSN|HS CODE|H\.S\. CODE)\s*[:#-]?\s*([A-Z0-9.-]+)/i);
-    var items = extractLineItems(pages, "packing-list");
+    var hsn = firstMatch(pages, /\\b(?:HSN|HS CODE|H\\.S\\. CODE)\\s*[:#-]?\\s*([A-Z0-9.-]+)/i);
+
     return {
       type: "packing-list",
       items: items,
       cargoDescription: items.length ? items.map(function (item) { return item.name; }).join("; ") : null,
-      packageCount: packageCount,
-      netWeight: netWeight,
-      grossWeight: grossWeight,
-      volume: volume,
+      packageCount: total ? total.packageCount : null,
+      netWeight: total ? total.netWeight : null,
+      grossWeight: total ? total.grossWeight : null,
+      volume: total ? total.volume : null,
       dimensions: dimensions,
       hsnCode: hsn ? { value: hsn.match[1], page: hsn.page } : null
     };
