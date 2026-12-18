@@ -10,6 +10,7 @@
   var draftGrossSource = null;
   var draftReason = "";
   var toastTimer = null;
+  var stage2State = { tradeContext: null, tradeContextConfirmed: false, suggestedTradeContext: null, inspectionSite: null, movementType: "standalone" };
 
   function escapeHtml(value) {
     return String(value == null ? "" : value).replace(/[&<>"']/g, function (char) {
@@ -274,6 +275,25 @@
     };
   }
 
+  function extractLabeledBlock(text, label, stopPattern, stripPatterns) {
+    var pattern = new RegExp(label + "\\s*([\\s\\S]*?)(?=" + stopPattern + "|$)", "i");
+    var match = text.match(pattern);
+    if (!match) return null;
+    var value = match[1];
+    (stripPatterns || []).forEach(function (pattern) { value = value.replace(pattern, " "); });
+    value = value.replace(/\\s+/g, " ").replace(/^[:;,.\\s]+|[:;,.\\s]+$/g, "").trim();
+    return value || null;
+  }
+
+  function extractInvoiceMeta(data) {
+    var text = data.fullText || "";
+    var consignee = extractLabeledBlock(text, "Consignee:", "Remarks:|NOTIFY\\s+PARTY:", [/L\\/C\\s+No\\.[\\s\\S]*$/i]);
+    var notifyParty = extractLabeledBlock(text, "NOTIFY PARTY:", "Port of Loading:|Vessel & Voyage:", [/Incoterms:[\\s\\S]*$/i, /Booking No\\.[\\s\\S]*$/i, /B\\/L No\\.[\\s\\S]*$/i]);
+    var portLoading = extractLabeledBlock(text, "Port of Loading:", "Place of Delivery:|Vessel & Voyage:", []);
+    var placeDelivery = extractLabeledBlock(text, "Place of Delivery:", "Shipping Mark:|Vessel & Voyage:", []);
+    var incoterms = firstMatch(data.pages, /\\bIncoterms?\\s*:\\s*([A-Z]{3}[^\\n]*)/i);
+    return { consignee: consignee, notifyParty: notifyParty, portLoading: portLoading, placeDelivery: placeDelivery, incoterms: incoterms ? incoterms.match[1].trim() : null };
+  }
   function extractInvoice(data) {
     var pages = data.pages;
     var text = data.fullText;
@@ -295,6 +315,7 @@
 
     return {
       type: "invoice",
+      meta: extractInvoiceMeta(data),
       items: items,
       cargoDescription: items.length ? items.map(function (item) { return item.name; }).join("; ") : null,
       cargoValue: cargoValue,
