@@ -827,6 +827,7 @@
     selectStage2Options("[data-movement]", "movement", stage2State.movementType, false);
     var tendered = stage2State.movementType === "tendered";
     $("#s2TrackBadge").textContent = tendered ? "Tendered · repeat corridor" : "Standalone move";
+    $("#stage1TrackBadge").textContent = tendered ? "Tendered" : "Standalone";
     $("#s2DocChoice").textContent = tendered ? "Tender work order" : "MoRTH permit";
     $("#s2PermitTiming").textContent = tendered ? "Stage 6, per movement" : "Stage 3, before references";
     $("#s2Register").textContent = tendered ? "Used" : "Not used";
