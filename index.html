@@ -46,7 +46,7 @@
 
     <section class="auto" aria-label="Automatic checks">
       <span class="ov">AUTO-CHECKS</span>
-      <span class="chip g"><b id="cVer">0</b> verified automatically</span>
+      <span class="chip g"><b id="cVer">0</b> fields extracted</span>
       <span class="chip" id="chipRev"><b id="cRev">0</b> for you to review</span>
       <span class="chip"><b id="cWait">2</b> <span id="cWaitL">awaiting documents</span></span>
       <span class="from">Data from <span class="chip dot" id="reader">Document reader</span></span>
@@ -56,8 +56,8 @@
       <div class="left">
         <h2 class="sec">Documents</h2>
         <div id="docs"></div>
-        <input type="file" id="f-inv" accept=".pdf,.png,.jpg,.jpeg,application/pdf,image/png,image/jpeg" hidden>
-        <input type="file" id="f-pl" accept=".pdf,.png,.jpg,.jpeg,application/pdf,image/png,image/jpeg" hidden>
+        <input type="file" id="f-inv" accept=".pdf,application/pdf" hidden>
+        <input type="file" id="f-pl" accept=".pdf,application/pdf" hidden>
 
         <section class="card values">
           <div class="vh"><h2>Cargo values</h2><p class="sub" id="scopeSub">Values appear here as documents are read</p></div>
@@ -80,7 +80,18 @@
     </div>
   </main>
 </div>
+<dialog class="source-dialog" id="sourceDialog" aria-labelledby="sourceTitle">
+  <div class="source-dialog-head">
+    <div><h2 id="sourceTitle">Document preview</h2><p id="sourceMeta"></p></div>
+    <button class="dialog-close" id="close-source" type="button" aria-label="Close document preview">×</button>
+  </div>
+  <div class="source-dialog-body">
+    <iframe id="sourcePdf" title="Uploaded PDF preview"></iframe>
+    <section class="source-text-panel"><h3>Extracted text · selected page</h3><pre id="sourceText"></pre></section>
+  </div>
+</dialog>
 <div class="toast" id="toast" role="status" aria-live="polite" hidden></div>
+<script src="https://cdn.jsdelivr.net/npm/pdfjs-dist@3.11.174/build/pdf.min.js"></script>
 <script src="app.js"></script>
 </body>
 </html>
