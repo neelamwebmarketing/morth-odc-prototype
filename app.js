@@ -215,35 +215,29 @@
         if (!text || /^DESCRIPTION OF GOODS/i.test(text) || /^TOTAL\b/i.test(text) || /^TOTAL FULL CIF VALUE/i.test(text)) return;
         var match = text.match(/^(.+?)\s+([\d,]+)\s+(UNITS?|SETS?|PKG|PACKAGES?|COPIES|PCS)\b(?:\s+(.+))?$/i);
         if (match) {
-          if (pending) {
-            items.push({ name: pending, quantity: null, unit: null, page: page.number, continuation: true });
-            pending = "";
-          }
-          var name = (match[1] || "").replace(/[;,]+\s*$/, "").trim();
+          var name = (pending + " " + (match[1] || "")).replace(/\s+/g, " ").replace(/^[,; ]+|[,; ]+$/g, "").trim();
+          pending = "";
           if (name) {
             items.push({
               name: name,
               quantity: cleanNumber(match[2]),
               unit: match[3].toLowerCase(),
-              page: page.number,
-              trailing: match[4] || ""
+              page: page.number
             });
           }
+          if (match[4] && items.length) items[items.length - 1].name += " " + match[4].trim();
           return;
         }
-        if (/^\(?\d/.test(text) && items.length) return;
-        if (items.length && documentType === "packing-list") {
+
+        if (/^(UNIT PRICE|AMOUNT|VOLUME|DESCRIPTION OF GOODS|QUANTITY)/i.test(text)) return;
+        if (items.length) {
           items[items.length - 1].name = (items[items.length - 1].name + " " + text).replace(/\s+/g, " ").trim();
-        } else if (!items.length) {
-          pending = (pending + " " + text).trim();
+        } else if (/[A-Za-z]/.test(text)) {
+          pending = (pending + " " + text).replace(/\s+/g, " ").trim();
         }
       });
     });
-    return items.filter(function (item) { return !item.continuation; }).map(function (item) {
-      if (item.trailing) item.name = (item.name + " " + item.trailing).trim();
-      delete item.trailing;
-      return item;
-    });
+    return items;
   }
 
   function extractDimensions(pages) {
@@ -267,12 +261,43 @@
     return value || null;
   }
 
+  function extractPortRouteFromLayout(data) {
+    var page = data.pages && data.pages[0];
+    var items = page && page.items ? page.items : [];
+    if (!items.length) return { portLoading: null, placeDelivery: null };
+
+    var loadingLabel = items.some(function (item) { return /^Loading:?$/i.test(item.text); });
+    var deliveryLabel = items.some(function (item) { return /^Delivery:?$/i.test(item.text); });
+    if (!loadingLabel || !deliveryLabel) return { portLoading: null, placeDelivery: null };
+
+    var left = items.filter(function (item) {
+      return item.x < 120 && item.y >= 350 && item.y <= 385 &&
+        !/^(Port|of|Loading:?)$/i.test(item.text);
+    }).sort(function (a, b) { return a.y - b.y || a.x - b.x; });
+    var right = items.filter(function (item) {
+      return item.x >= 135 && item.x < 260 && item.y >= 340 && item.y <= 380 &&
+        !/^(Place|of|Delivery:)$/i.test(item.text);
+    }).sort(function (a, b) { return a.y - b.y || a.x - b.x; });
+
+    function joinWords(list) {
+      return list.map(function (item) { return item.text; }).join(" ")
+        .replace(/\s+/g, " ").replace(/[, ]+$/g, "").trim();
+    }
+    var portLoading = joinWords(left);
+    var placeDelivery = joinWords(right);
+    return {
+      portLoading: portLoading || null,
+      placeDelivery: placeDelivery || null
+    };
+  }
+
   function extractInvoiceMeta(data) {
     var text = data.fullText || "";
     var consignee = extractLabeledBlock(text, "Consignee:", "Remarks:|NOTIFY\\s+PARTY:", [/L\/C\s+No\.[\s\S]*$/i]);
     var notifyParty = extractLabeledBlock(text, "NOTIFY PARTY:", "Port of Loading:|Vessel & Voyage:", [/Incoterms:[\s\S]*$/i, /Booking No\.[\s\S]*$/i, /B\/L No\.[\s\S]*$/i]);
-    var portLoading = extractLabeledBlock(text, "Port of\\s+Loading:", "Place of Delivery:|Vessel & Voyage:", []);
-    var placeDelivery = extractLabeledBlock(text, "Place of Delivery:", "Shipping Mark:|Vessel & Voyage:", []);
+    var route = extractPortRouteFromLayout(data);
+    var portLoading = route.portLoading;
+    var placeDelivery = route.placeDelivery;
     var incoterms = firstMatch(data.pages, /\bIncoterms?\s*:\s*([A-Z]{3}[^\n]*)/i);
     return {
       consignee: consignee,
