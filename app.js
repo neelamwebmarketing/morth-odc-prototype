@@ -3,13 +3,12 @@
 
   var $ = function (selector, root) { return (root || document).querySelector(selector); };
   var DOCS = {
-    inv: { id: "inv", label: "Commercial invoice", short: "Invoice", add: "Add the commercial invoice", should: "Should show: cargo, cargo value and HSN code.", status: "none", name: "", error: "", data: null, token: 0 },
+    inv: { id: "inv", label: "Commercial invoice", short: "Invoice", add: "Add the commercial invoice", should: "Should show: cargo, cargo value and HSN code.", status: "none", name: "", error: "", data: null, url: "", token: 0 },
     pl: { id: "pl", label: "Packing list", short: "Packing list", add: "Add the packing list", should: "Should show: packages, size and gross weight.", status: "none", name: "", error: "", data: null, token: 0 }
   };
   var selectedGrossSource = null;
   var draftGrossSource = null;
   var draftReason = "";
-  var activePreview = null;
   var toastTimer = null;
 
   function escapeHtml(value) {
@@ -66,6 +65,7 @@
 
   async function readPdf(file) {
     if (!window.pdfjsLib) throw new Error("The PDF reader could not load. Check your internet connection and try again.");
+    window.pdfjsLib.GlobalWorkerOptions.workerSrc = "https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js";
     var bytes = new Uint8Array(await file.arrayBuffer());
     var loadingTask = window.pdfjsLib.getDocument({ data: bytes });
     var pdf = await loadingTask.promise;
@@ -171,7 +171,7 @@
       cargoValue: amount && amount.number != null ? { value: (currency ? currency + " " : "") + amount.raw, number: amount.number, currency: currency, page: amount.page } : null,
       hsnCode: hsn ? { value: hsn.match[1], page: hsn.page } : null,
       packageCount: packageCount ? { value: packageCount.match[1] + " packages", number: cleanNumber(packageCount.match[1]), page: packageCount.page } : null,
-      grossWeight: null,
+      grossWeight: (function () {\n        var match = firstMatch(pages, /\\b(?:TOTAL\\s+)?(?:GROSS\\s+WEIGHT|TOTAL\\s+G\\.?W\\.?T\\.?)\\s*[:\\-]?\\s*([\\d,]+(?:\\.\\d+)?)\\s*(KG|KGS|T|TONNES?)\\b/i);\n        if (!match) return null;\n        var raw = cleanNumber(match.match[1]);\n        var unit = match.match[2].toLowerCase();\n        var kg = unit === "kg" || unit === "kgs" ? raw : raw * 1000;\n        return { value: match.match[1] + " " + match.match[2], number: kg, page: match.page };\n      })(),
       dimensions: dimensions,
       invoiceReference: invoiceId ? { value: invoiceId.match[1], page: invoiceId.page } : null
     };
@@ -543,7 +543,7 @@
     if (target && file) handleUpload(target.dataset.doc, file);
   });
 
-  $("#go").addEventListener("click", function () {
+  $("#close-source").addEventListener("click", function () { $("#sourceDialog").close(); });\n  $("#sourceDialog").addEventListener("click", function (event) { if (event.target === $("#sourceDialog")) $("#sourceDialog").close(); });\n\n  $("#go").addEventListener("click", function () {
     showToast("Stage 2 is not part of this prototype yet.");
   });
   $("#draft").addEventListener("click", function () {
