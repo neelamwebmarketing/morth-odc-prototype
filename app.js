@@ -565,7 +565,6 @@
     if (target && file) handleUpload(target.dataset.doc, file);
   });
 
-  $("#close-source").addEventListener("click", function () { $("#sourceDialog").close(); });\n  $("#sourceDialog").addEventListener("click", function (event) { if (event.target === $("#sourceDialog")) $("#sourceDialog").close(); });\n\n  $("#close-source").addEventListener("click", function () { $("#sourceDialog").close(); });
   $("#sourceDialog").addEventListener("click", function (event) {
     if (event.target === $("#sourceDialog")) $("#sourceDialog").close();
   });
