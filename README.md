@@ -1,16 +1,60 @@
-# MoRTH ODC prototype · Stage 1 · Cargo scope (empty state)
+# MoRTH ODC prototype · Stage 1 · Cargo scope
 
-Single real-HTML screen built from Figma page "15 — MoRTH V1 · Standalone", frame 01, shown as a new inspection with nothing added yet.
-Nothing is read from documents in this prototype; unknown values stay "Needs source". No real client data.
+Browser-based Stage 1 prototype for testing Commercial Invoice and Packing List extraction.
 
-- `index.html`, `style.css`, `app.js` – the screen
-- `archive/` – earlier image-based review prototype (Figma page 14)
+## Current behaviour
 
-Internal. Not for sharing with the development team until Varun approves.
+- Upload one Commercial Invoice PDF and one Packing List PDF in either order.
+- The browser reads selectable PDF text locally using PDF.js.
+- Extracted values are mapped to the Cargo Values table with source filename and page number.
+- The original PDF stays in the browser; this version does not upload the document to an application server.
+- The Maker can open a source preview showing the original PDF page and the extracted page text.
+- The prototype flags a differing gross weight when both documents contain a comparable value.
+- The gross-weight conflict choice asks for a reason and keeps both original source values available.
+- Missing fields appear as Not found in uploaded documents.
+- Scanned PDFs with no selectable text show an explicit OCR-not-enabled message.
+- Only PDF uploads are supported in this first extraction version.
 
+## Fields currently mapped
 
-## Stage 1 behaviour (17 Dec)
-- Upload the invoice and packing list in any order. Each shows "Reading…" for about 2 seconds.
-- Values are **sample data** (page-16 Figma frames). The prototype never reads or uploads your file; it stays in the browser.
-- Unsupported file types show the could-not-read state.
-- If both documents are read, gross weight (107 t vs 106.5 t) shows a Conflict. The choice UI is a prototype assumption, pending Varun.
+**Commercial invoice**
+- Goods descriptions and line items (best-effort table row parsing)
+- Total commercial value and currency (from the Total Full CIF Value line)
+- Package count, where present
+- HSN code, if explicitly labelled
+- Dimensions, if explicitly present in a recognisable Length × Width × Height pattern
+
+**Packing list**
+- Package count
+- Total net weight
+- Total gross weight
+- Declared total volume
+- Dimensions, if explicitly present in a recognisable Length × Width × Height pattern
+- Goods descriptions and line items (best-effort table row parsing)
+
+## Known limitations
+
+- This is a prototype parser for the current sample document layouts, not a production document AI system.
+- Table extraction is rule-based and may need adjustments for different exporter templates, rotated pages, unusual reading order, multi-column layouts, handwritten annotations or low-quality scans.
+- No OCR fallback is included yet.
+- Extracted values are not externally verified. Extracted means read from a document, not verified against VAHAN, GST, ULIP or another authority.
+- The gross-weight conflict selection is a prototype interaction and must be confirmed by the business owner/Checker workflow before production.
+- The package/item row parsing is best effort; review extracted values against the original PDF.
+
+## Run
+
+This is a static HTML/CSS/JavaScript prototype. Serve the repository root from a local static web server or deploy it to the connected Vercel preview project.
+
+PDF.js is loaded from a pinned CDN build. An internet connection is required to load the PDF.js library and worker.
+
+## Test with the supplied sample PDFs
+
+1. Upload the Commercial Invoice PDF.
+2. Confirm that goods descriptions and the total CIF amount are extracted.
+3. Upload the Packing List PDF.
+4. Confirm 57 packages, 49,030 kg net weight, 50,000 kg gross weight and 98.20 CBM declared volume.
+5. Confirm that gross weight is not marked as a conflict because the invoice sample does not declare a gross weight.
+6. Check the HSN and dimension rows: they should remain Not found in uploaded documents.
+7. Open the source links to inspect the original PDF and extracted text.
+
+No real client documents or API credentials are stored by this prototype.
