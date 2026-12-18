@@ -115,7 +115,7 @@
 
   function extractLineItems(pages, documentType) {
     var items = [];
-    var headerPattern = /DESCRIPTION OF GOODS[\s\S]{0,250}?(?:AMOUNT\s*\(CNY\)|VOLUME\s*\(CBM\))/i;
+    var headerPattern = /DESCRIPTION OF GOODS[\s\S]{0,250}?(?:AMOUNT\\s*\\([A-Z]{3}\\)|VOLUME\s*\(CBM\))/i;
     var rowPattern = documentType === "invoice"
       ? /([\d,]+)\s+(UNITS?|SETS?|PKG|PACKAGES?|COPIES|PCS)\s+([\d,]+(?:\.\d{1,2})?)\s+([\d,]+(?:\.\d{1,2})?)/gi
       : /([\d,]+)\s+(UNITS?|SETS?|PKG|PACKAGES?|COPIES|PCS)\s+([\d,]+(?:\.\d{1,2})?)\s+([\d,]+(?:\.\d{1,2})?)\s+([\d,]+(?:\.\d{1,2})?)\s+([\d,]+(?:\.\d{1,2})?)/gi;
@@ -141,9 +141,10 @@
 
         // The source PDF sometimes wraps a long description after its numeric
         // row. Keep that continuation with the preceding item where recognisable.
-        if (/^CHARGE,\s*NO COMMERCIAL VALUE\)/i.test(description) && items.length) {
-          items[items.length - 1].name += " " + description;
-          continue;
+        var continuation = description.match(/^(CHARGE,\s*NO COMMERCIAL VALUE\)\s*)(.*)$/i);
+        if (continuation && items.length) {
+          items[items.length - 1].name += " " + continuation[1].trim();
+          description = continuation[2];
         }
 
         description = description.replace(/^[\s,;]+|[\s,;]+$/g, "");
@@ -157,6 +158,13 @@
           unitValue: cleanNumber(match[3]),
           rowValue: cleanNumber(match[4])
         });
+      }
+
+      // Text that follows the final numeric row is often a wrapped description,
+      // especially in packing lists. Preserve it with the final line item.
+      var trailingDescription = section.slice(cursor).replace(/\s+/g, " ").trim();
+      if (trailingDescription && items.length) {
+        items[items.length - 1].name += " " + trailingDescription;
       }
     });
 
