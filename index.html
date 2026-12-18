@@ -31,6 +31,7 @@
   </aside>
 
   <main class="main">
+  <div id="stage1" class="stage-view">
     <p class="crumb">MoRTH ODC · Standalone · New inspection</p>
     <div class="titlerow"><h1>Cargo scope</h1><div class="track"><span class="badge"><i></i>Standalone</span><span class="step-of" id="trackTxt">Maker</span></div></div>
     <p class="lede">Add the invoice and the packing list. We read the values and show where each one came from.</p>
@@ -78,6 +79,125 @@
       <button class="btn sec" id="draft" type="button">Save draft</button>
       <button class="btn pri" id="go" type="button" disabled>Continue</button>
     </div>
+
+  </div>
+  <div id="stage2" class="stage-view" hidden>
+    <p class="crumb">MoRTH ODC · New inspection · Commerce &amp; movement</p>
+    <div class="titlerow">
+      <h1>Stage 2 · Commerce &amp; movement</h1>
+      <div class="track"><span class="badge"><i></i><span id="s2TrackBadge">Standalone move</span></span><span class="step-of">Maker</span></div>
+    </div>
+    <p class="lede">Who is involved, what kind of trade this is, and where the physical inspection will happen.</p>
+
+    <ol class="miles" aria-label="Stages">
+      <li class="done"><b>1 · Cargo scope</b><span>What is being moved</span></li>
+      <li class="on" aria-current="step"><b>2 · Commerce &amp; movement</b><span>Trade and movement type</span></li>
+      <li><b>3 · Planning documents</b><span>Five documents</span></li>
+      <li><b>4 · References</b><span>4A · 4B · 4C · 4D</span></li>
+      <li><b>5 · Inspection &amp; release</b><span>Check, sign off, decide</span></li>
+      <li><b>6 · Handoff</b><span>Papers to the transporter</span></li>
+    </ol>
+
+    <section class="auto" aria-label="Document data">
+      <span class="ov">DOCUMENT DATA</span>
+      <span class="chip g"><b id="s2ReadCount">0</b> fields read</span>
+      <span class="chip" id="s2ReviewChip"><b id="s2ReviewCount">1</b> for you to confirm</span>
+      <span class="from">Data from <span class="chip dot on">Invoice + packing list</span></span>
+    </section>
+
+    <div class="s2-body">
+      <div class="s2-left">
+        <section class="s2-card">
+          <div class="s2-card-head">
+            <div><h2>Parties</h2><p>Read from the commercial invoice. Check the details.</p></div>
+          </div>
+          <div class="s2-info-row">
+            <div class="s2-field-name"><b>Consignee</b><small>Named on the invoice</small></div>
+            <div class="s2-field-value" id="s2Consignee">Not found in invoice</div>
+            <div class="s2-field-source" id="s2ConsigneeSource"></div>
+            <div id="s2ConsigneeStatus"></div>
+          </div>
+          <div class="s2-info-row">
+            <div class="s2-field-name"><b>Notify party</b><small>Party to be notified about the shipment</small></div>
+            <div class="s2-field-value" id="s2Notify">Not found in invoice</div>
+            <div class="s2-field-source" id="s2NotifySource"></div>
+            <div id="s2NotifyStatus"></div>
+          </div>
+          <div class="s2-info-row">
+            <div class="s2-field-name"><b>Port route</b><small>From port of loading to place of delivery</small></div>
+            <div class="s2-field-value" id="s2Route">Not found in invoice</div>
+            <div class="s2-field-source" id="s2RouteSource"></div>
+            <div id="s2RouteStatus"></div>
+          </div>
+          <p class="s2-note">This is the sea / port leg shown on the invoice. The final road destination is not provided by this document.</p>
+        </section>
+
+        <section class="s2-card">
+          <div class="s2-card-head">
+            <div><h2>Trade context</h2><p>Suggested from the invoice. Confirm or change it.</p></div>
+            <span class="s2-tag" id="s2TradeTag">Suggested</span>
+          </div>
+          <div class="s2-options" role="group" aria-label="Trade context">
+            <button type="button" class="s2-option" data-context="port">Port / ICD arrival</button>
+            <button type="button" class="s2-option" data-context="oem">OEM factory dispatch</button>
+            <button type="button" class="s2-option" data-context="domestic">Domestic</button>
+          </div>
+          <div class="s2-support" id="s2TradeSupport">Choose the trade context for this movement.</div>
+        </section>
+
+        <section class="s2-card">
+          <div class="s2-card-head">
+            <div><h2>Inspection site</h2><p>Where the Maker physically inspects the loading.</p></div>
+            <span class="s2-tag required">Required</span>
+          </div>
+          <div class="s2-options" role="group" aria-label="Inspection site">
+            <button type="button" class="s2-option" data-site="port">Port / terminal</button>
+            <button type="button" class="s2-option" data-site="factory">Factory / OEM yard</button>
+            <button type="button" class="s2-option" data-site="depot">Depot / dispatch point</button>
+            <button type="button" class="s2-option" data-site="project">Project site</button>
+          </div>
+          <div class="s2-support" id="s2SiteSupport">Select the place where the loading inspection will take place. This is not necessarily the final delivery address.</div>
+        </section>
+
+        <section class="s2-card">
+          <div class="s2-card-head">
+            <div><h2>Movement type</h2><p>Decides when the MoRTH permit is checked.</p></div>
+          </div>
+          <div class="s2-movement-options" role="group" aria-label="Movement type">
+            <button type="button" class="s2-movement selected" data-movement="standalone" aria-pressed="true">
+              <span class="s2-radio"></span>
+              <span class="s2-movement-copy"><b>Standalone move</b><small>One movement on its own MoRTH permit. The permit comes with the planning documents.</small><small class="s2-timing">Permit checked at Stage 3</small></span>
+            </button>
+            <button type="button" class="s2-movement" data-movement="tendered" aria-pressed="false">
+              <span class="s2-radio"></span>
+              <span class="s2-movement-copy"><b>Tendered · repeat corridor</b><small>Many movements on the same route under one tender. Each movement gets its own permit after loading.</small><small class="s2-timing">One permit per movement at Stage 6</small></span>
+            </button>
+          </div>
+        </section>
+      </div>
+
+      <aside class="s2-right" aria-label="Movement type summary">
+        <section class="s2-summary">
+          <h3>What this choice changes</h3>
+          <div class="s2-summary-row"><span>5th planning document</span><b id="s2DocChoice">MoRTH permit</b></div>
+          <div class="s2-summary-row"><span>MoRTH permit</span><b id="s2PermitTiming">Stage 3, before references</b></div>
+          <div class="s2-summary-row"><span>Stage 4D Movement register</span><b id="s2Register">Not used</b></div>
+          <div class="s2-summary-row"><span>Route survey ↔ permit check</span><b id="s2RouteCheck">At Stage 4A</b></div>
+        </section>
+        <section class="s2-summary s2-todo">
+          <h3>To do</h3>
+          <p id="s2Todo">Choose where the inspection will happen.</p>
+          <p class="s2-small">Values read from a document are not externally verified. Check the source before continuing.</p>
+        </section>
+      </aside>
+    </div>
+
+    <div class="foot">
+      <p id="s2Hint" class="hint">Choose the inspection site to continue.</p>
+      <button class="btn sec" id="back-stage1" type="button">Back to Cargo scope</button>
+      <button class="btn pri" id="continue-stage3" type="button" disabled>Continue to Planning documents</button>
+    </div>
+  </div>
   </main>
 </div>
 <dialog class="source-dialog" id="sourceDialog" aria-labelledby="sourceTitle">
