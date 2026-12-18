@@ -416,3 +416,5 @@ h1{font-size:28px;line-height:1.2;font-weight:600;letter-spacing:-.025em}
   .s2-foot{margin:14px -18px 0;padding:12px 18px;flex-wrap:wrap}
   .s2-foot .hint{width:100%}
 }
+
+.s2-stage-list li[hidden]{display:none!important}
