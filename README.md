@@ -60,3 +60,21 @@ PDF.js is loaded from a pinned CDN build. An internet connection is required to 
 8. Open the source links to inspect the original PDF and extracted text.
 
 No real client documents or API credentials are stored by this prototype.
+
+
+## Stage 2 · Commerce & movement
+
+The Stage 1 Continue action now opens a Stage 2 screen based on the standalone and tendered variants in the latest Figma design.
+
+- Reads the invoice consignee and port-of-loading / place-of-delivery text where the PDF layout is recognised.
+- Shows invoice source-page links for the extracted party and route details.
+- Keeps the invoice port-to-port leg separate from the physical inspection site and final road destination.
+- Suggests Port / ICD arrival when CIF-like delivery terms and a place of delivery are present, but requires the Maker to confirm the trade context.
+- Requires the Maker to choose the physical inspection site.
+- Provides Standalone and Tendered · repeat corridor movement choices.
+- Updates the summary for permit timing, the fifth planning document, Movement Register use and route/permit comparison timing.
+- Clears invoice-derived trade-context confirmation if the invoice is replaced or removed.
+
+The Continue to Planning documents button currently validates Stage 2 and displays a handoff message. Stage 3 is not implemented yet.
+
+The party and port extraction is tuned to the supplied one-page invoice layout. It is a prototype rule, not a general invoice parser. Validate it against more invoice formats before relying on it.
