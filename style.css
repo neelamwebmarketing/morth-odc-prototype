@@ -194,3 +194,104 @@ h1{font-size:28px;line-height:1.2;font-weight:600;letter-spacing:-.025em}
 .source-text-panel h3{font-size:13px;margin-bottom:12px}
 .source-text-panel pre{font:12px/1.65 ui-monospace,SFMono-Regular,Consolas,monospace;white-space:pre-wrap;overflow-wrap:anywhere;color:#303744}
 @media(max-width:700px){.source-dialog{width:96vw;height:92vh}.source-dialog-body{grid-template-columns:1fr;grid-template-rows:1fr 34%}.source-text-panel{border-left:0;border-top:1px solid var(--line)}}
+
+
+/* Stage 2 · Commerce & movement */
+.stage-view[hidden]{display:none!important}
+.miles li.done{border-top-color:#2b9b62}
+.miles li.done b{color:#17693a}
+.s2-body{display:grid;grid-template-columns:minmax(0,1fr) 340px;gap:0;align-items:start}
+.s2-left{padding-right:24px;display:grid;gap:14px;align-content:start}
+.s2-right{border-left:1px solid var(--line);padding-left:20px;display:grid;gap:16px;align-content:start}
+.s2-card,.s2-summary{background:#fff;border:1px solid var(--line);border-radius:10px}
+.s2-card{padding:18px 20px}
+.s2-card-head{display:flex;align-items:flex-start;justify-content:space-between;gap:16px;margin-bottom:14px}
+.s2-card-head h2{font-size:16px;font-weight:600;letter-spacing:-.01em;margin-bottom:3px}
+.s2-card-head p{font-size:13px;color:var(--mut)}
+.s2-info-row{display:grid;grid-template-columns:minmax(130px,.72fr) minmax(190px,1.35fr) minmax(100px,.75fr) auto;gap:14px;align-items:center;padding:13px 0;border-top:1px solid var(--line)}
+.s2-field-name{display:grid;gap:2px}
+.s2-field-name b{font-size:13px;font-weight:600}
+.s2-field-name small{font-size:11px;color:var(--mut)}
+.s2-field-value{font-size:13px;font-weight:500;line-height:1.45;overflow-wrap:anywhere}
+.s2-field-source{font-size:12px;color:var(--mut)}
+.s2-note{margin-top:10px;padding:10px 12px;border-radius:7px;background:#f6f7fa;color:var(--mut);font-size:12px;line-height:1.45}
+.s2-tag{border-radius:999px;background:#e8efff;color:var(--info);padding:4px 10px;font-size:11px;font-weight:600;white-space:nowrap}
+.s2-tag.suggested{background:var(--warn-bg);color:var(--warn)}
+.s2-tag.required{background:#f1f2f5;color:#626b7b}
+.s2-options{display:flex;flex-wrap:wrap;gap:8px}
+.s2-option{min-height:40px;background:#fff;border:1px solid #d9dde6;border-radius:999px;padding:8px 14px;font-size:13px;font-weight:500;color:var(--ink)}
+.s2-option:hover{border-color:#9ca8ed;background:#f8f9ff}
+.s2-option.selected{border-color:var(--blue);background:#eef0ff;color:var(--blue);box-shadow:inset 0 0 0 1px var(--blue)}
+.s2-option.suggested{border-style:dashed}
+.s2-support{font-size:12px;color:var(--mut);margin-top:10px;line-height:1.45}
+.s2-movement-options{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.s2-movement{display:flex;gap:10px;align-items:flex-start;text-align:left;background:#fff;border:1px solid #d9dde6;border-radius:9px;padding:13px 14px;min-height:112px;color:var(--ink)}
+.s2-movement:hover{border-color:#9ca8ed}
+.s2-movement.selected{border-color:var(--blue);background:#f1f2ff;box-shadow:inset 0 0 0 1px var(--blue)}
+.s2-radio{width:16px;height:16px;border:1.5px solid #a3a9b6;border-radius:50%;flex:none;margin-top:2px;display:grid;place-items:center}
+.s2-movement.selected .s2-radio{border-color:var(--blue)}
+.s2-movement.selected .s2-radio:after{content:"";width:8px;height:8px;border-radius:50%;background:var(--blue)}
+.s2-movement-copy{display:grid;gap:6px}
+.s2-movement-copy b{font-size:13px;font-weight:600}
+.s2-movement-copy small{font-size:11px;line-height:1.4;color:var(--mut)}
+.s2-movement-copy .s2-timing{font-weight:600;color:var(--blue)}
+.s2-summary{padding:17px 18px}
+.s2-summary h3{font-size:13px;font-weight:600;margin-bottom:14px}
+.s2-summary-row{display:flex;align-items:flex-start;justify-content:space-between;gap:16px;padding:8px 0;border-top:1px solid #eef0f3;font-size:12px}
+.s2-summary-row:first-of-type{border-top:0;padding-top:0}
+.s2-summary-row span{color:var(--mut)}
+.s2-summary-row b{font-size:12px;font-weight:600;text-align:right}
+.s2-todo{border-color:#e8d9b8;background:#fffdfa}
+.s2-todo h3{color:var(--warn)}
+.s2-todo p{font-size:13px;line-height:1.45}
+.s2-todo .s2-small{font-size:11px;color:var(--mut);margin-top:12px}
+@media(max-width:1100px){
+  .s2-body{grid-template-columns:minmax(0,1fr) 280px}
+  .s2-right{padding-left:16px}
+  .s2-left{padding-right:18px}
+  .s2-info-row{grid-template-columns:minmax(110px,.7fr) minmax(150px,1.3fr);gap:8px 14px}
+  .s2-field-source,.s2-info-row>div:last-child{grid-column:2}
+}
+@media(max-width:780px){
+  .app{grid-template-columns:64px 1fr}
+  .side{width:64px;overflow:hidden}
+  .brand{padding:0 18px}
+  .brand span,.nav:not(.on),.nav.on{font-size:0}
+  nav{padding:8px}
+  .nav{justify-content:center;padding:12px 8px}
+  .user{padding:12px 14px}
+  .who,.collapse{display:none}
+  .main{padding:18px 18px 0}
+  .miles{grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}
+  .body,.s2-body{grid-template-columns:1fr;gap:18px}
+  .left,.s2-left{padding-right:0}
+  .right,.s2-right{border-left:0;padding-left:0}
+  .s2-movement-options{grid-template-columns:1fr}
+  .foot{margin-left:-18px;margin-right:-18px;padding:12px 18px;flex-wrap:wrap}
+}
+@media(max-width:540px){
+  .app{grid-template-columns:1fr}
+  .side{position:static;width:100%;height:auto;display:block;border-right:0;border-bottom:1px solid var(--line)}
+  .brand{height:48px;padding:0 16px}
+  nav{display:flex;padding:4px 10px}
+  .nav{font-size:0!important;width:44px}
+  .nav svg{width:20px;height:20px}
+  .user,.collapse{display:none}
+  .main{padding:14px 14px 0}
+  h1{font-size:23px}
+  .miles{grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin:16px 0}
+  .miles li span{font-size:12px}
+  .auto{padding:10px;gap:6px}
+  .from{margin-left:0;width:100%}
+  #docs{grid-template-columns:1fr}
+  .thead,.rw{grid-template-columns:minmax(0,1fr) minmax(0,1.1fr);gap:8px}
+  .thead span:nth-child(3),.thead span:nth-child(4){display:none}
+  .rw .src,.rw>div:nth-child(4){grid-column:2}
+  .s2-card{padding:15px 14px}
+  .s2-info-row{grid-template-columns:1fr;gap:6px}
+  .s2-field-source,.s2-info-row>div:last-child{grid-column:1}
+  .s2-summary{padding:15px}
+  .foot{gap:8px}
+  .hint{width:100%;margin-right:0}
+  .foot .btn{flex:1}
+}
