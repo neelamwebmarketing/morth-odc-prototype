@@ -6,6 +6,7 @@ Browser-based Stage 1 prototype for testing Commercial Invoice and Packing List 
 
 - Upload one Commercial Invoice PDF and one Packing List PDF in either order.
 - The browser reads selectable PDF text locally using PDF.js.
+- Table extraction uses PDF text positions to group columns and rows, including wrapped descriptions and total rows.
 - Extracted values are mapped to the Cargo Values table with source filename and page number.
 - The original PDF stays in the browser; this version does not upload the document to an application server.
 - The Maker can open a source preview showing the original PDF page and the extracted page text.
@@ -35,7 +36,7 @@ Browser-based Stage 1 prototype for testing Commercial Invoice and Packing List 
 ## Known limitations
 
 - This is a prototype parser for the current sample document layouts, not a production document AI system.
-- Table extraction is rule-based and may need adjustments for different exporter templates, rotated pages, unusual reading order, multi-column layouts, handwritten annotations or low-quality scans.
+- Table extraction is rule-based and validated against the supplied sample invoice and packing list. It may still need adjustments for other exporter templates, rotated pages, unusual reading order, multi-column layouts, handwritten annotations or low-quality scans.
 - No OCR fallback is included yet.
 - Extracted values are not externally verified. Extracted means read from a document, not verified against VAHAN, GST, ULIP or another authority.
 - The gross-weight conflict selection is a prototype interaction and must be confirmed by the business owner/Checker workflow before production.
@@ -54,7 +55,8 @@ PDF.js is loaded from a pinned CDN build. An internet connection is required to 
 3. Upload the Packing List PDF.
 4. Confirm 57 packages, 49,030 kg net weight, 50,000 kg gross weight and 98.20 CBM declared volume.
 5. Confirm that gross weight is not marked as a conflict because the invoice sample does not declare a gross weight.
-6. Check the HSN and dimension rows: they should remain Not found in uploaded documents.
-7. Open the source links to inspect the original PDF and extracted text.
+6. Confirm that the extracted item rows preserve multi-line descriptions and that the packing-list total row is read correctly.
+7. Check the HSN and dimension rows: they should remain Not found in uploaded documents.
+8. Open the source links to inspect the original PDF and extracted text.
 
 No real client documents or API credentials are stored by this prototype.
