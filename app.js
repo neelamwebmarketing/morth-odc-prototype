@@ -163,12 +163,12 @@
           .filter(function (item) { return item.number != null; })
           .sort(function (a, b) { return a.x - b.x; });
 
-        var description = descParts.map(function (item) { return item.text; }).join(" ").replace(/\\s+/g, " ").trim();
-        var quantityText = qtyParts.map(function (item) { return item.text; }).join(" ").replace(/\\s+/g, " ").trim();
+        var description = descParts.map(function (item) { return item.text; }).join(" ").replace(/\s+/g, " ").trim();
+        var quantityText = qtyParts.map(function (item) { return item.text; }).join(" ").replace(/\s+/g, " ").trim();
 
-        if (/^TOTAL\\b/i.test(description)) {
-          var packageMatch = quantityText.match(/([\\d,]+)\\s+PACKAGES?\\b/i) ||
-            description.match(/([\\d,]+)\\s+PACKAGES?\\b/i);
+        if (/^TOTAL\b/i.test(description)) {
+          var packageMatch = quantityText.match(/([\d,]+)\s+PACKAGES?\b/i) ||
+            description.match(/([\d,]+)\s+PACKAGES?\b/i);
           if (packageMatch) {
             total = { page: page.number, packageCount: {
               value: packageMatch[1] + " packages", number: cleanNumber(packageMatch[1]), page: page.number
@@ -185,7 +185,7 @@
           return;
         }
 
-        var quantityMatch = quantityText.match(/^([\\d,]+)\\s*(UNITS?|SETS?|PKG|PACKAGES?|COPIES|PCS)\\b/i);
+        var quantityMatch = quantityText.match(/^([\d,]+)\s*(UNITS?|SETS?|PKG|PACKAGES?|COPIES|PCS)\b/i);
         if (quantityMatch) {
           items.push({
             name: description,
@@ -195,7 +195,7 @@
             values: numericParts.map(function (part) { return part.number; })
           });
         } else if (description && items.length) {
-          items[items.length - 1].name = (items[items.length - 1].name + " " + description).replace(/\\s+/g, " ").trim();
+          items[items.length - 1].name = (items[items.length - 1].name + " " + description).replace(/\s+/g, " ").trim();
         }
       });
 
