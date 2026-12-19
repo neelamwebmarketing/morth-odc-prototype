@@ -97,3 +97,37 @@ The Stage 2 screen follows the latest supplied MoRTH ODC screen reference.
 The exact project reference, corridor / route leg and inspection-site name are not available in the sample invoice. The prototype therefore leaves the site / leg entry to the Maker instead of filling in a fabricated destination.
 
 The Continue to Planning documents action remains a placeholder until Stage 3 is implemented.
+
+
+## Stage 1 · Cargo scope · Excel-first redesign (19 Dec 2026)
+
+The Stage 1 screen has been rebuilt on the existing prototype branch to follow the approved Figma redesign direction. Stage 2 markup and the existing movement-choice screen are retained.
+
+### Main flow
+- Empty upload state with two visually equal, neutral document upload cards.
+- Commercial invoice PDF is read locally with PDF.js. Invoice values are displayed separately from packing-list values, with page/source references.
+- Packing list accepts PDF, XLSX, XLS and CSV. Spreadsheet parsing uses SheetJS in the browser.
+- Multi-sheet workbooks show a worksheet selection screen.
+- Excel column matching suggests field names and units; Maker confirms required dimension and weight mappings. Price / amount / value columns are ignored.
+- Unit net weight is distinct from total net weight when both columns exist.
+- Imported spreadsheet rows are displayed as received. A quantity greater than one is not expanded into fabricated individual packages; it is flagged for review.
+- PDF packing lists skip worksheet selection and column matching and show detected grouped cargo lines.
+- Declared totals are compared with sums calculated from source rows. Both declared and calculated values remain visible.
+- Review warnings and hard blocks are separate. Net weight greater than gross weight is a hard stop at package or total level.
+- Source links open the local PDF preview and extracted page text, or the selected workbook sheet text.
+- Upload and parsing happen in the browser. No document is sent to an external OCR service or third-party verification API.
+
+### Validation against the supplied sample PDFs
+The sample commercial invoice and packing list were inspected. The packing-list table contains four grouped cargo lines and a separate total row. The total row states 57 packages, 49,030 kg net weight, 50,000 kg gross weight and 98.20 CBM; the row totals add up to those values.
+
+The invoice explicitly names the shipper/exporter, Incoterm CIF and named place NHAVA SHEVA (INNSA), invoice number/date, cargo descriptions and CNY 6,600,000 cargo value. It does not explicitly identify Buyer, Trade type or HSN code. The packing list does not provide length × breadth × height per package. The prototype therefore shows those fields as missing rather than treating the consignee / notify party as the buyer, guessing trade type, or inventing dimensions.
+
+### Known limitations for this preview
+- This is a client-side prototype, not a production document-processing service.
+- PDFs require selectable text. Scanned/image-only PDFs need OCR, which is not included.
+- Parsing is rule-based and tuned to the two supplied one-page sample PDFs. Other supplier layouts need further testing.
+- Excel mapping is performed for the current upload. Remembering confirmed mapping layouts for a client across future uploads is not persisted yet.
+- The prototype keeps grouped quantity rows intact. Whether and how grouped quantity is expanded into individual package records must be confirmed with the stakeholder.
+- The screen shows package rows as a review table; production edit/correction permissions and audit behaviour still need product confirmation.
+- Draft saving and Stage 3 navigation are not connected. Stage 2 still validates its existing selections and shows the hand-off placeholder.
+- No external data verification or OCR service is called. Extracted means read from the supplied document, not independently verified.
