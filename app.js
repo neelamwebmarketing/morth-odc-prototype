@@ -420,14 +420,23 @@
   function getPosBlock(raw, startRegex, endRegex, maxX) {
     var page = raw.pages && raw.pages[0];
     if (!page || !page.items) return null;
-    var start = page.items.find(function (i) { return startRegex.test(i.text); });
-    var end = page.items.find(function (i) { return endRegex.test(i.text); });
-    if (!start || !end) return null;
-    var words = page.items.filter(function (i) { return i.x < maxX && i.y < start.y - 1 && i.y > end.y + 1; });
-    var text = joinPositionedWords(words);
-    return text ? { value: text, page: page.number } : null;
+    var clusters = getPositionedClusters(page);
+    var startIndex = clusters.findIndex(function (cluster) {
+      return startRegex.test(cluster.items.map(function (item) { return item.text; }).join(" "));
+    });
+    var endIndex = clusters.findIndex(function (cluster) {
+      return endRegex.test(cluster.items.map(function (item) { return item.text; }).join(" "));
+    });
+    if (startIndex < 0 || endIndex <= startIndex) return null;
+    var words = [];
+    clusters.slice(startIndex + 1, endIndex).forEach(function (cluster) {
+      cluster.items.forEach(function (item) {
+        if (item.x < maxX) words.push(item);
+      });
+    });
+    var value = joinPositionedWords(words);
+    return value ? { value: value, page: page.number } : null;
   }
-
   function invoiceDetails(raw, parsed) {
     var text = raw.fullText || "";
     var seller = getPosBlock(raw, /^(Shipper\s*\/\s*Exporter|Seller|Exporter|Supplier):?$/i, /^Consignee:?$/i, 270);
