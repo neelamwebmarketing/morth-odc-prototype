@@ -596,7 +596,10 @@
       volume: declared.volume != null ? { value: fmt(declared.volume, 2) + " CBM", number: declared.volume, page: total.page || 1 } : null,
       declaredTotals: declared, computedTotals: computed,
       groupedQuantityReview: items.some(function (i) { return i.quantity > 1; }),
-      hardStops: items.filter(function (i) { return i.netWeight != null && i.grossWeight != null && i.netWeight > i.grossWeight; }).map(function (i) { return i.name + ": net weight is greater than gross weight."; }),
+      hardStops: items.filter(function (i) { return i.netWeight != null && i.grossWeight != null && i.netWeight > i.grossWeight; }).map(function (i) { return i.name + ": net weight is greater than gross weight."; }).concat(
+        declared.netWeight != null && declared.grossWeight != null && declared.netWeight > declared.grossWeight
+          ? ["Packing-list total: net weight is greater than gross weight."] : []
+      ),
       fieldCount: [declared.packageCount, declared.netWeight, declared.grossWeight, declared.volume, dimensions].filter(Boolean).length
     };
   }
@@ -929,14 +932,17 @@
     return {
       type: "excel", packages: packages, cargoLines: cargoLines,
       declaredTotals: declaredTotals, computedTotals: computed,
-      packageCount: { value: fmt(computed.packageCount, 0) + " package rows", number: computed.packageCount, sheet: s1.sheetName },
+      packageCount: { value: fmt(computed.packageCount, 0) + " packages", number: computed.packageCount, sheet: s1.sheetName },
       netWeight: computed.netWeight != null ? { value: fmt(computed.netWeight, 2) + " kg", number: computed.netWeight, sheet: s1.sheetName } : null,
       grossWeight: computed.grossWeight != null ? { value: fmt(computed.grossWeight, 2) + " kg", number: computed.grossWeight, sheet: s1.sheetName } : null,
       volume: computed.volume != null ? { value: fmt(computed.volume, 2) + " m³", number: computed.volume, sheet: s1.sheetName } : null,
       dimensions: packages.length && packages.every(function (p) { return p.lengthM != null && p.widthM != null && p.heightM != null; }) ? { value: "Dimensions present for " + packages.length + " package rows", sheet: s1.sheetName } : null,
       fieldCount: [computed.packageCount, computed.netWeight, computed.grossWeight, computed.volume].filter(function (v) { return v != null; }).length,
       groupedQuantityReview: packages.some(function (p) { return p.groupedQuantity; }),
-      hardStops: packages.filter(function (p) { return p.netKg != null && p.grossKg != null && p.netKg > p.grossKg; }).map(function (p) { return p.packageNo + ": net weight is greater than gross weight."; })
+      hardStops: packages.filter(function (p) { return p.netKg != null && p.grossKg != null && p.netKg > p.grossKg; }).map(function (p) { return p.packageNo + ": net weight is greater than gross weight."; }).concat(
+        declared.netWeight != null && declared.grossWeight != null && declared.netWeight > declared.grossWeight
+          ? ["Packing-list total: net weight is greater than gross weight."] : []
+      )
     };
   }
 
