@@ -1,241 +1,1434 @@
 (function () {
-  'use strict';
-  var $ = function (s, r) { return (r || document).querySelector(s); };
-  var READ_MS = 2000;
+  "use strict";
 
-  // Sample values, labelled as sample on screen. Nothing is read from the files.
-  var SAMPLE = {
-    inv: { cargo: 'Concentrator · mineral processing', cargoValue: '₹ 4.20 Cr', hsn: '8474 20', gross: '106.5 t', n: 4 },
-    pl: { packages: '1 · skid-mounted', size: '9.8 × 4.6 × 4.1 m', gross: '107 t', volume: '184.8 m³', n: 3 }
-  };
-
+  var $ = function (selector, root) { return (root || document).querySelector(selector); };
   var DOCS = {
-    inv: { id: 'inv', label: 'Commercial invoice', short: 'Invoice', add: 'Add the commercial invoice', should: 'Should show: cargo, cargo value and HSN code.', st: 'none', name: '', err: '', token: 0 },
-    pl: { id: 'pl', label: 'Packing list', short: 'Packing list', add: 'Add the packing list', should: 'Should show: packages, size and gross weight.', st: 'none', name: '', err: '', token: 0 }
+    inv: { id: "inv", label: "Commercial invoice", short: "Invoice", add: "Add the commercial invoice", should: "Should show: seller, buyer, trade type, Incoterm, cargo, HSN code and cargo value.", status: "none", name: "", error: "", data: null, url: "", token: 0, fileType: "pdf" },
+    pl: { id: "pl", label: "Packing list", short: "Packing list", add: "Add the packing list", should: "Should show: packages, size of each, net weight and gross weight.", status: "none", name: "", error: "", data: null, url: "", token: 0, fileType: null }
   };
-  var choice = null;      // 'pl' | 'inv' once the Maker has chosen the gross weight
-  var draftPick = null;   // radio selected but not yet confirmed
-  var draftWhy = '';
-  var toastT;
+  var selectedGrossSource = null;
+  var draftGrossSource = null;
+  var draftReason = "";
+  var toastTimer = null;
+  var stage2State = { tradeContext: null, tradeContextConfirmed: false, suggestedTradeContext: null, inspectionSite: null, siteDetail: "", movementType: "standalone" };
 
-  function esc(s) { return String(s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
-  function toast(m) { var t = $('#toast'); t.textContent = m; t.hidden = false; clearTimeout(toastT); toastT = setTimeout(function () { t.hidden = true; }, 3200); }
-  function isRead(d) { return d.st === 'read'; }
+  function escapeHtml(value) {
+    return String(value == null ? "" : value).replace(/[&<>"']/g, function (char) {
+      return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[char];
+    });
+  }
+
+  function showToast(message) {
+    var toast = $("#toast");
+    toast.textContent = message;
+    toast.hidden = false;
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(function () { toast.hidden = true; }, 3600);
+  }
+
+  function isRead(doc) { return doc.status === "read" && !!doc.data; }
   function bothRead() { return isRead(DOCS.inv) && isRead(DOCS.pl); }
-  function anyRead() { return isRead(DOCS.inv) || isRead(DOCS.pl); }
-  function anyAdded() { return DOCS.inv.st !== 'none' || DOCS.pl.st !== 'none'; }
-  function conflictOpen() { return bothRead() && !choice; }
-  function errors() { return ['inv', 'pl'].filter(function (k) { return DOCS[k].st === 'error'; }); }
-  function srcLink(t) { return '<button class="srclink" type="button" data-src>' + esc(t) + '</button>'; }
+  function anyAdded() { return DOCS.inv.status !== "none" || DOCS.pl.status !== "none"; }
+  function hasConflict() {
+    var a = getField("inv", "grossWeight");
+    var b = getField("pl", "grossWeight");
+    return !!(a && b && Math.abs(a.number - b.number) > 0.001);
+  }
+  function conflictOpen() { return bothRead() && hasConflict() && !selectedGrossSource; }
+  function allPages(doc) { return doc.data ? doc.data.pages : []; }
 
-  // ---- table rows --------------------------------------------------------
-  function pill(cls, label) { return { cls: cls, label: label }; }
-  function rowsData() {
-    var inv = DOCS.inv, pl = DOCS.pl;
-    function fromInv(key) {
-      if (isRead(inv)) return { v: SAMPLE.inv[key], src: srcLink('Invoice p.1'), p: pill('ver', 'Verified') };
-      if (inv.st === 'reading') return { v: 'Reading…', src: 'Invoice', p: pill('rd', 'Reading'), busy: true };
-      return { v: 'Needs source', src: '', p: null, miss: true };
-    }
-    function fromPl(key) {
-      if (isRead(pl)) return { v: SAMPLE.pl[key], src: srcLink('Packing list p.1'), p: pill('ver', 'Verified') };
-      if (pl.st === 'reading') return { v: 'Reading…', src: 'Packing list', p: pill('rd', 'Reading'), busy: true };
-      return { v: 'Needs source', src: '', p: null, miss: true };
-    }
-    var volume = isRead(pl)
-      ? { v: SAMPLE.pl.volume, src: 'Worked out from the size', p: pill('calc', 'Calculated') }
-      : { v: 'Needs source', src: '', p: null, miss: true };
-    var gross, help = 'Declared, not measured on site', open = false;
-    if (bothRead()) {
-      if (choice) {
-        gross = { v: SAMPLE[choice].gross, src: srcLink('Invoice p.1 · Packing list p.1'), p: pill('ver', 'Verified') };
-        help = 'You chose this one. Both values stay on record.';
-      } else {
-        gross = { v: SAMPLE.inv.gross + ' or ' + SAMPLE.pl.gross, src: srcLink('Invoice p.1 · Packing list p.1'), p: pill('conf', 'Conflict'), faint: true };
-        open = true;
+  function groupTextItems(items) {
+    var lines = [];
+    items.filter(function (item) { return item && typeof item.str === "string" && item.str.trim(); }).forEach(function (item) {
+      var transform = item.transform || [];
+      var x = Number(transform[4] || 0);
+      var y = Number(transform[5] || 0);
+      var line = lines.find(function (candidate) { return Math.abs(candidate.y - y) <= 2.5; });
+      if (!line) {
+        line = { y: y, parts: [] };
+        lines.push(line);
       }
-    } else if (isRead(inv)) {
-      gross = { v: SAMPLE.inv.gross, src: srcLink('Invoice p.1 only'), p: pill('prov', 'Provisional') };
-      help = 'Not compared yet. Add the packing list.';
-    } else if (isRead(pl)) {
-      gross = { v: SAMPLE.pl.gross, src: srcLink('Packing list p.1 only'), p: pill('prov', 'Provisional') };
-      help = 'Not compared yet. Add the invoice.';
-    } else if (inv.st === 'reading' || pl.st === 'reading') {
-      gross = { v: 'Reading…', src: '', p: pill('rd', 'Reading'), busy: true };
-    } else {
-      gross = { v: 'Needs source', src: '', p: null, miss: true };
+      line.parts.push({ x: x, width: Number(item.width || 0), text: item.str });
+    });
+    return lines.sort(function (a, b) { return b.y - a.y; }).map(function (line) {
+      var parts = line.parts.sort(function (a, b) { return a.x - b.x; });
+      var output = "";
+      var previousEnd = null;
+      parts.forEach(function (part) {
+        var gap = previousEnd == null ? 0 : part.x - previousEnd;
+        if (output && (gap > 2.5 || /\S$/.test(output))) output += " ";
+        output += part.text;
+        previousEnd = part.x + part.width;
+      });
+      return output.replace(/\s+/g, " ").trim();
+    }).filter(Boolean);
+  }
+
+  async function readPdf(file) {
+    if (!window.pdfjsLib) throw new Error("The PDF reader could not load. Check your internet connection and try again.");
+    window.pdfjsLib.GlobalWorkerOptions.workerSrc = "https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js";
+    var bytes = new Uint8Array(await file.arrayBuffer());
+    var loadingTask = window.pdfjsLib.getDocument({ data: bytes });
+    var pdf = await loadingTask.promise;
+    var pages = [];
+    var totalTextChars = 0;
+
+    for (var pageNumber = 1; pageNumber <= pdf.numPages; pageNumber++) {
+      var page = await pdf.getPage(pageNumber);
+      var content = await page.getTextContent();
+      var lines = groupTextItems(content.items || []);
+      var text = lines.join("\n");
+      totalTextChars += text.replace(/\s/g, "").length;
+      var positionedItems = (content.items || []).filter(function (item) {
+        return item && typeof item.str === "string" && item.str.trim();
+      }).map(function (item) {
+        return {
+          text: item.str.trim(),
+          x: Number(item.transform && item.transform[4] || 0),
+          y: Number(item.transform && item.transform[5] || 0),
+          width: Number(item.width || 0)
+        };
+      });
+      pages.push({ number: pageNumber, lines: lines, text: text, items: positionedItems });
     }
-    return [
-      ['Cargo', 'Type of cargo', fromInv('cargo')],
-      ['Cargo value', 'Declared value', fromInv('cargoValue')],
-      ['HSN code', 'Customs classification', fromInv('hsn')],
-      ['Packages', 'Number and type', fromPl('packages')],
-      ['Size', 'Length × width × height', fromPl('size')],
-      ['Volume', 'Calculated from the size', volume],
-      ['Gross weight', help, gross, open]
-    ];
-  }
-  function conflictForm() {
-    return '<div class="choose"><h4>Choose the gross weight</h4>' +
-      '<p>The invoice and the packing list show different values. Pick one and say why. Both stay on record.</p>' +
-      '<label class="opt"><input type="radio" name="gw" value="inv"' + (draftPick === 'inv' ? ' checked' : '') + '><span>' + SAMPLE.inv.gross + ' · Commercial invoice, page 1</span></label>' +
-      '<label class="opt"><input type="radio" name="gw" value="pl"' + (draftPick === 'pl' ? ' checked' : '') + '><span>' + SAMPLE.pl.gross + ' · Packing list, page 1</span></label>' +
-      '<label class="fld" for="why">Why this value? <i class="req" aria-hidden="true">*</i></label>' +
-      '<input id="why" type="text" autocomplete="off" placeholder="For example, the packing list is the latest" value="' + esc(draftWhy) + '" aria-describedby="whyHelp">' +
-      '<small id="whyHelp">Required. We keep your reason with the value.</small>' +
-      '<button class="btn dis" id="use" type="button"' + (draftPick && draftWhy.trim() ? '' : ' disabled') + '>Use this value</button></div>';
-  }
-  function renderRows() {
-    var data = rowsData(), ver = 0, html = '';
-    data.forEach(function (r) {
-      var d = r[2];
-      if (d.p && d.p.cls === 'ver') ver++;
-      html += '<div class="row' + (r[3] ? ' open' : '') + '"><div class="rw">' +
-        '<div class="k"><b>' + esc(r[0]) + '</b><small>' + esc(r[1]) + '</small></div>' +
-        '<div class="v' + (d.miss ? ' miss' : '') + (d.busy ? ' busy' : '') + (d.faint ? ' faint' : '') + '">' + esc(d.v) + '</div>' +
-        '<div class="src">' + d.src + '</div>' +
-        '<div>' + (d.p ? '<span class="pill ' + d.p.cls + '"><i></i>' + esc(d.p.label) + '</span>' : '') + '</div></div>' +
-        (r[3] ? conflictForm() : '') + '</div>';
-    });
-    var keep = document.activeElement && document.activeElement.id === 'why';
-    var pos = keep ? document.activeElement.selectionStart : 0;
-    $('#rows').innerHTML = html;
-    if (keep) { var w = $('#why'); if (w) { w.focus(); w.setSelectionRange(pos, pos); } }
-    return ver;
+
+    if (!totalTextChars) {
+      throw new Error("We couldn't find selectable text in this PDF. It may be a scanned document. OCR is not enabled yet.");
+    }
+
+    return { pages: pages, pageCount: pdf.numPages, fullText: pages.map(function (p) { return p.text; }).join("\n\n") };
   }
 
-  // ---- documents ---------------------------------------------------------
-  var UP = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 16V4M7 9l5-5 5 5M5 20h14"/></svg>';
-  var FILE = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5M9 13h6M9 17h6"/></svg>';
-  function renderDocs() {
-    var html = '';
-    ['inv', 'pl'].forEach(function (k) {
-      var d = DOCS[k], tile, actions = '';
-      if (d.st === 'none') {
-        tile = '<button class="drop" type="button" data-pick="' + k + '" data-doc="' + k + '">' + UP +
-          '<span class="t"><b>' + d.add + '</b><small>PDF, JPG or PNG · drag here or browse</small></span></button>';
-      } else {
-        var sub, cls = '';
-        if (d.st === 'reading') { sub = '<span class="spin" aria-hidden="true"></span>Reading the document…'; cls = ' rd-t'; }
-        else if (d.st === 'read') { sub = 'Read · ' + SAMPLE[k].n + ' values found'; cls = ' ok-t'; }
-        else { sub = esc(d.err); cls = ' er-t'; }
-        tile = '<div class="tile' + (d.st === 'error' ? ' err' : '') + '" data-doc="' + k + '">' + FILE +
-          '<span class="t"><b>' + esc(d.name) + '</b><small>' + d.label + '</small><small class="' + cls.trim() + '">' + sub + '</small></span></div>';
-        actions = '<div class="acts">' +
-          (d.st === 'read' ? '<button class="link" type="button" data-view>View</button>' : '') +
-          (d.st === 'error' ? '<button class="link" type="button" data-pick="' + k + '">Choose another file</button>' : '') +
-          '<button class="link" type="button" data-remove="' + k + '">Remove</button></div>';
-      }
-      html += '<div class="slot">' + tile + (d.st === 'none' ? '<p class="should">' + d.should + '</p>' : actions) + '</div>';
-    });
-    $('#docs').innerHTML = html;
+  function cleanNumber(value) {
+    if (value == null) return null;
+    var cleaned = String(value).replace(/,/g, "").replace(/[^\d.-]/g, "");
+    var number = Number(cleaned);
+    return Number.isFinite(number) ? number : null;
   }
 
-  // ---- right rail --------------------------------------------------------
-  function todo() {
+  function firstMatch(pages, regex) {
+    for (var i = 0; i < pages.length; i++) {
+      var text = String(pages[i].text || "").replace(/\s+/g, " ").trim();
+      var match = text.match(regex);
+      if (match) return { match: match, page: pages[i].number, line: text };
+    }
+    return null;
+  }
+
+  function findTotalLine(pages) {
+    for (var i = 0; i < pages.length; i++) {
+      var text = String(pages[i].text || "").replace(/\s+/g, " ").trim();
+      var match = text.match(/\bTOTAL\b[\s\S]{0,90}?([\d,]+)\s+PACKAGES?\s+([\d,]+(?:\.\d{1,2})?)\s+([\d,]+(?:\.\d{1,2})?)\s+([\d,]+(?:\.\d{1,2})?)/i);
+      if (match) return { match: match, page: pages[i].number, line: text };
+    }
+    return null;
+  }
+
+  function getPositionedClusters(page) {
+    var clusters = [];
+    (page.items || []).slice().sort(function (a, b) { return b.y - a.y; }).forEach(function (item) {
+      var cluster = clusters.find(function (candidate) { return Math.abs(candidate.y - item.y) <= 4.5; });
+      if (!cluster) { cluster = { y: item.y, items: [] }; clusters.push(cluster); }
+      cluster.items.push(item);
+      cluster.y = cluster.items.reduce(function (sum, part) { return sum + part.y; }, 0) / cluster.items.length;
+    });
+    clusters.forEach(function (cluster) { cluster.items.sort(function (a, b) { return a.x - b.x; }); });
+    return clusters;
+  }
+
+  function parsePositionedTable(pages, documentType) {
+    for (var p = 0; p < pages.length; p++) {
+      var page = pages[p];
+      var clusters = getPositionedClusters(page);
+      var headerIndex = clusters.findIndex(function (cluster) {
+        var text = cluster.items.map(function (item) { return item.text; }).join(" ");
+        return /DESCRIPTION/i.test(text) && /GOODS/i.test(text) && /Quantity/i.test(text);
+      });
+      if (headerIndex < 0) continue;
+
+      var header = clusters[headerIndex];
+      var quantityHeader = header.items.find(function (item) { return /Quantity/i.test(item.text); });
+      if (!quantityHeader) continue;
+      var qtyX = quantityHeader.x;
+      var nextHeader = header.items.filter(function (item) { return item.x > qtyX + 3; })
+        .sort(function (a, b) { return a.x - b.x; })[0];
+      var nextX = nextHeader ? nextHeader.x : qtyX + 80;
+      var items = [];
+      var total = null;
+
+      clusters.slice(headerIndex + 1).forEach(function (cluster) {
+        var descParts = cluster.items.filter(function (item) { return item.x < qtyX - 3; });
+        var qtyParts = cluster.items.filter(function (item) { return item.x >= qtyX - 3 && item.x < nextX - 3; });
+        var numericParts = cluster.items.filter(function (item) { return item.x >= nextX - 3; })
+          .map(function (item) { return { x: item.x, text: item.text, number: cleanNumber(item.text) }; })
+          .filter(function (item) { return item.number != null; })
+          .sort(function (a, b) { return a.x - b.x; });
+
+        var description = descParts.map(function (item) { return item.text; }).join(" ").replace(/\s+/g, " ").trim();
+        var quantityText = qtyParts.map(function (item) { return item.text; }).join(" ").replace(/\s+/g, " ").trim();
+
+        if (/^TOTAL\b/i.test(description)) {
+          var packageMatch = quantityText.match(/([\d,]+)\s+PACKAGES?\b/i) ||
+            description.match(/([\d,]+)\s+PACKAGES?\b/i);
+          if (packageMatch) {
+            total = { page: page.number, packageCount: {
+              value: packageMatch[1] + " packages", number: cleanNumber(packageMatch[1]), page: page.number
+            }};
+            if (documentType === "packing-list" && numericParts.length >= 3) {
+              total.netWeight = { value: numericParts[0].text + " kg", number: numericParts[0].number, page: page.number };
+              total.grossWeight = { value: numericParts[1].text + " kg", number: numericParts[1].number, page: page.number };
+              total.volume = { value: numericParts[2].text + " CBM", number: numericParts[2].number, page: page.number, basis: "declared" };
+            } else if (documentType === "invoice" && numericParts.length) {
+              var amountPart = numericParts[numericParts.length - 1];
+              total.cargoValue = { value: amountPart.text, number: amountPart.number, page: page.number };
+            }
+          }
+          return;
+        }
+
+        var quantityMatch = quantityText.match(/^([\d,]+)\s*(UNITS?|SETS?|PKG|PACKAGES?|COPIES|PCS)\b/i);
+        if (quantityMatch) {
+          items.push({
+            name: description,
+            quantity: cleanNumber(quantityMatch[1]),
+            unit: quantityMatch[2].toLowerCase(),
+            page: page.number,
+            values: numericParts.map(function (part) { return part.number; })
+          });
+        } else if (description && items.length) {
+          items[items.length - 1].name = (items[items.length - 1].name + " " + description).replace(/\s+/g, " ").trim();
+        }
+      });
+
+      return { page: page.number, items: items, total: total };
+    }
+    return { items: [], total: null };
+  }
+
+
+  function extractLineItems(pages, documentType) {
     var items = [];
-    ['inv', 'pl'].forEach(function (k) {
-      var d = DOCS[k];
-      if (d.st === 'none') items.push(d.add);
-      else if (d.st === 'error') items.push(d.kind === 'type'
-        ? 'Replace the ' + d.short.toLowerCase() + '. We couldn\'t read ' + d.name + '.'
-        : 'Add the ' + d.short.toLowerCase() + ' again. ' + d.name + ' is empty.');
+    pages.forEach(function (page) {
+      var pending = "";
+      page.lines.forEach(function (line) {
+        var text = String(line || "").replace(/\s+/g, " ").trim();
+        if (!text || /^DESCRIPTION OF GOODS/i.test(text) || /^TOTAL\b/i.test(text) || /^TOTAL FULL CIF VALUE/i.test(text)) return;
+        var match = text.match(/^(.+?)\s+([\d,]+)\s+(UNITS?|SETS?|PKG|PACKAGES?|COPIES|PCS)\b(?:\s+(.+))?$/i);
+        if (match) {
+          var name = (pending + " " + (match[1] || "")).replace(/\s+/g, " ").replace(/^[,; ]+|[,; ]+$/g, "").trim();
+          pending = "";
+          if (name) {
+            items.push({
+              name: name,
+              quantity: cleanNumber(match[2]),
+              unit: match[3].toLowerCase(),
+              page: page.number
+            });
+          }
+          if (match[4] && items.length) items[items.length - 1].name += " " + match[4].trim();
+          return;
+        }
+
+        if (/^(UNIT PRICE|AMOUNT|VOLUME|DESCRIPTION OF GOODS|QUANTITY)/i.test(text)) return;
+        if (items.length) {
+          items[items.length - 1].name = (items[items.length - 1].name + " " + text).replace(/\s+/g, " ").trim();
+        } else if (/[A-Za-z]/.test(text)) {
+          pending = (pending + " " + text).replace(/\s+/g, " ").trim();
+        }
+      });
     });
-    if (conflictOpen()) items.push('Choose the gross weight. The invoice says ' + SAMPLE.inv.gross + ', the packing list says ' + SAMPLE.pl.gross + '.');
     return items;
   }
-  function renderNeeds() {
-    var items = todo(), html = '<h3 class="amber"><i></i>To do · ' + items.length + '</h3>';
-    if (!items.length) html += '<p>' + (choice ? 'Nothing left to do. Both values stay on record.' : 'Nothing to do while the documents are read.') + '</p>';
-    items.forEach(function (t) { html += '<p class="todo">' + esc(t) + '</p>'; });
-    $('#needs').innerHTML = html;
-    return items.length;
+
+  function extractDimensions(pages) {
+    var found = firstMatch(pages, /\b(\d+(?:\.\d+)?)\s*[x×]\s*(\d+(?:\.\d+)?)\s*[x×]\s*(\d+(?:\.\d+)?)\s*(mm|cm|m)\b/i);
+    if (!found) return null;
+    return {
+      value: found.match[1] + " × " + found.match[2] + " × " + found.match[3] + " " + found.match[4],
+      page: found.page,
+      numbers: [cleanNumber(found.match[1]), cleanNumber(found.match[2]), cleanNumber(found.match[3])],
+      unit: found.match[4].toLowerCase()
+    };
   }
 
-  // ---- whole screen ------------------------------------------------------
-  function hintText() {
-    var inv = DOCS.inv, pl = DOCS.pl;
-    if (bothRead()) return conflictOpen() ? 'Choose the gross weight to continue.' : 'Both documents read.';
-    var need = [];
-    [inv, pl].forEach(function (d) {
-      var nm = d.id === 'inv' ? 'invoice' : 'packing list';
-      if (d.st === 'none') need.push(d.st === 'none' && inv.st === 'none' && pl.st === 'none' ? '' : 'the ' + nm);
-      if (d.st === 'error') need.push('a readable ' + nm);
-    });
-    if (inv.st === 'none' && pl.st === 'none') return 'Add both documents to continue.';
-    if (inv.st === 'error' && pl.st === 'none') return 'Add a readable invoice and the packing list to continue.';
-    if (pl.st === 'error' && inv.st === 'none') return 'Add the invoice and a readable packing list to continue.';
-    if (need.length) return 'Add ' + need.join(' and ') + ' to continue.';
-    return 'Reading the documents…';
+  function extractLabeledBlock(text, label, stopPattern, stripPatterns) {
+    var pattern = new RegExp(label + "\\s*([\\s\\S]*?)(?=" + stopPattern + "|$)", "i");
+    var match = text.match(pattern);
+    if (!match) return null;
+    var value = match[1];
+    (stripPatterns || []).forEach(function (stripPattern) { value = value.replace(stripPattern, " "); });
+    value = value.replace(/\s+/g, " ").replace(/^[:;,. \t]+|[:;,. \t]+$/g, "").trim();
+    return value || null;
   }
-  function render() {
-    renderDocs();
-    var ver = renderRows();
-    var n = renderNeeds();
-    var waiting = ['inv', 'pl'].filter(function (k) { return DOCS[k].st === 'none' || DOCS[k].st === 'error'; }).length;
-    $('#cVer').textContent = ver;
-    $('#cRev').textContent = errors().length + (conflictOpen() ? 1 : 0);
-    $('#chipRev').classList.toggle('r', errors().length + (conflictOpen() ? 1 : 0) > 0);
-    $('#cWait').textContent = waiting;
-    $('#cWaitL').textContent = waiting === 1 ? 'awaiting document' : 'awaiting documents';
-    $('#reader').classList.toggle('on', anyRead());
-    $('#startHere').hidden = anyAdded();
-    $('#trackTxt').textContent = anyRead() ? 'Maker · Sample values' : 'Maker';
-    $('#scopeSub').textContent = anyRead() ? 'Sample values · not from a real client' : 'Values appear here as documents are read';
-    $('#hint').textContent = hintText();
-    $('#go').disabled = !bothRead() || conflictOpen();
+
+  function joinPositionedWords(items) {
+    return items.slice().sort(function (a, b) { return b.y - a.y || a.x - b.x; })
+      .map(function (item) { return item.text; }).join(" ")
+      .replace(/\s+/g, " ").replace(/[, ]+$/g, "").trim();
+  }
+
+  function extractInvoicePartiesFromLayout(data) {
+    var page = data.pages && data.pages[0];
+    var items = page && page.items ? page.items : [];
+    var label = items.find(function (item) {
+      return /^Consignee:?$/i.test(item.text.trim()) && item.x < 100;
+    });
+    if (!label) return null;
+    var words = items.filter(function (item) {
+      return item.x < 280 && item.y < label.y - 2 && item.y > label.y - 58 &&
+        !/^Consignee:?$/i.test(item.text.trim());
+    });
+    return joinPositionedWords(words) || null;
+  }
+
+  function extractPortRouteFromLayout(data) {
+    var page = data.pages && data.pages[0];
+    var items = page && page.items ? page.items : [];
+    if (!items.length) return { portLoading: null, placeDelivery: null };
+
+    var loadingLabel = items.find(function (item) {
+      return /^Loading:?$/i.test(item.text.trim()) && item.x < 100;
+    });
+    var deliveryLabel = items.find(function (item) {
+      return /Delivery:?$/i.test(item.text.trim()) && item.x >= 130 && item.x < 260;
+    });
+
+    var left = loadingLabel ? items.filter(function (item) {
+      return item.x < 120 && item.y < loadingLabel.y - 2 && item.y > loadingLabel.y - 38 &&
+        !/^(Port|of|Loading:?)$/i.test(item.text.trim());
+    }) : [];
+
+    var right = deliveryLabel ? items.filter(function (item) {
+      return item.x >= 130 && item.x < 260 && item.y < deliveryLabel.y - 2 &&
+        item.y > deliveryLabel.y - 62 && !/^(Place|of|Delivery:?)$/i.test(item.text.trim());
+    }) : [];
+
+    return {
+      portLoading: joinPositionedWords(left) || null,
+      placeDelivery: joinPositionedWords(right) || null
+    };
+  }
+
+  function extractInvoiceMeta(data) {
+    var text = data.fullText || "";
+    var consignee = extractInvoicePartiesFromLayout(data);
+    var notifyParty = extractLabeledBlock(text, "NOTIFY PARTY:", "Port of Loading:|Vessel & Voyage:", [/Incoterms:[\s\S]*$/i, /Booking No\.[\s\S]*$/i, /B\/L No\.[\s\S]*$/i]);
+    var route = extractPortRouteFromLayout(data);
+    var incoterms = firstMatch(data.pages, /\bIncoterms?\s*:\s*([A-Z]{3}[^\n]*)/i);
+    return {
+      consignee: consignee,
+      notifyParty: notifyParty,
+      portLoading: route.portLoading,
+      placeDelivery: route.placeDelivery,
+      incoterms: incoterms ? incoterms.match[1].trim() : null
+    };
+  }
+
+  function extractInvoice(data) {
+    var pages = data.pages;
+    var text = data.fullText || "";
+    var currencyMatch = text.match(/\b(?:AMOUNT|UNIT PRICE)\s*\(([A-Z]{3})\)/i);
+    var currency = currencyMatch ? currencyMatch[1].toUpperCase() : null;
+    var total = firstMatch(pages, /\bTOTAL\s+FULL\s+CIF\s+VALUE\s*:?\s*([\d,]+)\s+PACKAGES?\s+([\d,]+(?:\.\d{1,2})?)/i);
+    var packageMatch = total ? total.match : null;
+    var items = extractLineItems(pages, "invoice");
+    var hsn = firstMatch(pages, /\b(?:HSN|HS CODE|H\.S\. CODE)\s*[:#-]?\s*([A-Z0-9.-]+)/i);
+    var dimensions = extractDimensions(pages);
+    var gross = firstMatch(pages, /\b(?:TOTAL\s+)?(?:GROSS\s+WEIGHT|TOTAL\s+G\.?W\.?T\.?)\s*[:\-]?\s*([\d,]+(?:\.\d+)?)\s*(KG|KGS|T|TONNES?)\b/i);
+    return {
+      type: "invoice",
+      meta: extractInvoiceMeta(data),
+      items: items,
+      cargoDescription: items.length ? items.map(function (item) { return item.name; }).join("; ") : null,
+      cargoValue: total ? {
+        value: (currency ? currency + " " : "") + total.match[2],
+        number: cleanNumber(total.match[2]),
+        currency: currency,
+        page: total.page
+      } : null,
+      hsnCode: hsn ? { value: hsn.match[1], page: hsn.page } : null,
+      packageCount: total ? { value: total.match[1] + " packages", number: cleanNumber(total.match[1]), page: total.page } : null,
+      grossWeight: gross ? {
+        value: gross.match[1] + " " + gross.match[2],
+        number: /^(kg|kgs)$/i.test(gross.match[2]) ? cleanNumber(gross.match[1]) : cleanNumber(gross.match[1]) * 1000,
+        page: gross.page
+      } : null,
+      dimensions: dimensions
+    };
+  }
+
+  function extractPackingList(data) {
+    var pages = data.pages;
+    var total = findTotalLine(pages);
+    var items = extractLineItems(pages, "packing-list");
+    var dimensions = extractDimensions(pages);
+    var hsn = firstMatch(pages, /\b(?:HSN|HS CODE|H\.S\. CODE)\s*[:#-]?\s*([A-Z0-9.-]+)/i);
+    return {
+      type: "packing-list",
+      items: items,
+      cargoDescription: items.length ? items.map(function (item) { return item.name; }).join("; ") : null,
+      packageCount: total ? { value: total.match[1] + " packages", number: cleanNumber(total.match[1]), page: total.page } : null,
+      netWeight: total ? { value: total.match[2] + " kg", number: cleanNumber(total.match[2]), page: total.page } : null,
+      grossWeight: total ? { value: total.match[3] + " kg", number: cleanNumber(total.match[3]), page: total.page } : null,
+      volume: total ? { value: total.match[4] + " CBM", number: cleanNumber(total.match[4]), page: total.page, basis: "declared" } : null,
+      dimensions: dimensions,
+      hsnCode: hsn ? { value: hsn.match[1], page: hsn.page } : null
+    };
+  }
+
+  function parseDocument(type, raw) {
+    return type === "inv" ? extractInvoice(raw) : extractPackingList(raw);
+  }
+
+  var s1 = {
+    screen: "upload", workbook: null, sheetName: "", sheetRows: [], headerRowIndex: 0,
+    columns: [], mapping: [], reviewAcknowledged: false, reviewIssuesExtra: []
+  };
+
+  function cleanText(v) { return String(v == null ? "" : v).replace(/\s+/g, " ").trim(); }
+  function num(v) {
+    if (v == null || v === "") return null;
+    if (typeof v === "number" && Number.isFinite(v)) return v;
+    var s = String(v).replace(/,/g, "").replace(/[^\d.-]/g, "");
+    if (!s) return null;
+    var n = Number(s);
+    return Number.isFinite(n) ? n : null;
+  }
+  function fmt(v, digits) {
+    if (v == null || !Number.isFinite(Number(v))) return "—";
+    return new Intl.NumberFormat("en-IN", { maximumFractionDigits: digits == null ? 2 : digits }).format(Number(v));
+  }
+  function sourceText(key, page, row, sheet) {
+    if (key === "inv" || DOCS.pl.fileType === "pdf") return (DOCS[key].name || "Source") + " · p." + (page || 1);
+    return (DOCS[key].name || "Packing list") + " · " + (sheet || s1.sheetName || "Sheet") + (row ? " · row " + row : "");
+  }
+  function sourceHTML(key, page, row, sheet) {
+    if (!isRead(DOCS[key])) return "—";
+    var label = sourceText(key, page, row, sheet);
+    return DOCS[key].fileType === "pdf"
+      ? '<button class="srclink" type="button" data-source="' + key + '" data-page="' + (page || 1) + '">' + escapeHtml(label) + '</button>'
+      : '<span class="s1-source-text">' + escapeHtml(label) + '</span>';
+  }
+  function pill(kind, label) { return '<span class="pill ' + kind + '"><i></i>' + escapeHtml(label) + '</span>'; }
+  function valueRow(label, helper, value, src, status, statusLabel) {
+    return '<div class="s1-value-row"><div class="s1-field-name"><b>' + escapeHtml(label) + '</b><small>' + escapeHtml(helper || "") + '</small></div>' +
+      '<div class="s1-field-value' + (value ? "" : " missing") + '">' + escapeHtml(value || "Not found in uploaded document") + '</div>' +
+      '<div class="s1-field-source">' + (src || '<span class="s1-source-dash">—</span>') + '</div>' +
+      '<div class="s1-field-status">' + pill(status || "miss", statusLabel || (value ? "Extracted" : "Not found")) + '</div></div>';
+  }
+
+  function getPosBlock(raw, startRegex, endRegex, maxX) {
+    var page = raw.pages && raw.pages[0];
+    if (!page || !page.items) return null;
+    var clusters = getPositionedClusters(page);
+    var startIndex = clusters.findIndex(function (cluster) {
+      return startRegex.test(cluster.items.map(function (item) { return item.text; }).join(" "));
+    });
+    var endIndex = clusters.findIndex(function (cluster) {
+      return endRegex.test(cluster.items.map(function (item) { return item.text; }).join(" "));
+    });
+    if (startIndex < 0 || endIndex <= startIndex) return null;
+    var words = [];
+    clusters.slice(startIndex + 1, endIndex).forEach(function (cluster) {
+      cluster.items.forEach(function (item) {
+        if (item.x < maxX) words.push(item);
+      });
+    });
+    var value = joinPositionedWords(words);
+    return value ? { value: value, page: page.number } : null;
+  }
+  function invoiceDetails(raw, parsed) {
+    var text = raw.fullText || "";
+    var seller = getPosBlock(raw, /^(Shipper\s*\/\s*Exporter|Seller|Exporter|Supplier):?$/i, /^Consignee:?$/i, 270);
+    if (!seller) {
+      var mSeller = firstMatch(raw.pages, /(?:Shipper\s*\/\s*Exporter|Seller|Exporter|Supplier)\s*:\s*([^\n]+)/i);
+      if (mSeller) seller = { value: mSeller.match[1], page: mSeller.page };
+    }
+    var buyerMatch = firstMatch(raw.pages, /^(?:Buyer|Importer|Purchaser|Bill\s*to|Sold\s*to)\s*[:\-]?\s*([A-Z0-9][^\n]+)/im);
+    var buyer = buyerMatch ? { value: cleanText(buyerMatch.match[1]), page: buyerMatch.page } : null;
+    var tradeMatch = firstMatch(raw.pages, /\b(?:Trade\s*type|Nature\s*of\s*transaction)\s*[:\-]?\s*(Import|Export|Inland)\b/i);
+    var tradeType = tradeMatch ? { value: tradeMatch.match[1][0].toUpperCase() + tradeMatch.match[1].slice(1).toLowerCase(), page: tradeMatch.page } : null;
+
+    var incoterm = null;
+    (raw.pages || []).some(function (page) {
+      return (page.lines || []).some(function (line) {
+        if (!/Incoterms?\s*:/i.test(line)) return false;
+        var match = line.match(/Incoterms?\s*:\s*((?:EXW|FCA|FAS|FOB|CFR|CIF|CPT|CIP|DAP|DPU|DDP|C&F|DAT)\b(?:\s+[A-Z0-9][A-Z0-9 ,()\/.-]{0,42})?)/i);
+        if (match) incoterm = { value: cleanText(match[1]), page: page.number };
+        return true;
+      });
+    });
+    if (!incoterm) {
+      var incMatch = text.match(/\bIncoterms?\s*:\s*((?:EXW|FCA|FAS|FOB|CFR|CIF|CPT|CIP|DAP|DPU|DDP|C&F|DAT)\b(?:\s+[A-Z0-9][A-Z0-9 ,()\/.-]{0,42})?)/i);
+      if (incMatch) incoterm = { value: cleanText(incMatch[1]), page: 1 };
+    }
+    var code = null, namedPlace = null;
+    if (incoterm) {
+      var cm = incoterm.value.match(/^(EXW|FCA|FAS|FOB|CFR|CIF|CPT|CIP|DAP|DPU|DDP|C&F|DAT)\b/i);
+      if (cm) {
+        code = { value: cm[1].toUpperCase(), page: incoterm.page };
+        var place = cleanText(incoterm.value.slice(cm[0].length));
+        if (place) namedPlace = { value: place, page: incoterm.page };
+      }
+    }
+    var invoiceNo = text.match(/\b(?:PI|INV|CI)[A-Z0-9\/-]{3,}\b/i);
+    var date = text.match(/\b(?:Jan(?:uary)?|Feb(?:ruary)?|Mar(?:ch)?|Apr(?:il)?|May|Jun(?:e)?|Jul(?:y)?|Aug(?:ust)?|Sep(?:tember)?|Oct(?:ober)?|Nov(?:ember)?|Dec(?:ember)?)\s+\d{1,2}(?:st|nd|rd|th)?[,]?\s+\d{4}\b/i);
+    var invoiceRef = invoiceNo || date ? { value: [invoiceNo && invoiceNo[0], date && date[0]].filter(Boolean).join(" · "), page: 1 } : null;
+    var table = parsePositionedTable(raw.pages || [], "invoice");
+    var items = table.items || [];
+    var cargo = items.length ? { value: items.map(function (item) { return cleanText(item.name); }).filter(Boolean).join("; "), page: table.page || 1 } : null;
+    if (!cargo) {
+      var cargoMatch = text.match(/Description of Goods\s+([\s\S]{0,240}?)(?=\bTOTAL FULL CIF VALUE\b)/i);
+      if (cargoMatch) cargo = { value: cleanText(cargoMatch[1]), page: 1 };
+    }
+    var hsnMatch = firstMatch(raw.pages, /\b(?:HSN|HS CODE|H\.S\. CODE)\s*[:#-]?\s*([A-Z0-9.-]+)/i);
+    var currencyMatch = text.match(/\b(?:AMOUNT|UNIT PRICE)\s*\(([A-Z]{3})\)/i);
+    var currency = currencyMatch ? currencyMatch[1].toUpperCase() : null;
+    var cargoValue = parsed.cargoValue ? {
+      value: (currency ? currency + " " : "") + fmt(parsed.cargoValue.number, 2),
+      number: parsed.cargoValue.number, currency: currency, page: parsed.cargoValue.page || 1
+    } : null;
+    var weightMatch = text.match(/\b(?:GROSS\s+WEIGHT|G\.?W\.?T\.?)\s*[:\-]?\s*([\d,]+(?:\.\d+)?)\s*(KG|KGS|T|TONNES?)\b/i);
+    var invoiceWeightReference = weightMatch ? {
+      value: weightMatch[1] + " " + weightMatch[2],
+      number: /^(kg|kgs)$/i.test(weightMatch[2]) ? num(weightMatch[1]) : num(weightMatch[1]) * 1000,
+      page: 1
+    } : null;
+    return {
+      seller: seller, buyer: buyer, tradeType: tradeType, incoterm: code, namedPlace: namedPlace,
+      cargoDescription: cargo, hsnCode: hsnMatch ? { value: hsnMatch.match[1], page: hsnMatch.page } : null,
+      cargoValue: cargoValue, invoiceReference: invoiceRef, invoiceWeightReference: invoiceWeightReference, items: items
+    };
+  }
+
+  function parsePackingListPositioned(raw) {
+    var pages = raw.pages || [];
+    for (var p = 0; p < pages.length; p++) {
+      var page = pages[p];
+      var clusters = getPositionedClusters(page);
+      var hi = clusters.findIndex(function (c) {
+        var t = c.items.map(function (i) { return i.text; }).join(" ");
+        return /DESCRIPTION/i.test(t) && /GOODS/i.test(t) && /Quantity/i.test(t);
+      });
+      if (hi < 0) continue;
+      var head = clusters[hi];
+      var qh = head.items.find(function (i) { return /Quantity/i.test(i.text); });
+      if (!qh) continue;
+      var qtyX = qh.x;
+      var totals = head.items.filter(function (i) { return /^Total$/i.test(i.text.trim()); }).sort(function (a, b) { return a.x - b.x; });
+      var uh = head.items.find(function (i) { return /^UNIT$/i.test(i.text.trim()) || /UNIT\s+N\.?W\.?T/i.test(i.text); });
+      var nh = head.items.find(function (i) { return /VOLUME/i.test(i.text); });
+      var unitX = uh ? uh.x : qtyX + 70;
+      var netX = totals[0] ? totals[0].x : unitX + 90;
+      var grossX = totals[1] ? totals[1].x : netX + 90;
+      var volumeX = nh ? nh.x : grossX + 90;
+      var items = [], total = null;
+
+      clusters.slice(hi + 1).forEach(function (c) {
+        var description = c.items.filter(function (i) { return i.x < qtyX - 3; }).map(function (i) { return i.text; }).join(" ").replace(/\s+/g, " ").trim();
+        var quantityText = c.items.filter(function (i) { return i.x >= qtyX - 3 && i.x < unitX - 3; }).map(function (i) { return i.text; }).join(" ").replace(/\s+/g, " ").trim();
+        var unitNet = c.items.filter(function (i) { return i.x >= unitX - 3 && i.x < netX - 3; }).map(function (i) { return i.text; }).join(" ").trim();
+        var net = c.items.filter(function (i) { return i.x >= netX - 3 && i.x < grossX - 3; }).map(function (i) { return i.text; }).join(" ").trim();
+        var gross = c.items.filter(function (i) { return i.x >= grossX - 3 && i.x < volumeX - 3; }).map(function (i) { return i.text; }).join(" ").trim();
+        var volume = c.items.filter(function (i) { return i.x >= volumeX - 3; }).map(function (i) { return i.text; }).join(" ").trim();
+        if (/^TOTAL\b/i.test(description)) {
+          var pc = quantityText.match(/([\d,]+)\s+PACKAGES?/i);
+          total = { page: page.number, packageCount: pc ? num(pc[1]) : null, netWeight: num(net), grossWeight: num(gross), volume: num(volume) };
+          return;
+        }
+        var qm = quantityText.match(/^([\d,]+)\s*(UNITS?|SETS?|PKG|PACKAGES?|COPIES|PCS)\b/i);
+        if (qm) {
+          items.push({
+            name: description, quantity: num(qm[1]), unit: qm[2].toLowerCase(),
+            unitNetWeight: num(unitNet), netWeight: num(net), grossWeight: num(gross), volume: num(volume), page: page.number
+          });
+        } else if (description && items.length) {
+          items[items.length - 1].name = cleanText(items[items.length - 1].name + " " + description);
+        }
+      });
+      return { page: page.number, items: items, total: total };
+    }
+    return { page: 1, items: [], total: null };
+  }
+
+  function enrichInvoice(parsed, raw) {
+    parsed.fields = invoiceDetails(raw, parsed);
+    parsed.items = parsed.fields.items || [];
+    parsed.cargoDescription = parsed.fields.cargoDescription;
+    parsed.meta = {
+      seller: parsed.fields.seller, buyer: parsed.fields.buyer, tradeType: parsed.fields.tradeType,
+      incoterms: parsed.fields.incoterm ? parsed.fields.incoterm.value : null,
+      namedPlace: parsed.fields.namedPlace
+    };
+    parsed.invoiceWeightReference = parsed.fields.invoiceWeightReference;
+    parsed.fieldCount = Object.keys(parsed.fields).filter(function (key) { return !!parsed.fields[key]; }).length;
+    return parsed;
+  }
+
+  function derivePdfPacking(raw, fallback) {
+    var layout = parsePackingListPositioned(raw);
+    var total = layout.total || {};
+    var items = layout.items || [];
+    if (!items.length && fallback && fallback.items) {
+      items = fallback.items.map(function (i) {
+        return { name: i.name, quantity: i.quantity, unit: i.unit, unitNetWeight: null, netWeight: null, grossWeight: null, volume: null, page: i.page || 1 };
+      });
+    }
+    var dimensions = null; // Only accept package-level dimensions when their row and source columns are identified.
+    var declared = {
+      packageCount: total.packageCount != null ? total.packageCount : null,
+      netWeight: total.netWeight != null ? total.netWeight : null,
+      grossWeight: total.grossWeight != null ? total.grossWeight : null,
+      volume: total.volume != null ? total.volume : null
+    };
+    var computed = {
+      packageCount: items.reduce(function (sum, i) { return sum + (i.quantity || 0); }, 0),
+      netWeight: items.reduce(function (sum, i) { return sum + (i.netWeight || 0); }, 0),
+      grossWeight: items.reduce(function (sum, i) { return sum + (i.grossWeight || 0); }, 0),
+      volume: items.some(function (i) { return i.volume != null; }) ? items.reduce(function (sum, i) { return sum + (i.volume || 0); }, 0) : null
+    };
+    return {
+      type: "pdf", pages: raw.pages, pageCount: raw.pageCount, items: items, cargoLines: items,
+      dimensions: dimensions,
+      packageCount: declared.packageCount != null ? { value: fmt(declared.packageCount, 0) + " packages", number: declared.packageCount, page: total.page || 1 } : null,
+      netWeight: declared.netWeight != null ? { value: fmt(declared.netWeight, 2) + " kg", number: declared.netWeight, page: total.page || 1 } : null,
+      grossWeight: declared.grossWeight != null ? { value: fmt(declared.grossWeight, 2) + " kg", number: declared.grossWeight, page: total.page || 1 } : null,
+      volume: declared.volume != null ? { value: fmt(declared.volume, 2) + " CBM", number: declared.volume, page: total.page || 1 } : null,
+      declaredTotals: declared, computedTotals: computed,
+      groupedQuantityReview: items.some(function (i) { return i.quantity > 1; }),
+      hardStops: items.filter(function (i) { return i.netWeight != null && i.grossWeight != null && i.netWeight > i.grossWeight; }).map(function (i) { return i.name + ": net weight is greater than gross weight."; }).concat(
+        declared.netWeight != null && declared.grossWeight != null && declared.netWeight > declared.grossWeight
+          ? ["Packing-list total: net weight is greater than gross weight."] : []
+      ),
+      fieldCount: [declared.packageCount, declared.netWeight, declared.grossWeight, declared.volume, dimensions].filter(Boolean).length
+    };
+  }
+
+  function invoiceFieldList() {
+    var f = isRead(DOCS.inv) ? DOCS.inv.data.fields || {} : {};
+    var trade = f.tradeType ? f.tradeType.value.toLowerCase() : "";
+    var incStatus = !f.incoterm
+      ? (trade === "inland" ? { kind: "notstated", label: "Not stated on invoice" } : { kind: "miss", label: "Not found" })
+      : (/^(C&F|DAT)$/i.test(f.incoterm.value) ? { kind: "prov", label: "For you to review" } : { kind: "extracted", label: "Extracted" });
+    var placeStatus = !f.namedPlace
+      ? (trade === "inland" ? { kind: "notstated", label: "Not stated on invoice" } : { kind: "miss", label: "Not found" })
+      : { kind: "extracted", label: "Extracted" };
+    return [
+      { label: "Seller", helper: "Name and address as printed", field: f.seller, required: true },
+      { label: "Buyer", helper: "Name and address as printed", field: f.buyer, required: true },
+      { label: "Trade type", helper: "Import / Export / Inland", field: f.tradeType, required: true },
+      { label: "Incoterm", helper: "Incoterms code", field: f.incoterm, required: trade === "import" || trade === "export", status: incStatus },
+      { label: "Named place", helper: "Place written with the Incoterm", field: f.namedPlace, required: !!f.incoterm, status: placeStatus },
+      { label: "Cargo / commodity", helper: "Description of goods", field: f.cargoDescription, required: true },
+      { label: "HSN code", helper: "Customs classification code", field: f.hsnCode, required: true },
+      { label: "Cargo value", helper: "Amount + currency", field: f.cargoValue, required: true },
+      { label: "Invoice no. & date", helper: "Source reference as printed", field: f.invoiceReference, required: true }
+    ];
+  }
+
+  function packingFieldList() {
+    var d = isRead(DOCS.pl) ? DOCS.pl.data : {};
+    var dimensions = d.dimensions || (d.packages && d.packages.length && d.packages.every(function (p) { return p.lengthM != null && p.widthM != null && p.heightM != null; }) ? { value: "Dimensions present for " + d.packages.length + " rows" } : null);
+    return [
+      { label: "Packages", helper: "Count of pieces", field: d.packageCount, required: true },
+      { label: "Size per package", helper: "Length × breadth × height · stored in metres", field: dimensions, required: true },
+      { label: "Volume", helper: "Per package and total · m³ · if on the sheet", field: d.volume, required: false, status: d.volume ? { kind: "declared", label: "Declared" } : { kind: "miss", label: "Not stated" } },
+      { label: "Net weight", helper: "Per package and total · kg", field: d.netWeight, required: true },
+      { label: "Gross weight", helper: "Per package and total · kg · declared, not measured", field: d.grossWeight, required: true }
+    ];
+  }
+
+  function renderSourceTable(title, helper, rows, key) {
+    var html = '<section class="card s1-source-card"><div class="s1-source-head"><div><h2>' + escapeHtml(title) + '</h2><p>' + escapeHtml(helper) + '</p></div></div><div class="s1-table-wrap"><div class="s1-table-head"><span>ITEM</span><span>VALUE</span><span>SOURCE</span><span>STATUS</span></div>';
+    rows.forEach(function (row) {
+      var value = row.field && row.field.value ? row.field.value : null;
+      var src = row.field ? sourceHTML(key, row.field.page || 1, row.field.row, row.field.sheet) : "";
+      var st = row.status || (value ? { kind: "extracted", label: "Extracted" } : { kind: "miss", label: row.required ? "Not found" : "Not stated" });
+      html += valueRow(row.label, row.helper, value, src, st.kind, st.label);
+    });
+    return html + '</div></section>';
+  }
+
+  function renderFileCard(key) {
+    var doc = DOCS[key], title = doc.add;
+    var formats = key === "inv" ? "PDF with selectable text · browse or drop here" : "Excel (.xlsx, .xls, .csv) or PDF · drag here or browse";
+    var helper = key === "inv"
+      ? "Should show: seller, buyer, trade type, Incoterm, cargo, HSN code and cargo value."
+      : "Should show: packages, size of each, net weight and gross weight.";
+    var body = "";
+    if (doc.status === "none") {
+      body = '<button class="s1-drop drop" type="button" data-pick="' + key + '" data-doc="' + key + '"><span class="s1-upload-icon">↥</span><span><b>' + escapeHtml(title) + '</b><small>' + escapeHtml(formats) + '</small></span></button>';
+    } else {
+      var ext = doc.fileType === "excel" ? (doc.name.split(".").pop() || "XLSX").toUpperCase() : "PDF";
+      var detail = doc.status === "reading" ? '<span class="spin"></span>Reading document…' :
+        (doc.status === "workbook" ? "Workbook ready · " + doc.data.sheetNames.length + " worksheet(s)" :
+        (doc.status === "read" ? "Read · " + doc.data.fieldCount + " values extracted" : escapeHtml(doc.error)));
+      body = '<div class="s1-file-row ' + (doc.status === "error" ? "error" : (doc.status === "read" ? "success" : "reading")) + '"><span class="s1-file-type">' + escapeHtml(ext) + '</span><span class="s1-file-copy"><b>' + escapeHtml(doc.name) + '</b><small>' + detail + '</small></span><span class="s1-file-actions">' +
+        (doc.status === "read" && doc.fileType === "pdf" ? '<button class="link" type="button" data-source="' + key + '" data-page="1">View</button>' : "") +
+        (doc.status === "workbook" ? '<button class="link" type="button" data-open-view="worksheet">Select sheet</button>' : "") +
+        (doc.status === "error" ? '<button class="link" type="button" data-pick="' + key + '">Replace</button>' : "") +
+        '<button class="link" type="button" data-remove="' + key + '">Remove</button></span></div>';
+    }
+    return '<section class="s1-doc-card"><div class="s1-doc-heading"><h3>' + escapeHtml(doc.label) + '</h3></div>' + body + '<p class="s1-doc-helper">' + helper + '</p></section>';
+  }
+
+  function renderCargoLinesTable(lines) {
+    var html = '<div class="s1-table-wrap"><table class="s1-data-table"><thead><tr><th>CARGO LINE</th><th>QTY</th><th>UNIT NET WT</th><th>TOTAL NET WT</th><th>TOTAL GROSS WT</th><th>VOLUME</th><th>SOURCE</th></tr></thead><tbody>';
+    lines.forEach(function (line, i) {
+      html += '<tr><td><b>' + escapeHtml(line.name || "Cargo line " + (i + 1)) + '</b></td><td>' + escapeHtml(line.quantity == null ? "—" : fmt(line.quantity, 0) + " " + (line.unit || "")) + '</td><td>' + escapeHtml(line.unitNetWeight == null ? "—" : fmt(line.unitNetWeight, 2) + " kg") + '</td><td>' + escapeHtml(line.netWeight == null ? "—" : fmt(line.netWeight, 2) + " kg") + '</td><td>' + escapeHtml(line.grossWeight == null ? "—" : fmt(line.grossWeight, 2) + " kg") + '</td><td>' + escapeHtml(line.volume == null ? "—" : fmt(line.volume, 2) + " m³") + '</td><td>' + sourceHTML("pl", line.page || 1, line.row, s1.sheetName) + '</td></tr>';
+    });
+    return html + '</tbody></table></div>';
+  }
+
+  function renderUploadRail() {
+    var todo = [];
+    if (DOCS.inv.status === "none" || DOCS.inv.status === "error") todo.push(DOCS.inv.status === "error" ? "Replace the commercial invoice" : "Add the commercial invoice");
+    if (DOCS.pl.status === "none" || DOCS.pl.status === "error") todo.push(DOCS.pl.status === "error" ? "Replace the packing list" : "Add the packing list");
+    if (isWorkbookReady()) todo.push("Select the worksheet and match its columns");
+    var reviews = reviewIssues();
+    todo = todo.concat(reviews);
+    var html = '<section class="rc"><h3 class="blue">Start here</h3><p>Add the commercial invoice. We read the seller, buyer, trade type, Incoterm, cargo, HSN and value. Then add the packing list in Excel or PDF for package size and weights.</p></section>';
+    html += '<section class="rc"><h3 class="amber"><i></i>To do · ' + todo.length + '</h3>' + (todo.length ? todo.map(function (t) { return '<p class="todo">' + escapeHtml(t) + '</p>'; }).join("") : '<p>Both documents have been read. Check the source values before continuing.</p>') + '</section>';
+    html += '<section class="rc"><h3 class="mut">Rules for this step</h3><p>Invoice and packing-list values stay separate. Ignore price or value columns in the packing list. Do not guess missing units or package dimensions.</p></section>';
+    html += '<section class="rc"><h3 class="mut">Next stage</h3><p class="strong">Stage 2 · Commerce &amp; movement</p></section>';
+    $("#s1Rail").innerHTML = html;
+  }
+
+  function renderUploadView() {
+    var html = '<div class="s1-doc-grid">' + renderFileCard("inv") + renderFileCard("pl") + '</div>';
+    html += '<section class="s1-source-rule"><b>Each value has one source</b><p>Cargo value comes from the invoice only. Package size and weight come from the packing list only. Any invoice weight is reference-only; it never fills a packing-list weight field.</p></section>';
+    var invoice = isRead(DOCS.inv) ? DOCS.inv.data : null;
+    if (invoice && invoice.fields && !invoice.fields.buyer) {
+      html += '<div class="s1-inline-alert warning"><b>Buyer not found in invoice</b><p>The document shows a consignee and a notify party. Neither is automatically treated as the buyer.</p></div>';
+    }
+    html += renderSourceTable("From the invoice", "Who is trading, on what terms, and what the cargo is worth.", invoiceFieldList(), "inv");
+    html += renderSourceTable("From the packing list", "How many pieces, how big each one is, and how heavy.", packingFieldList(), "pl");
+    if (isRead(DOCS.pl) && DOCS.pl.data.cargoLines && DOCS.pl.data.cargoLines.length) {
+      html += '<section class="card s1-source-card"><div class="s1-source-head"><div><h2>Packing-list cargo lines</h2><p>Grouped rows are kept as printed; quantity is not expanded into separate package records.</p></div><button class="link" type="button" data-open-view="packages">Review lines</button></div>' + renderCargoLinesTable(DOCS.pl.data.cargoLines) + '</section>';
+    }
+    $("#s1Content").innerHTML = html;
+    renderUploadRail();
+  }
+
+  function fieldCount() {
+    var n = 0;
+    if (isRead(DOCS.inv)) n += DOCS.inv.data.fieldCount || 0;
+    if (isRead(DOCS.pl)) n += DOCS.pl.data.fieldCount || 0;
     return n;
   }
-
-  // ---- file handling -----------------------------------------------------
-  function typeOk(f) {
-    var ext = (f.name.split('.').pop() || '').toLowerCase();
-    return ['pdf', 'png', 'jpg', 'jpeg'].indexOf(ext) > -1 || ['application/pdf', 'image/png', 'image/jpeg'].indexOf(f.type) > -1;
+  function reviewIssues() {
+    var issues = [];
+    if (!isRead(DOCS.inv)) return issues;
+    var fields = DOCS.inv.data.fields || {};
+    if (fields.incoterm && /^(C&F|DAT)$/i.test(fields.incoterm.value)) issues.push("Older Incoterm " + fields.incoterm.value + " needs review. Keep its original wording.");
+    var pl = isRead(DOCS.pl) ? DOCS.pl.data : null;
+    if (pl && pl.groupedQuantityReview) issues.push("The packing list groups quantity by cargo line. It has not been expanded into individual package records.");
+    if (pl && pl.declaredTotals && pl.computedTotals) {
+      ["netWeight", "grossWeight", "volume"].forEach(function (key) {
+        var a = pl.declaredTotals[key], b = pl.computedTotals[key];
+        if (a != null && b != null && Math.abs(a - b) > Math.max(0.01, Math.abs(a) * 0.001)) issues.push("Packing-list " + key + " total differs from the sum of the rows.");
+      });
+    }
+    if (pl && fields.invoiceWeightReference && pl.grossWeight && Math.abs(fields.invoiceWeightReference.number - pl.grossWeight.number) > 0.001) {
+      issues.push("Invoice weight reference differs from packing-list gross weight.");
+    }
+    return issues;
   }
-  function addFile(k, f) {
-    var d = DOCS[k];
-    d.token++; var tok = d.token;
-    d.name = f.name;
-    choice = null; draftPick = null; draftWhy = '';
-    if (!typeOk(f)) { d.st = 'error'; d.kind = 'type'; d.err = 'We couldn\'t read this file. Use a PDF, JPG or PNG.'; render(); return; }
-    if (f.size === 0) { d.st = 'error'; d.kind = 'empty'; d.err = 'We couldn\'t read this file. It is empty. Add the document again.'; render(); return; }
-    d.st = 'reading'; d.err = ''; render();
-    setTimeout(function () { if (d.token === tok && d.st === 'reading') { d.st = 'read'; render(); } }, READ_MS);
+  function hardBlockers() {
+    var blockers = [];
+    if (!isRead(DOCS.inv)) blockers.push("Upload and read the commercial invoice.");
+    else {
+      invoiceFieldList().forEach(function (f) {
+        if (f.required && (!f.field || !f.field.value)) blockers.push(f.label + " is required but was not found in the commercial invoice.");
+      });
+    }
+    if (!isRead(DOCS.pl)) blockers.push("Upload and read the packing list.");
+    else {
+      packingFieldList().forEach(function (f) {
+        if (f.required && (!f.field || !f.field.value)) blockers.push(f.label + " is required but was not found in the packing list.");
+      });
+      (DOCS.pl.data.hardStops || []).forEach(function (x) { blockers.push(x); });
+    }
+    return blockers;
   }
-  function removeFile(k) {
-    var d = DOCS[k]; d.token++; d.st = 'none'; d.name = ''; d.err = '';
-    choice = null; draftPick = null; draftWhy = '';
-    $('#f-' + k).value = '';
-    render();
+  function updateAutoChecks() {
+    var reviews = reviewIssues();
+    var waiting = ["inv", "pl"].filter(function (k) {
+      return DOCS[k].status === "none" || DOCS[k].status === "error" || DOCS[k].status === "reading" || DOCS[k].status === "workbook";
+    }).length;
+    $("#cVer").textContent = fieldCount();
+    $("#cRev").textContent = reviews.length;
+    $("#chipRev").classList.toggle("r", reviews.length > 0);
+    $("#cWait").textContent = waiting;
+    $("#cWaitL").textContent = waiting === 1 ? "awaiting / processing" : "awaiting documents";
+    $("#reader").classList.toggle("on", anyAdded());
+    $("#reader").textContent = "Local document reader";
   }
 
-  document.addEventListener('click', function (e) {
-    var p = e.target.closest('[data-pick]'), r = e.target.closest('[data-remove]');
-    if (p) $('#f-' + p.dataset.pick).click();
-    if (r) removeFile(r.dataset.remove);
-    if (e.target.closest('[data-view]')) toast('Preview is not part of this prototype yet.');
-    if (e.target.closest('[data-src]')) toast('Opening the source page is not part of this prototype yet.');
-    if (e.target.id === 'use' && draftPick && draftWhy.trim()) { choice = draftPick; render(); }
-  });
-  ['inv', 'pl'].forEach(function (k) {
-    $('#f-' + k).addEventListener('change', function (e) { var f = e.target.files[0]; if (f) addFile(k, f); e.target.value = ''; });
-  });
-  function syncUse() { var u = $('#use'); if (u) u.disabled = !(draftPick && draftWhy.trim()); }
-  document.addEventListener('change', function (e) { if (e.target.name === 'gw') { draftPick = e.target.value; syncUse(); } });
-  document.addEventListener('input', function (e) { if (e.target.id === 'why') { draftWhy = e.target.value; syncUse(); } });
-  var docs = $('#docs');
-  ['dragenter', 'dragover'].forEach(function (ev) {
-    docs.addEventListener(ev, function (e) { var b = e.target.closest('.drop'); if (b) { e.preventDefault(); b.classList.add('over'); } });
-  });
-  ['dragleave', 'drop'].forEach(function (ev) {
-    docs.addEventListener(ev, function (e) { var b = e.target.closest('.drop'); if (b) { e.preventDefault(); b.classList.remove('over'); } });
-  });
-  docs.addEventListener('drop', function (e) {
-    var b = e.target.closest('.drop'), f = e.dataTransfer && e.dataTransfer.files[0];
-    if (b && f) addFile(b.dataset.doc, f);
-  });
-  $('#go').addEventListener('click', function () { toast('Stage 2 is not part of this prototype yet.'); });
-  $('#draft').addEventListener('click', function () { toast('Saving a draft is not part of this prototype yet.'); });
+  function renderRawPreview(rows) {
+    if (!rows || !rows.length) return '<p class="s1-muted">No rows found in this worksheet.</p>';
+    return '<div class="s1-preview-wrap"><table class="s1-preview-table"><tbody>' + rows.map(function (r) {
+      return '<tr>' + r.slice(0, 8).map(function (v) { return '<td>' + escapeHtml(cleanText(v)) + '</td>'; }).join("") + '</tr>';
+    }).join("") + '</tbody></table></div>';
+  }
+  function findHeaderRow(rows) {
+    var patterns = [/pkg|package|marks|serial/i, /length|\bl\b/i, /breadth|width|\bb\b/i, /height|\bht\b|\bh\b/i, /net.*(wt|weight)|n\.?\s*w(t|eight)/i, /gross.*(wt|weight)|g\.?\s*w(t|eight)/i, /volume|cbm|m[³3]/i];
+    var best = { index: 0, score: -1 };
+    for (var r = 0; r < Math.min(rows.length, 25); r++) {
+      var t = (rows[r] || []).map(cleanText).join(" | ");
+      var score = patterns.reduce(function (n, re) { return n + (re.test(t) ? 1 : 0); }, 0);
+      if (score > best.score) best = { index: r, score: score };
+    }
+    return best;
+  }
+  function buildHeaders(rows, headerIndex) {
+    var max = 0;
+    for (var r = Math.max(0, headerIndex - 2); r <= headerIndex; r++) max = Math.max(max, (rows[r] || []).length);
+    var out = [];
+    for (var c = 0; c < max; c++) {
+      var parts = [];
+      for (var j = Math.max(0, headerIndex - 2); j <= headerIndex; j++) {
+        var val = cleanText((rows[j] || [])[c]);
+        if (val && parts.indexOf(val) < 0) parts.push(val);
+      }
+      out.push({ index: c, label: parts.join(" ") || "Column " + (c + 1) });
+    }
+    return out;
+  }
+  function suggestField(label) {
+    var s = cleanText(label).toLowerCase();
+    if (/\b(value|price|amount|rate|unit price)\b/.test(s)) return "ignore";
+    if (/\bunit\b.*(?:net|n\.?\s*w\.?t)/.test(s)) return "unitNetWeight";
+    if (/net.*(wt|weight)|n\.?\s*w\.?t|netweight/.test(s)) return "netWeight";
+    if (/gross.*(wt|weight)|g\.?\s*w\.?t|grossweight/.test(s)) return "grossWeight";
+    if (/volume|cbm|m[³3]/.test(s)) return "volume";
+    if (/length|^l[\s(]|^len/.test(s)) return "length";
+    if (/breadth|width|^b[\s(]/.test(s)) return "width";
+    if (/height|^ht|^h[\s(]/.test(s)) return "height";
+    if (/pkg|package|marks|serial/.test(s)) return "packageNo";
+    if (/description|goods|item|commodity/.test(s)) return "description";
+    if (/qty|quantity/.test(s)) return "quantity";
+    return "ignore";
+  }
+  function suggestUnit(label, field) {
+    var s = String(label).toLowerCase();
+    if (["length", "width", "height"].includes(field)) return /\bmm\b/.test(s) ? "mm" : (/\bcm\b/.test(s) ? "cm" : (/\bm\b/.test(s) ? "m" : ""));
+    if (["netWeight", "unitNetWeight", "grossWeight"].includes(field)) return /\b(kg|kgs)\b/.test(s) ? "kg" : (/\b(t|mt|tonnes?)\b/.test(s) ? "t" : "");
+    if (field === "volume") return /\b(cbm|m3|m³)\b/.test(s) ? "CBM" : "";
+    return "—";
+  }
+  function prepareWorkbookMapping(name) {
+    var rows = window.XLSX.utils.sheet_to_json(s1.workbook.Sheets[name], { header: 1, defval: "", raw: true, blankrows: false });
+    var header = findHeaderRow(rows);
+    s1.sheetName = name;
+    s1.sheetRows = rows;
+    s1.headerRowIndex = header.index;
+    s1.columns = buildHeaders(rows, header.index);
+    s1.mapping = s1.columns.map(function (c) {
+      var field = suggestField(c.label);
+      return { index: c.index, label: c.label, field: field, unit: suggestUnit(c.label, field), suggested: field !== "ignore", locked: field === "ignore" && /\b(value|price|amount|rate)\b/i.test(c.label) };
+    });
+  }
+  function mappingOptions(selected) {
+    var options = [["ignore", "Ignore"], ["packageNo", "Package number"], ["description", "Description"], ["quantity", "Quantity · grouped line"], ["length", "Length"], ["width", "Breadth / width"], ["height", "Height"], ["unitNetWeight", "Unit net weight"], ["netWeight", "Total net weight"], ["grossWeight", "Gross weight"], ["volume", "Volume"]];
+    return options.map(function (o) { return '<option value="' + o[0] + '"' + (o[0] === selected ? " selected" : "") + '>' + escapeHtml(o[1]) + '</option>'; }).join("");
+  }
+  function unitOptions(field, selected) {
+    var options = ["length", "width", "height"].includes(field) ? ["", "mm", "cm", "m"] :
+      (["netWeight", "unitNetWeight", "grossWeight"].includes(field) ? ["", "kg", "t"] : (field === "volume" ? ["", "CBM", "m³", "ft³"] : ["—"]));
+    return options.map(function (v) { return '<option value="' + escapeHtml(v) + '"' + (v === selected ? " selected" : "") + '>' + escapeHtml(v || "Choose unit") + '</option>'; }).join("");
+  }
+  function mappingValid() {
+    var required = ["length", "width", "height", "netWeight", "grossWeight"];
+    var fields = s1.mapping.map(function (m) { return m.field; });
+    var unique = fields.filter(function (f) { return f !== "ignore" && f !== "quantity"; }).every(function (f, i, a) { return a.indexOf(f) === i; });
+    return unique && required.every(function (f) { return fields.indexOf(f) >= 0; }) &&
+      s1.mapping.every(function (m) { return !["length", "width", "height", "netWeight", "unitNetWeight", "grossWeight"].includes(m.field) || !!m.unit; });
+  }
+  function renderWorksheet() {
+    var names = s1.workbook.SheetNames;
+    var html = '<section class="s1-panel"><div class="s1-panel-head"><div><h2>Select the worksheet</h2><p>This workbook has ' + names.length + ' worksheets. Choose the one that contains the cargo package rows.</p></div></div><div class="s1-sheet-list">';
+    names.forEach(function (name, index) {
+      var rows = window.XLSX.utils.sheet_to_json(s1.workbook.Sheets[name], { header: 1, defval: "", blankrows: false });
+      html += '<button class="s1-sheet-option' + (s1.sheetName === name ? " selected" : "") + '" data-sheet="' + index + '" type="button"><span class="s1-radio"></span><span><b>' + escapeHtml(name) + '</b><small>' + rows.length + ' populated rows</small></span></button>';
+    });
+    html += '</div></section>';
+    var preview = s1.sheetName ? window.XLSX.utils.sheet_to_json(s1.workbook.Sheets[s1.sheetName], { header: 1, defval: "", blankrows: false }).slice(0, 6) : [];
+    $("#s1Content").innerHTML = html + '<section class="s1-panel"><h2>Preview</h2><p class="sub">First rows from the selected worksheet.</p>' + renderRawPreview(preview) + '</section>';
+    $("#s1Rail").innerHTML = '<section class="rc"><h3 class="blue">Choose the package sheet</h3><p>Pick the worksheet with one row per package or cargo line. The app will not use price or value columns as cargo value.</p></section><section class="rc"><h3 class="mut">Next</h3><p>We suggest the column matches. You confirm each field and unit.</p></section>';
+  }
+  function renderMapping() {
+    var html = '<section class="s1-panel"><div class="s1-panel-head"><div><h2>Match the columns</h2><p>These matches are suggested from the header names. Confirm each field and unit before the package rows are read.</p></div></div>' +
+      '<div class="s1-sheet-meta"><b>' + escapeHtml(s1.sheetName) + '</b><span>' + escapeHtml(DOCS.pl.name) + ' · ' + Math.max(0, s1.sheetRows.length - s1.headerRowIndex - 1) + ' data rows</span></div>' +
+      '<div class="s1-mapping-table"><div class="s1-mapping-head"><span>SHEET COLUMN</span><span>OUR FIELD</span><span>UNIT</span><span>STATUS</span></div>';
+    s1.mapping.forEach(function (m, index) {
+      var unit = ["length", "width", "height", "netWeight", "grossWeight", "volume"].includes(m.field)
+        ? '<select class="s1-map-select unit" data-map-unit="' + index + '">' + unitOptions(m.field, m.unit) + '</select>' : '<span class="s1-map-dash">—</span>';
+      html += '<div class="s1-map-row' + (m.field === "ignore" ? " ignored" : "") + '"><div class="s1-map-source"><b>' + escapeHtml(m.label) + '</b><small>Column ' + (m.index + 1) + '</small></div>' +
+        '<div><select class="s1-map-select" data-map-field="' + index + '"' + (m.locked ? " disabled" : "") + '>' + mappingOptions(m.field) + '</select></div><div>' + unit + '</div><div>' +
+        (m.locked ? pill("miss", "Ignored") : pill(m.suggested ? "prov" : "miss", m.suggested ? "Suggested" : "Unmatched")) + '</div></div>';
+    });
+    html += '</div><div class="s1-note info"><b>Confirm the matches once</b><p>Lengths are stored in metres; net and gross weights in kilograms. A column we cannot match stays ignored. We never guess a missing unit. Value and price columns are ignored.</p></div></section>';
+    $("#s1Content").innerHTML = html;
+    $("#s1Rail").innerHTML = '<section class="rc"><h3 class="blue">Before you continue</h3><p>Compare the original sheet heading with the field it maps to. Correct any suggested match that is wrong.</p></section><section class="rc"><h3 class="mut">Unit rules</h3><p>Confirm mm, cm or m for dimensions and kg or tonnes for weights. Do not infer missing units.</p></section><section class="rc"><h3 class="mut">Ignored from packing list</h3><p>Any value, price or amount column is ignored. Cargo value comes from the commercial invoice.</p></section>';
+  }
 
-  render();
+  function getMapped(field) { return s1.mapping.find(function (m) { return m.field === field; }) || null; }
+  function convertM(v, unit) { var n = num(v); return n == null ? null : (unit === "mm" ? n / 1000 : unit === "cm" ? n / 100 : unit === "m" ? n : null); }
+  function convertKg(v, unit) { var n = num(v); return n == null ? null : (unit === "kg" ? n : unit === "t" ? n * 1000 : null); }
+
+  function parseExcelRows() {
+    var packages = [], cargoLines = [], declared = {};
+    var map = {};
+    s1.mapping.forEach(function (m) { if (m.field !== "ignore") map[m.field] = m; });
+    var rows = s1.sheetRows;
+    for (var r = s1.headerRowIndex + 1; r < rows.length; r++) {
+      var row = rows[r] || [], text = row.map(cleanText).join(" ");
+      if (!text.trim()) continue;
+      if (/\bTOTAL\b/i.test(text)) {
+        function totalValue(field) { return map[field] ? row[map[field].index] : null; }
+        declared.netWeight = convertKg(totalValue("netWeight"), map.netWeight && map.netWeight.unit);
+        declared.grossWeight = convertKg(totalValue("grossWeight"), map.grossWeight && map.grossWeight.unit);
+        var volumeUnit = map.volume && map.volume.unit;
+        declared.volume = num(totalValue("volume"));
+        declared.packageCount = map.quantity ? num(totalValue("quantity")) : null;
+        continue;
+      }
+      function value(field) { return map[field] ? row[map[field].index] : null; }
+      var name = cleanText(value("description"));
+      var packageNo = cleanText(value("packageNo"));
+      var quantity = num(value("quantity"));
+      var p = {
+        packageNo: packageNo || "Package " + (packages.length + 1),
+        description: name,
+        quantity: quantity,
+        lengthM: convertM(value("length"), map.length && map.length.unit),
+        widthM: convertM(value("width"), map.width && map.width.unit),
+        heightM: convertM(value("height"), map.height && map.height.unit),
+        unitNetKg: convertKg(value("unitNetWeight"), map.unitNetWeight && map.unitNetWeight.unit),
+        netKg: convertKg(value("netWeight"), map.netWeight && map.netWeight.unit),
+        grossKg: convertKg(value("grossWeight"), map.grossWeight && map.grossWeight.unit),
+        volumeM3: num(value("volume")),
+        sourceRow: r + 1,
+        groupedQuantity: quantity != null && quantity > 1
+      };
+      if ([p.description, p.packageNo, p.lengthM, p.widthM, p.heightM, p.netKg, p.grossKg, p.volumeM3].some(function (v) { return v != null && v !== ""; })) packages.push(p);
+    }
+    var computed = {
+      packageCount: packages.reduce(function (sum, row) { return sum + (row.quantity != null ? row.quantity : 1); }, 0),
+      netWeight: packages.reduce(function (sum, p) { return sum + (p.netKg || 0); }, 0),
+      grossWeight: packages.reduce(function (sum, p) { return sum + (p.grossKg || 0); }, 0),
+      volume: packages.some(function (p) { return p.volumeM3 != null; }) ? packages.reduce(function (sum, p) { return sum + (p.volumeM3 || 0); }, 0) : null
+    };
+    packages.forEach(function (p) {
+      cargoLines.push({ name: p.description || p.packageNo, quantity: p.quantity || 1, unit: "packages", unitNetWeight: p.unitNetKg, netWeight: p.netKg, grossWeight: p.grossKg, volume: p.volumeM3, page: 1, row: p.sourceRow });
+    });
+    var declaredTotals = {
+      packageCount: declared.packageCount != null ? declared.packageCount : null,
+      netWeight: declared.netWeight != null ? declared.netWeight : (Object.keys(declared).length ? null : null),
+      grossWeight: declared.grossWeight != null ? declared.grossWeight : null,
+      volume: declared.volume != null ? declared.volume : null
+    };
+    return {
+      type: "excel", packages: packages, cargoLines: cargoLines,
+      declaredTotals: declaredTotals, computedTotals: computed,
+      packageCount: { value: fmt(computed.packageCount, 0) + " packages", number: computed.packageCount, sheet: s1.sheetName },
+      netWeight: computed.netWeight != null ? { value: fmt(computed.netWeight, 2) + " kg", number: computed.netWeight, sheet: s1.sheetName } : null,
+      grossWeight: computed.grossWeight != null ? { value: fmt(computed.grossWeight, 2) + " kg", number: computed.grossWeight, sheet: s1.sheetName } : null,
+      volume: computed.volume != null ? { value: fmt(computed.volume, 2) + " m³", number: computed.volume, sheet: s1.sheetName } : null,
+      dimensions: packages.length && packages.every(function (p) { return p.lengthM != null && p.widthM != null && p.heightM != null; }) ? { value: "Dimensions present for " + packages.length + " package rows", sheet: s1.sheetName } : null,
+      fieldCount: [computed.packageCount, computed.netWeight, computed.grossWeight, computed.volume].filter(function (v) { return v != null; }).length,
+      groupedQuantityReview: packages.some(function (p) { return p.groupedQuantity; }),
+      hardStops: packages.filter(function (p) { return p.netKg != null && p.grossKg != null && p.netKg > p.grossKg; }).map(function (p) { return p.packageNo + ": net weight is greater than gross weight."; }).concat(
+        declared.netWeight != null && declared.grossWeight != null && declared.netWeight > declared.grossWeight
+          ? ["Packing-list total: net weight is greater than gross weight."] : []
+      )
+    };
+  }
+
+  function renderPackageView() {
+    var data = isRead(DOCS.pl) ? DOCS.pl.data : {};
+    var html = "";
+    if (data.type === "excel") {
+      html += '<section class="s1-panel"><div class="s1-panel-head"><div><h2>Review package rows</h2><p>One row represents one imported row. Check dimensions and weights before continuing.</p></div><span class="s1-sample-chip">' + escapeHtml(s1.sheetName) + ' · ' + (data.packages || []).length + ' rows</span></div>';
+      html += '<div class="s1-table-wrap s1-package-wrap"><table class="s1-data-table"><thead><tr><th>PACKAGE</th><th>LENGTH (m)</th><th>BREADTH (m)</th><th>HEIGHT (m)</th><th>UNIT NET WT (kg)</th><th>TOTAL NET WT (kg)</th><th>GROSS WT (kg)</th><th>VOLUME (m³)</th><th>SOURCE</th></tr></thead><tbody>';
+      (data.packages || []).forEach(function (p) {
+        html += '<tr><td><b>' + escapeHtml(p.packageNo) + '</b></td><td>' + escapeHtml(p.lengthM == null ? "Not found" : fmt(p.lengthM, 3)) + '</td><td>' + escapeHtml(p.widthM == null ? "Not found" : fmt(p.widthM, 3)) + '</td><td>' + escapeHtml(p.heightM == null ? "Not found" : fmt(p.heightM, 3)) + '</td><td>' + escapeHtml(p.unitNetKg == null ? "—" : fmt(p.unitNetKg, 2)) + '</td><td>' + escapeHtml(p.netKg == null ? "Not found" : fmt(p.netKg, 2)) + '</td><td>' + escapeHtml(p.grossKg == null ? "Not found" : fmt(p.grossKg, 2)) + '</td><td>' + escapeHtml(p.volumeM3 == null ? "—" : fmt(p.volumeM3, 2)) + '</td><td>' + escapeHtml(s1.sheetName + " · row " + p.sourceRow) + '</td></tr>';
+      });
+      html += '</tbody></table></div><p class="s1-muted s1-table-foot">The original worksheet remains unchanged.</p></section>';
+    } else {
+      html += '<section class="s1-panel"><div class="s1-panel-head"><div><h2>Review packing-list cargo lines</h2><p>This PDF groups quantities by cargo line. It does not identify each package separately.</p></div><span class="s1-sample-chip">PDF · ' + (data.cargoLines || []).length + ' cargo lines</span></div>';
+      html += renderCargoLines(data.cargoLines || []);
+      html += '<div class="s1-inline-alert warning"><b>Package-level dimensions not found</b><p>The PDF provides item quantities, weights and volume by cargo line, but no length, breadth or height for each package. The app will not invent dimensions or expand grouped quantities into separate package records.</p></div></section>';
+    }
+    html += '<div class="s1-total-cards">' + totalCard("Packages", data.packageCount && data.packageCount.value || "Not found", "Declared total") +
+      totalCard("Net weight", data.netWeight && data.netWeight.value || "Not found", "Declared total") +
+      totalCard("Gross weight", data.grossWeight && data.grossWeight.value || "Not found", "Declared total") +
+      totalCard("Volume", data.volume && data.volume.value || "Not stated", "Optional if on the sheet") + '</div>';
+    $("#s1Content").innerHTML = html;
+    $("#s1Rail").innerHTML = '<section class="rc"><h3 class="blue">Review the source rows</h3><p>Compare the package count, dimensions and weights with the uploaded packing list.</p></section><section class="rc"><h3 class="mut">Do not assume package structure</h3><p>A line with quantity 48 is kept as a grouped line. It is not automatically expanded into 48 separate packages.</p></section>';
+  }
+  function renderCargoLines(lines) {
+    var html = '<div class="s1-table-wrap"><table class="s1-data-table"><thead><tr><th>CARGO LINE</th><th>QTY</th><th>UNIT NET WT</th><th>TOTAL NET WT</th><th>TOTAL GROSS WT</th><th>VOLUME</th><th>SOURCE</th></tr></thead><tbody>';
+    lines.forEach(function (line, i) {
+      html += '<tr><td><b>' + escapeHtml(line.name || "Cargo line " + (i + 1)) + '</b></td><td>' + escapeHtml(line.quantity == null ? "—" : fmt(line.quantity, 0) + " " + (line.unit || "")) + '</td><td>' + escapeHtml(line.unitNetWeight == null ? "—" : fmt(line.unitNetWeight, 2) + " kg") + '</td><td>' + escapeHtml(line.netWeight == null ? "—" : fmt(line.netWeight, 2) + " kg") + '</td><td>' + escapeHtml(line.grossWeight == null ? "—" : fmt(line.grossWeight, 2) + " kg") + '</td><td>' + escapeHtml(line.volume == null ? "—" : fmt(line.volume, 2) + " m³") + '</td><td>' + sourceHTML("pl", line.page || 1, line.row, s1.sheetName) + '</td></tr>';
+    });
+    return html + '</tbody></table></div>';
+  }
+  function totalCard(label, value, helper) {
+    return '<section class="s1-total-card"><span>' + escapeHtml(label) + '</span><b>' + escapeHtml(value) + '</b><small>' + escapeHtml(helper) + '</small></section>';
+  }
+
+  function totalsComparison(data) {
+    var d = data.declaredTotals || {}, c = data.computedTotals || {};
+    return [
+      { label: "Packages", unit: "", declared: d.packageCount != null ? d.packageCount : (data.packageCount && data.packageCount.number), computed: c.packageCount },
+      { label: "Net weight", unit: "kg", declared: d.netWeight != null ? d.netWeight : (data.netWeight && data.netWeight.number), computed: c.netWeight },
+      { label: "Gross weight", unit: "kg", declared: d.grossWeight != null ? d.grossWeight : (data.grossWeight && data.grossWeight.number), computed: c.grossWeight },
+      { label: "Volume", unit: "m³", declared: d.volume != null ? d.volume : (data.volume && data.volume.number), computed: c.volume }
+    ];
+  }
+  function totalMismatches(data) {
+    return totalsComparison(data).filter(function (r) {
+      return r.declared != null && r.computed != null && Math.abs(r.declared - r.computed) > Math.max(0.01, Math.abs(r.declared) * 0.001);
+    });
+  }
+  function renderTotals() {
+    var data = DOCS.pl.data || {}, comparisons = totalsComparison(data), mismatches = totalMismatches(data);
+    var blockers = hardBlockers(), reviews = reviewIssues();
+    var html = '<section class="s1-panel"><div class="s1-panel-head"><div><h2>Workbook totals vs package rows</h2><p>Rows are added up and compared with the declared total line. Source values stay visible.</p></div></div><div class="s1-table-wrap"><table class="s1-data-table"><thead><tr><th>FIELD</th><th>DECLARED TOTAL</th><th>ROW TOTAL</th><th>STATUS</th></tr></thead><tbody>';
+    comparisons.forEach(function (r) {
+      var mismatch = r.declared != null && r.computed != null && Math.abs(r.declared - r.computed) > Math.max(0.01, Math.abs(r.declared) * 0.001);
+      html += '<tr><th>' + escapeHtml(r.label) + '</th><td>' + (r.declared == null ? "Not stated" : escapeHtml(fmt(r.declared, 2) + (r.unit ? " " + r.unit : ""))) + '</td><td>' + (r.computed == null ? "Not available" : escapeHtml(fmt(r.computed, 2) + (r.unit ? " " + r.unit : ""))) + '</td><td>' + (mismatch ? pill("prov", "For you to review") : (r.declared != null && r.computed != null ? pill("matched", "Matches") : pill("miss", "Not available"))) + '</td></tr>';
+    });
+    html += '</tbody></table></div></section>';
+    if (mismatches.length || reviews.length) {
+      html += '<section class="s1-inline-alert warning"><b>For you to review</b><p>' + escapeHtml(reviews.concat(mismatches.map(function (m) { return m.label + " total differs from the imported rows."; })).join(" ")) + '</p><label class="s1-confirm-review"><input type="checkbox" id="s1ReviewTotals"' + (s1.reviewAcknowledged ? " checked" : "") + '> I have reviewed these items. Keep the original source values.</label></section>';
+    } else {
+      html += '<section class="s1-inline-alert success"><b>Available totals match</b><p>The available declared totals match the values calculated from the imported rows.</p></section>';
+    }
+    if (blockers.length) {
+      html += '<section class="s1-inline-alert blocked"><b>Blocked · required data is missing or invalid</b><p>' + blockers.map(escapeHtml).join("<br>") + '</p></section>';
+    }
+    html += '<section class="s1-two-notes"><div><b>Keep both values</b><p>The source total and row total remain in the audit trail. Do not overwrite either value silently.</p></div><div><b>Hard stop</b><p>Net weight greater than gross weight on any package or in the total must be fixed before continuing.</p></div></section>';
+    $("#s1Content").innerHTML = html;
+    $("#s1Rail").innerHTML = '<section class="rc"><h3 class="blue">Before you continue</h3><p>Review any difference between the document total and the sum of its rows. If they match, continue to the next stage.</p></section><section class="rc"><h3 class="mut">Not an external check</h3><p>This compares a document total with its own rows. It does not verify values with a government or third-party source.</p></section>';
+  }
+
+  function findBlockers() {
+    var errors = [];
+    if (!isRead(DOCS.inv)) errors.push("Upload and read the commercial invoice.");
+    else {
+      invoiceFieldList().forEach(function (f) { if (f.required && (!f.field || !f.field.value)) errors.push(f.label + " is required but was not found in the invoice."); });
+    }
+    if (!isRead(DOCS.pl)) errors.push("Upload and read the packing list.");
+    else {
+      packingFieldList().forEach(function (f) { if (f.required && (!f.field || !f.field.value)) errors.push(f.label + " is required but was not found in the packing list."); });
+      (DOCS.pl.data.hardStops || []).forEach(function (e) { errors.push(e); });
+    }
+    return errors;
+  }
+  function reviewIssues() {
+    var issues = [];
+    if (!isRead(DOCS.inv)) return issues;
+    var f = DOCS.inv.data.fields || {};
+    if (f.incoterm && /^(C&F|DAT)$/i.test(f.incoterm.value)) issues.push("Older Incoterm " + f.incoterm.value + " needs review. Keep its original wording; do not auto-convert it.");
+    var pl = isRead(DOCS.pl) ? DOCS.pl.data : null;
+    if (pl && pl.groupedQuantityReview) issues.push("The packing list groups quantities by cargo line. It has not been expanded into individual package records.");
+    if (pl && pl.invoiceWeightReference && pl.grossWeight && Math.abs(pl.invoiceWeightReference.number - pl.grossWeight.number) > 0.001) issues.push("Invoice weight reference differs from packing-list gross weight.");
+    return issues;
+  }
+  function hardBlockers() { return findBlockers(); }
+  function renderUpload() {
+    var html = '<div class="s1-doc-grid">' + renderFileCard("inv") + renderFileCard("pl") + '</div>';
+    html += '<section class="s1-source-rule"><b>Each value has one source</b><p>Cargo value comes from the invoice only. Package size and weight come from the packing list only. Any invoice weight is reference-only; it never fills a packing-list weight field.</p></section>';
+    var inv = isRead(DOCS.inv) ? DOCS.inv.data.fields : null;
+    if (inv && !inv.buyer) html += '<div class="s1-inline-alert warning"><b>Buyer not found in invoice</b><p>A consignee or notify party is not automatically treated as the buyer.</p></div>';
+    html += renderSourceTable("From the invoice", "Who is trading, on what terms, and what the cargo is worth.", invoiceFieldList(), "inv");
+    html += renderSourceTable("From the packing list", "How many pieces, how big each one is, and how heavy.", packingFieldList(), "pl");
+    if (isRead(DOCS.pl) && DOCS.pl.data.cargoLines && DOCS.pl.data.cargoLines.length) {
+      html += '<section class="card s1-source-card"><div class="s1-source-head"><div><h2>Packing-list cargo lines</h2><p>Grouped lines are shown as printed. Quantity is not expanded into separate package records.</p></div><button class="link" type="button" data-open-view="packages">Review lines</button></div>' + renderCargoLines(DOCS.pl.data.cargoLines) + '</section>';
+    }
+    $("#s1Content").innerHTML = html;
+    var todo = [];
+    if (DOCS.inv.status === "none" || DOCS.inv.status === "error") todo.push(DOCS.inv.status === "error" ? "Replace the commercial invoice" : "Add the commercial invoice");
+    if (DOCS.pl.status === "none" || DOCS.pl.status === "error") todo.push(DOCS.pl.status === "error" ? "Replace the packing list" : "Add the packing list");
+    if (DOCS.pl.status === "workbook") todo.push("Select the worksheet and match its columns");
+    todo = todo.concat(reviewIssues());
+    $("#s1Rail").innerHTML = '<section class="rc"><h3 class="blue">Start here</h3><p>Add the invoice first. We read the seller, buyer, trade type, Incoterm, cargo, HSN and value. Then add the packing list in Excel or PDF for package size and weights.</p></section>' +
+      '<section class="rc"><h3 class="amber"><i></i>To do · ' + todo.length + '</h3>' + (todo.length ? todo.map(function (v) { return '<p class="todo">' + escapeHtml(v) + '</p>'; }).join("") : '<p>Both documents have been read. Check the values before continuing.</p>') + '</section>' +
+      '<section class="rc"><h3 class="mut">Rules for this step</h3><p>Invoice and packing-list values stay separate. Ignore price or value columns in the packing list. Do not guess units or missing package dimensions.</p></section>' +
+      '<section class="rc"><h3 class="mut">Next stage</h3><p class="strong">Stage 2 · Commerce &amp; movement</p></section>';
+  }
+  function fieldCount() {
+    return (isRead(DOCS.inv) ? DOCS.inv.data.fieldCount || 0 : 0) + (isRead(DOCS.pl) ? DOCS.pl.data.fieldCount || 0 : 0);
+  }
+  function updateAuto() {
+    var waiting = ["inv", "pl"].filter(function (k) { return ["none", "error", "reading", "workbook"].includes(DOCS[k].status); }).length;
+    $("#cVer").textContent = fieldCount();
+    $("#cRev").textContent = reviewIssues().length;
+    $("#chipRev").classList.toggle("r", reviewIssues().length > 0);
+    $("#cWait").textContent = waiting;
+    $("#cWaitL").textContent = waiting === 1 ? "awaiting / processing" : "awaiting documents";
+    $("#reader").classList.toggle("on", anyAdded());
+    $("#reader").textContent = "Local document reader";
+  }
+
+  function renderWorksheet() {
+    var names = s1.workbook.SheetNames;
+    var html = '<section class="s1-panel"><div class="s1-panel-head"><div><h2>Select the worksheet</h2><p>This workbook has ' + names.length + ' worksheets. Choose the one that lists the cargo rows.</p></div></div><div class="s1-sheet-list">';
+    names.forEach(function (name, i) {
+      var rows = window.XLSX.utils.sheet_to_json(s1.workbook.Sheets[name], { header: 1, defval: "", blankrows: false });
+      html += '<button class="s1-sheet-option' + (s1.sheetName === name ? " selected" : "") + '" data-sheet="' + i + '" type="button"><span class="s1-radio"></span><span><b>' + escapeHtml(name) + '</b><small>' + rows.length + ' populated rows</small></span></button>';
+    });
+    html += '</div></section>';
+    var preview = s1.sheetName ? window.XLSX.utils.sheet_to_json(s1.workbook.Sheets[s1.sheetName], { header: 1, defval: "", blankrows: false }).slice(0, 6) : [];
+    $("#s1Content").innerHTML = html + '<section class="s1-panel"><h2>Preview</h2><p class="sub">First rows from the selected worksheet.</p>' + renderRawPreview(preview) + '</section>';
+    $("#s1Rail").innerHTML = '<section class="rc"><h3 class="blue">Choose the package sheet</h3><p>Select the worksheet with the cargo package rows. Price and value columns will be ignored.</p></section><section class="rc"><h3 class="mut">Next</h3><p>We suggest the column matches. You confirm every field and unit.</p></section>';
+  }
+  function renderMapping() {
+    var html = '<section class="s1-panel"><div class="s1-panel-head"><div><h2>Match the columns</h2><p>These matches are suggested from the header names. Confirm the field and unit before reading package rows.</p></div></div><div class="s1-sheet-meta"><b>' + escapeHtml(s1.sheetName) + '</b><span>' + escapeHtml(DOCS.pl.name) + ' · ' + Math.max(0, s1.sheetRows.length - s1.headerRowIndex - 1) + ' data rows</span></div><div class="s1-mapping-table"><div class="s1-mapping-head"><span>SHEET COLUMN</span><span>OUR FIELD</span><span>UNIT</span><span>STATUS</span></div>';
+    s1.mapping.forEach(function (m, i) {
+      var unit = ["length", "width", "height", "netWeight", "grossWeight", "volume"].includes(m.field) ? '<select class="s1-map-select unit" data-map-unit="' + i + '">' + unitOptions(m.field, m.unit) + '</select>' : '<span class="s1-map-dash">—</span>';
+      html += '<div class="s1-map-row' + (m.field === "ignore" ? " ignored" : "") + '"><div class="s1-map-source"><b>' + escapeHtml(m.label) + '</b><small>Column ' + (m.index + 1) + '</small></div><div><select class="s1-map-select" data-map-field="' + i + '"' + (m.locked ? " disabled" : "") + '>' + mappingOptions(m.field) + '</select></div><div>' + unit + '</div><div>' + (m.locked ? pill("miss", "Ignored") : pill(m.suggested ? "prov" : "miss", m.suggested ? "Suggested" : "Unmatched")) + '</div></div>';
+    });
+    html += '</div><div class="s1-note info"><b>Confirm the matches once</b><p>Dimensions are stored in metres and weights in kilograms. A column we cannot match stays ignored. We never guess a unit. Value or price columns are ignored; cargo value comes from the invoice.</p></div></section>';
+    $("#s1Content").innerHTML = html;
+    $("#s1Rail").innerHTML = '<section class="rc"><h3 class="blue">Before you continue</h3><p>Check that each sheet heading points to the correct cargo field. Correct any suggested match that is wrong.</p></section><section class="rc"><h3 class="mut">Unit rules</h3><p>Confirm mm, cm or m for dimensions and kg or tonnes for weights. Do not infer a missing unit.</p></section><section class="rc"><h3 class="mut">Ignored from packing list</h3><p>Any value or price column is ignored. Cargo value comes from the commercial invoice.</p></section>';
+  }
+  function renderStage1() {
+    var screen = s1.screen, title = "Cargo scope";
+    var subtitle = "Add the invoice and the packing list. The invoice tells us who is trading, on what terms, and what the cargo is worth. The packing list tells us its size and weight.";
+    var hint = "Add both documents to continue.", action = "stage2", label = "Continue to Stage 2", disabled = true;
+    var backHidden = screen === "upload", backLabel = "Back";
+    if (screen === "upload") {
+      renderUpload();
+      var blockers = hardBlockers(), reviews = reviewIssues();
+      disabled = blockers.length > 0 || reviews.length > 0 || !isRead(DOCS.inv) || !isRead(DOCS.pl);
+      hint = blockers.length ? "Required information is missing. Check the values marked Not found." : (reviews.length ? "Review the flagged items before continuing." : "Add both documents to continue.");
+    } else if (screen === "worksheet") {
+      title = "Select packing-list worksheet"; subtitle = "Choose the worksheet with the cargo rows. We will match its columns before reading the data.";
+      renderWorksheet(); action = "mapping"; label = "Continue to column matching"; disabled = !s1.sheetName; hint = "Select the worksheet with the cargo rows."; backLabel = "Back to uploads";
+    } else if (screen === "mapping") {
+      title = "Match packing-list columns"; subtitle = "Check the suggested matches and confirm the unit for each column before reading package rows.";
+      renderMapping(); action = "confirm-mapping"; label = "Confirm matches"; disabled = !mappingValid(); hint = disabled ? "Map the required dimensions and weights, then confirm each unit." : "Confirm the suggested field and unit matches."; backLabel = "Back to worksheet";
+    } else if (screen === "packages") {
+      title = "Review package rows"; subtitle = "Check the dimensions and weights read from the packing list. A PDF may show grouped cargo lines instead of individual packages.";
+      renderPackageView(); action = "totals"; label = "Continue to totals"; disabled = !isRead(DOCS.pl); hint = "Review imported rows and source totals."; backLabel = DOCS.pl.fileType === "pdf" ? "Back to documents" : "Back to column matches";
+    } else if (screen === "totals") {
+      title = "Compare packing-list totals"; subtitle = "Rows are added up and compared with the declared total line. Source values stay visible.";
+      renderTotals(); var blockers2 = hardBlockers(), reviews2 = reviewIssues();
+      action = "stage2"; label = "Continue to Stage 2"; disabled = blockers2.length > 0 || (reviews2.length > 0 && !s1.reviewAcknowledged);
+      hint = blockers2.length ? "Fix the blocked items before continuing." : (reviews2.length && !s1.reviewAcknowledged ? "Review the flagged items before continuing." : "Stage 1 checks are complete.");
+      backLabel = "Back to package rows";
+    }
+    $("#s1Title").textContent = title;
+    $("#s1Subtitle").textContent = subtitle;
+    $("#hint").textContent = hint;
+    $("#s1Back").hidden = backHidden;
+    $("#s1Back").textContent = backLabel;
+    $("#go").dataset.action = action;
+    $("#go").textContent = label;
+    $("#go").disabled = disabled;
+    updateAuto();
+  }
+
+  async function handleUpload(key, file) {
+    var doc = DOCS[key];
+    doc.token++;
+    var token = doc.token;
+    if (key === "inv") {
+      stage2State.tradeContext = null;
+      stage2State.tradeContextConfirmed = false;
+      stage2State.suggestedTradeContext = null;
+    }
+    if (doc.url) URL.revokeObjectURL(doc.url);
+    doc.url = URL.createObjectURL(file);
+    doc.name = file.name; doc.data = null; doc.error = ""; doc.status = "reading";
+    if (!file.size) { doc.status = "error"; doc.error = "This file is empty. Choose another file."; renderStage1(); return; }
+    if (key === "inv" && !/\.pdf$/i.test(file.name) && file.type !== "application/pdf") {
+      doc.status = "error"; doc.error = "The commercial invoice must be a PDF in this prototype."; renderStage1(); return;
+    }
+    if (key === "pl" && /\.(xlsx|xls|csv)$/i.test(file.name)) {
+      if (!window.XLSX) { doc.status = "error"; doc.error = "The Excel reader could not load. Check your internet connection."; renderStage1(); return; }
+      doc.fileType = "excel"; renderStage1();
+      try {
+        var bytes = new Uint8Array(await file.arrayBuffer());
+        var workbook = window.XLSX.read(bytes, { type: "array", cellDates: true });
+        if (!workbook.SheetNames || !workbook.SheetNames.length) throw new Error("No worksheets were found in this file.");
+        if (doc.token !== token) return;
+        s1.workbook = workbook; doc.status = "workbook"; doc.data = { workbook: workbook, sheetNames: workbook.SheetNames.slice(), fieldCount: 0 };
+        s1.sheetName = ""; s1.mapping = []; s1.reviewAcknowledged = false;
+        if (workbook.SheetNames.length > 1) s1.screen = "worksheet";
+        else { prepareWorkbookMapping(workbook.SheetNames[0]); s1.screen = "mapping"; }
+        renderStage1();
+      } catch (error) {
+        if (doc.token !== token) return;
+        doc.status = "error"; doc.error = error.message || "We couldn't read this spreadsheet."; renderStage1();
+      }
+      return;
+    }
+    if (!/\.pdf$/i.test(file.name) && file.type !== "application/pdf") {
+      doc.status = "error"; doc.error = "Choose an Excel (.xlsx, .xls, .csv) or PDF packing list."; renderStage1(); return;
+    }
+    doc.fileType = "pdf"; renderStage1();
+    try {
+      var raw = await readPdf(file);
+      if (doc.token !== token) return;
+      if (key === "inv") {
+        var parsed = parseDocument("inv", raw);
+        parsed.pages = raw.pages; parsed.pageCount = raw.pageCount;
+        enrichInvoice(parsed, raw);
+        doc.data = parsed; doc.status = "read";
+        s1.screen = "upload";
+      } else {
+        var fallback = parseDocument("pl", raw);
+        var parsedPL = derivePdfPacking(raw, fallback);
+        parsedPL.cargoLines = parsedPL.items;
+        doc.data = parsedPL; doc.status = "read";
+        s1.screen = "packages";
+      }
+      renderStage1();
+    } catch (error) {
+      if (doc.token !== token) return;
+      doc.status = "error"; doc.error = error && error.message ? error.message : "We couldn't read this document. Choose another file."; renderStage1();
+    }
+  }
+
+  function applyWorkbookRows() {
+    var result = parseExcelRows();
+    DOCS.pl.data = result; DOCS.pl.status = "read"; DOCS.pl.fileType = "excel";
+    s1.screen = "packages"; s1.reviewAcknowledged = false; renderStage1();
+  }
+
+  function removeFile(key) {
+    var doc = DOCS[key]; doc.token++;
+    if (doc.url) URL.revokeObjectURL(doc.url);
+    doc.url = ""; doc.status = "none"; doc.name = ""; doc.error = ""; doc.data = null;
+    doc.fileType = key === "inv" ? "pdf" : null;
+    if (key === "inv") { stage2State.tradeContext = null; stage2State.tradeContextConfirmed = false; stage2State.suggestedTradeContext = null; }
+    else { s1.workbook = null; s1.sheetName = ""; s1.sheetRows = []; s1.mapping = []; s1.columns = []; }
+    s1.screen = "upload"; s1.reviewAcknowledged = false; renderStage1();
+  }
+
+  function showSource(key, pageNumber) {
+    var doc = DOCS[key];
+    if (!isRead(doc)) return;
+    if (doc.fileType === "excel") {
+      var rows = doc.data.workbook && doc.data.workbook.Sheets[s1.sheetName]
+        ? window.XLSX.utils.sheet_to_json(doc.data.workbook.Sheets[s1.sheetName], { header: 1, defval: "", blankrows: false }) : [];
+      $("#sourceTitle").textContent = doc.name;
+      $("#sourceMeta").textContent = s1.sheetName + " · original worksheet values";
+      $("#sourcePdf").hidden = true; $("#sourceText").textContent = rows.map(function (r) { return r.join(" | "); }).join("\n");
+      $("#sourceDialog").showModal(); return;
+    }
+    var page = doc.data.pages && doc.data.pages.find(function (p) { return p.number === Number(pageNumber); });
+    if (!page) return;
+    $("#sourceTitle").textContent = doc.name;
+    $("#sourceMeta").textContent = "Page " + page.number + " · PDF preview and extracted text stay in this browser.";
+    $("#sourcePdf").hidden = false; $("#sourcePdf").src = doc.url + "#page=" + page.number;
+    $("#sourcePdf").title = doc.name + ", page " + page.number; $("#sourceText").textContent = page.text || "No selectable text found.";
+    $("#sourceDialog").showModal();
+  }
+
+    function setStage(stage) {
+    $("#stage1").hidden = stage !== 1;
+    $("#stage2").hidden = stage !== 2;
+    if (stage === 2) renderStage2();
+    window.scrollTo({ top: 0, behavior: "auto" });
+  }
+
+  function stage2Pill(kind, label) {
+    return '<span class="pill ' + kind + '"><i></i>' + escapeHtml(label) + '</span>';
+  }
+
+  function stage2Source(key, page, filename) {
+    if (!filename) return "";
+    return '<button class="srclink" type="button" data-source="' + escapeHtml(key) + '" data-page="' + page + '">' + escapeHtml(filename) + ' · p.' + page + '</button>';
+  }
+
+  function selectStage2Options(selector, dataKey, value, suggested) {
+    document.querySelectorAll(selector).forEach(function (button) {
+      var selected = button.dataset[dataKey] === value;
+      button.classList.toggle("selected", selected);
+      button.classList.toggle("suggested", selected && !!suggested);
+      button.setAttribute("aria-pressed", selected ? "true" : "false");
+    });
+  }
+
+  function renderStage2() {
+    var invoice = isRead(DOCS.inv) ? DOCS.inv.data : null;
+    var meta = invoice && invoice.meta ? invoice.meta : {};
+
+    if (!stage2State.suggestedTradeContext && meta.incoterms && /CIF|CFR|CIP|DAP|DPU|DDP/i.test(meta.incoterms)) {
+      stage2State.suggestedTradeContext = "port";
+    }
+    var shownTrade = stage2State.tradeContext || stage2State.suggestedTradeContext;
+    document.querySelectorAll("[data-context]").forEach(function (button) {
+      var selected = button.dataset.context === shownTrade;
+      button.classList.toggle("selected", selected);
+      button.classList.toggle("suggested", selected && !stage2State.tradeContextConfirmed);
+      button.setAttribute("aria-pressed", selected ? "true" : "false");
+    });
+
+    if (stage2State.tradeContextConfirmed) {
+      $("#s2TradeSupport").textContent = "Trade context selected by the Maker.";
+      $("#s2TradeRequired").textContent = "Selected";
+      $("#s2TradeRequired").classList.add("confirmed");
+    } else if (shownTrade) {
+      $("#s2TradeSupport").textContent = "Suggested from the invoice terms. Select this option to confirm it, or choose another.";
+      $("#s2TradeRequired").textContent = "Confirm";
+      $("#s2TradeRequired").classList.remove("confirmed");
+    } else {
+      $("#s2TradeSupport").textContent = "Select the commercial context that applies to this movement.";
+      $("#s2TradeRequired").textContent = "Required";
+      $("#s2TradeRequired").classList.remove("confirmed");
+    }
+
+    document.querySelectorAll("[data-site]").forEach(function (button) {
+      var selected = button.dataset.site === stage2State.inspectionSite;
+      button.classList.toggle("selected", selected);
+      button.setAttribute("aria-pressed", selected ? "true" : "false");
+    });
+    $("#s2SiteName").value = stage2State.siteDetail || "";
+    $("#s2SiteSupport").textContent = stage2State.inspectionSite
+      ? "Enter the specific site name and leg, where applicable."
+      : "Choose where the surveyor will attend, then enter the specific site or leg.";
+
+    document.querySelectorAll("[data-movement]").forEach(function (button) {
+      var selected = button.dataset.movement === stage2State.movementType;
+      button.classList.toggle("selected", selected);
+      button.setAttribute("aria-pressed", selected ? "true" : "false");
+    });
+
+    var tendered = stage2State.movementType === "tendered";
+    $("#s2TrackBadge").textContent = tendered ? "Tendered movement" : "Standalone movement";
+    $("#stage1TrackBadge").textContent = tendered ? "Tendered" : "Standalone";
+    $("#s2SidebarMovement").textContent = tendered ? "Tendered · repeat corridor" : "Standalone movement";
+    $("#s2SidebarPermit").textContent = tendered
+      ? "MoRTH permit · one per movement at Stage 6"
+      : "MoRTH permit · required at Stage 3";
+    $("#s2RegisterNav").hidden = !tendered;
+
+    $("#s2StandaloneHead").classList.toggle("selected-col", !tendered);
+    $("#s2TenderedHead").classList.toggle("selected-col", tendered);
+    document.querySelectorAll(".s2-impact-table tbody tr").forEach(function (row) {
+      var cells = row.querySelectorAll("th, td");
+      if (cells[1]) cells[1].classList.toggle("selected-col", !tendered);
+      if (cells[2]) cells[2].classList.toggle("selected-col", tendered);
+    });
+
+    var todos = [];
+    if (!stage2State.tradeContextConfirmed) todos.push("Choose and confirm the trade context.");
+    if (!stage2State.inspectionSite) todos.push("Choose the inspection site type.");
+    if (!stage2State.siteDetail.trim()) todos.push("Enter the site name or leg.");
+    $("#s2Todo").textContent = todos.length ? todos.join(" ") : "Required choices are complete.";
+    $("#s2Hint").textContent = todos.length ? todos.join(" ") : "Stage 2 is complete. Continue to Planning documents.";
+    $("#continue-stage3").disabled = todos.length > 0;
+  }
+
+
+
+  function goBack() {
+    if (s1.screen === "worksheet") s1.screen = "upload";
+    else if (s1.screen === "mapping") s1.screen = s1.workbook && s1.workbook.SheetNames.length > 1 ? "worksheet" : "upload";
+    else if (s1.screen === "packages") s1.screen = DOCS.pl.fileType === "pdf" ? "upload" : "mapping";
+    else if (s1.screen === "totals") s1.screen = "packages";
+    renderStage1();
+  }
+
+  document.addEventListener("click", function (event) {
+    var target = event.target;
+    var pick = target.closest("[data-pick]");
+    var remove = target.closest("[data-remove]");
+    var source = target.closest("[data-source]");
+    var sheet = target.closest("[data-sheet]");
+    var view = target.closest("[data-open-view]");
+    var context = target.closest("[data-context]");
+    var site = target.closest("[data-site]");
+    var movement = target.closest("[data-movement]");
+    if (pick) $("#f-" + pick.dataset.pick).click();
+    if (remove) removeFile(remove.dataset.remove);
+    if (source) showSource(source.dataset.source, source.dataset.page || 1);
+    if (view) { s1.screen = view.dataset.openView; renderStage1(); }
+    if (sheet) { prepareWorkbookMapping(s1.workbook.SheetNames[Number(sheet.dataset.sheet)]); renderStage1(); }
+    if (context) { stage2State.tradeContext = context.dataset.context; stage2State.tradeContextConfirmed = true; renderStage2(); }
+    if (site) { stage2State.inspectionSite = site.dataset.site; renderStage2(); }
+    if (movement) { stage2State.movementType = movement.dataset.movement; renderStage2(); }
+    if (target.id === "s1Back") goBack();
+    if (target.id === "close-source") $("#sourceDialog").close();
+  });
+
+  document.addEventListener("change", function (event) {
+    var target = event.target;
+    if (target.id === "f-inv" || target.id === "f-pl") {
+      var key = target.id === "f-inv" ? "inv" : "pl";
+      var file = target.files && target.files[0]; if (file) handleUpload(key, file); target.value = "";
+    }
+    if (target.hasAttribute("data-map-field")) {
+      var i = Number(target.dataset.mapField), m = s1.mapping[i];
+      if (m) {
+        m.field = target.value; m.suggested = false;
+        m.unit = ["length","width","height","netWeight","grossWeight","volume"].includes(m.field) ? suggestUnit(m.label, m.field) : "—";
+        renderStage1();
+      }
+    }
+    if (target.hasAttribute("data-map-unit")) {
+      var j = Number(target.dataset.mapUnit); if (s1.mapping[j]) { s1.mapping[j].unit = target.value; s1.mapping[j].suggested = false; renderStage1(); }
+    }
+    if (target.id === "s1ReviewTotals") { s1.reviewAcknowledged = target.checked; renderStage1(); }
+  });
+
+  document.addEventListener("input", function (event) {
+    if (event.target.id === "s2SiteName") {
+      stage2State.siteDetail = event.target.value;
+      var todos = [];
+      if (!stage2State.tradeContextConfirmed) todos.push("Choose and confirm the trade context.");
+      if (!stage2State.inspectionSite) todos.push("Choose the inspection site type.");
+      if (!stage2State.siteDetail.trim()) todos.push("Enter the site name or leg.");
+      $("#s2Todo").textContent = todos.length ? todos.join(" ") : "Required choices are complete.";
+      $("#s2Hint").textContent = todos.length ? todos.join(" ") : "Stage 2 is complete. Continue to Planning documents.";
+      $("#continue-stage3").disabled = todos.length > 0;
+    }
+  });
+
+  $("#go").addEventListener("click", function () {
+    if ($("#go").disabled) return;
+    var action = $("#go").dataset.action;
+    if (action === "mapping") {
+      s1.screen = "mapping";
+    } else if (action === "confirm-mapping") {
+      if (!mappingValid()) return;
+      applyWorkbookRows();
+      return;
+    } else if (action === "totals") {
+      s1.screen = "totals";
+    } else if (action === "stage2") {
+      setStage(2); return;
+    }
+    renderStage1();
+  });
+  $("#s1Back").addEventListener("click", goBack);
+  $("#back-stage1").addEventListener("click", function () { setStage(1); });
+  $("#continue-stage3").addEventListener("click", function () { if (!$("#continue-stage3").disabled) showToast("Stage 3 · Planning documents will be the next module."); });
+  $("#draft").addEventListener("click", function () { showToast("Draft saving is not connected in this prototype yet."); });
+
+  var contentEl = $("#s1Content");
+  ["dragenter","dragover"].forEach(function (name) {
+    contentEl.addEventListener(name, function (event) { var d = event.target.closest("[data-doc]"); if (d) { event.preventDefault(); d.classList.add("over"); } });
+  });
+  ["dragleave","drop"].forEach(function (name) {
+    contentEl.addEventListener(name, function (event) { var d = event.target.closest("[data-doc]"); if (d) { event.preventDefault(); d.classList.remove("over"); } });
+  });
+  contentEl.addEventListener("drop", function (event) {
+    var d = event.target.closest("[data-doc]"), file = event.dataTransfer && event.dataTransfer.files && event.dataTransfer.files[0];
+    if (d && file) handleUpload(d.dataset.doc, file);
+  });
+
+  $("#sourceDialog").addEventListener("click", function (event) { if (event.target === $("#sourceDialog")) $("#sourceDialog").close(); });
+  window.addEventListener("beforeunload", function () {
+    ["inv","pl"].forEach(function (key) { if (DOCS[key].url) URL.revokeObjectURL(DOCS[key].url); });
+  });
+
+  renderStage1();
 })();
