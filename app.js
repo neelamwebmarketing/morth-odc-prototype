@@ -574,7 +574,7 @@
         return { name: i.name, quantity: i.quantity, unit: i.unit, unitNetWeight: null, netWeight: null, grossWeight: null, volume: null, page: i.page || 1 };
       });
     }
-    var dimensions = extractDimensions(raw.pages || []);
+    var dimensions = null; // Only accept package-level dimensions when their row and source columns are identified.
     var declared = {
       packageCount: total.packageCount != null ? total.packageCount : null,
       netWeight: total.netWeight != null ? total.netWeight : null,
