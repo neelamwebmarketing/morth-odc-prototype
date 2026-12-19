@@ -410,9 +410,13 @@
       : '<span class="s1-source-text">' + escapeHtml(label) + '</span>';
   }
   function pill(kind, label) { return '<span class="pill ' + kind + '"><i></i>' + escapeHtml(label) + '</span>'; }
-  function valueRow(label, helper, value, src, status, statusLabel) {
+  function valueRow(label, helper, value, src, status, statusLabel, updateField) {
+    var update = updateField
+      ? '<button type="button" class="link s1-update-field" data-update-field="' + escapeHtml(updateField) + '">Update field</button>'
+      : "";
+    var valueHtml = value ? escapeHtml(value) : '<span>Not found in uploaded document</span>' + update;
     return '<div class="s1-value-row"><div class="s1-field-name"><b>' + escapeHtml(label) + '</b><small>' + escapeHtml(helper || "") + '</small></div>' +
-      '<div class="s1-field-value' + (value ? "" : " missing") + '">' + escapeHtml(value || "Not found in uploaded document") + '</div>' +
+      '<div class="s1-field-value' + (value ? "" : " missing") + '">' + valueHtml + '</div>' +
       '<div class="s1-field-source">' + (src || '<span class="s1-source-dash">—</span>') + '</div>' +
       '<div class="s1-field-status">' + pill(status || "miss", statusLabel || (value ? "Extracted" : "Not found")) + '</div></div>';
   }
@@ -642,9 +646,14 @@
     var html = '<section class="card s1-source-card"><div class="s1-source-head"><div><h2>' + escapeHtml(title) + '</h2><p>' + escapeHtml(helper) + '</p></div></div><div class="s1-table-wrap"><div class="s1-table-head"><span>ITEM</span><span>VALUE</span><span>SOURCE</span><span>STATUS</span></div>';
     rows.forEach(function (row) {
       var value = row.field && row.field.value ? row.field.value : null;
-      var src = row.field ? sourceHTML(key, row.field.page || 1, row.field.row, row.field.sheet) : "";
-      var st = row.status || (value ? { kind: "extracted", label: "Extracted" } : { kind: "miss", label: row.required ? "Not found" : "Not stated" });
-      html += valueRow(row.label, row.helper, value, src, st.kind, st.label);
+      var src = row.field
+        ? (row.field.source === "maker" ? '<span class="s1-source-text">Added by Maker</span>' : sourceHTML(key, row.field.page || 1, row.field.row, row.field.sheet))
+        : "";
+      var st = row.status || (row.field && row.field.source === "maker"
+        ? { kind: "manual", label: "Added by Maker" }
+        : (value ? { kind: "extracted", label: "Extracted" } : { kind: "miss", label: row.required ? "Not found" : "Not stated" }));
+      var canUpdate = key === "inv" && !value && ["Buyer", "Trade type", "HSN code"].includes(row.label);
+      html += valueRow(row.label, row.helper, value, src, st.kind, st.label, canUpdate ? row.label.toLowerCase().replace(/[^a-z0-9]+/g, "-") : "");
     });
     return html + '</div></section>';
   }
@@ -736,21 +745,15 @@
   }
   function hardBlockers() {
     var blockers = [];
+    // Documents are required for this stage; missing extracted fields are not.
     if (!isRead(DOCS.inv)) blockers.push("Upload and read the commercial invoice.");
-    else {
-      invoiceFieldList().forEach(function (f) {
-        if (f.required && (!f.field || !f.field.value)) blockers.push(f.label + " is required but was not found in the commercial invoice.");
-      });
-    }
     if (!isRead(DOCS.pl)) blockers.push("Upload and read the packing list.");
-    else {
-      packingFieldList().forEach(function (f) {
-        if (f.required && (!f.field || !f.field.value)) blockers.push(f.label + " is required but was not found in the packing list.");
-      });
+    if (isRead(DOCS.pl)) {
       (DOCS.pl.data.hardStops || []).forEach(function (x) { blockers.push(x); });
     }
     return blockers;
   }
+
   function updateAutoChecks() {
     var reviews = reviewIssues();
     var waiting = ["inv", "pl"].filter(function (k) {
@@ -1040,31 +1043,54 @@
   }
   function hardBlockers() { return findBlockers(); }
   function renderUpload() {
+    // The initial empty state is deliberately limited to the two document uploads.
+    if (!anyAdded()) {
+      $("#s1Content").innerHTML =
+        '<section class="s1-empty-upload">' +
+          '<div class="s1-empty-upload-head"><h2>Upload documents</h2><p>Add both documents to start. You can review the extracted information after upload.</p></div>' +
+          '<div class="s1-doc-grid">' + renderFileCard("inv") + renderFileCard("pl") + '</div>' +
+        '</section>';
+      $("#s1Rail").innerHTML = "";
+      return;
+    }
+
     var html = '<div class="s1-doc-grid">' + renderFileCard("inv") + renderFileCard("pl") + '</div>';
     html += '<section class="s1-source-rule"><b>Each value has one source</b><p>Cargo value comes from the invoice only. Package size and weight come from the packing list only. Any invoice weight is reference-only; it never fills a packing-list weight field.</p></section>';
-    var inv = isRead(DOCS.inv) ? DOCS.inv.data.fields : null;
-    if (inv && !inv.buyer) html += '<div class="s1-inline-alert warning"><b>Buyer not found in invoice</b><p>A consignee or notify party is not automatically treated as the buyer.</p></div>';
-    html += renderSourceTable("From the invoice", "Who is trading, on what terms, and what the cargo is worth.", invoiceFieldList(), "inv");
-    html += renderSourceTable("From the packing list", "How many pieces, how big each one is, and how heavy.", packingFieldList(), "pl");
-    if (isRead(DOCS.pl) && DOCS.pl.data.cargoLines && DOCS.pl.data.cargoLines.length) {
-      html += '<section class="card s1-source-card"><div class="s1-source-head"><div><h2>Packing-list cargo lines</h2><p>Grouped lines are shown as printed. Quantity is not expanded into separate package records.</p></div><button class="link" type="button" data-open-view="packages">Review lines</button></div>' + renderCargoLines(DOCS.pl.data.cargoLines) + '</section>';
+    if (isRead(DOCS.inv)) {
+      var inv = DOCS.inv.data.fields || {};
+      if (!inv.buyer) html += '<div class="s1-inline-alert warning"><b>Buyer not found in invoice</b><p>A consignee or notify party is not automatically treated as the buyer. You can update this field manually or leave it for later.</p></div>';
+      html += renderSourceTable("From the invoice", "Who is trading, on what terms, and what the cargo is worth.", invoiceFieldList(), "inv");
+    }
+    if (isRead(DOCS.pl)) {
+      html += renderSourceTable("From the packing list", "How many pieces, how big each one is, and how heavy.", packingFieldList(), "pl");
+      if (DOCS.pl.data.cargoLines && DOCS.pl.data.cargoLines.length) {
+        html += '<section class="card s1-source-card"><div class="s1-source-head"><div><h2>Packing-list cargo lines</h2><p>Grouped lines are shown as printed. Quantity is not expanded into separate package records.</p></div><button class="link" type="button" data-open-view="packages">Review lines</button></div>' + renderCargoLines(DOCS.pl.data.cargoLines) + '</section>';
+      }
     }
     $("#s1Content").innerHTML = html;
+
     var todo = [];
     if (DOCS.inv.status === "none" || DOCS.inv.status === "error") todo.push(DOCS.inv.status === "error" ? "Replace the commercial invoice" : "Add the commercial invoice");
     if (DOCS.pl.status === "none" || DOCS.pl.status === "error") todo.push(DOCS.pl.status === "error" ? "Replace the packing list" : "Add the packing list");
     if (DOCS.pl.status === "workbook") todo.push("Select the worksheet and match its columns");
     todo = todo.concat(reviewIssues());
-    $("#s1Rail").innerHTML = '<section class="rc"><h3 class="blue">Start here</h3><p>Add the invoice first. We read the seller, buyer, trade type, Incoterm, cargo, HSN and value. Then add the packing list in Excel or PDF for package size and weights.</p></section>' +
+    $("#s1Rail").innerHTML =
+      '<section class="rc"><h3 class="blue">Start here</h3><p>Add the other document to complete Cargo Scope. Extracted values and their sources appear below as each document is read.</p></section>' +
       '<section class="rc"><h3 class="amber"><i></i>To do · ' + todo.length + '</h3>' + (todo.length ? todo.map(function (v) { return '<p class="todo">' + escapeHtml(v) + '</p>'; }).join("") : '<p>Both documents have been read. Check the values before continuing.</p>') + '</section>' +
       '<section class="rc"><h3 class="mut">Rules for this step</h3><p>Invoice and packing-list values stay separate. Ignore price or value columns in the packing list. Do not guess units or missing package dimensions.</p></section>' +
       '<section class="rc"><h3 class="mut">Next stage</h3><p class="strong">Stage 2 · Commerce &amp; movement</p></section>';
   }
+
   function fieldCount() {
     return (isRead(DOCS.inv) ? DOCS.inv.data.fieldCount || 0 : 0) + (isRead(DOCS.pl) ? DOCS.pl.data.fieldCount || 0 : 0);
   }
   function updateAuto() {
+    var empty = !anyAdded();
     var waiting = ["inv", "pl"].filter(function (k) { return ["none", "error", "reading", "workbook"].includes(DOCS[k].status); }).length;
+    var auto = document.querySelector(".auto");
+    if (auto) auto.hidden = empty;
+    $("#s1MainArea").classList.toggle("s1-empty", empty);
+    $("#s1Rail").hidden = empty;
     $("#cVer").textContent = fieldCount();
     $("#cRev").textContent = reviewIssues().length;
     $("#chipRev").classList.toggle("r", reviewIssues().length > 0);
@@ -1073,6 +1099,7 @@
     $("#reader").classList.toggle("on", anyAdded());
     $("#reader").textContent = "Local document reader";
   }
+
 
   function renderWorksheet() {
     var names = s1.workbook.SheetNames;
@@ -1098,14 +1125,16 @@
   }
   function renderStage1() {
     var screen = s1.screen, title = "Cargo scope";
-    var subtitle = "Add the invoice and the packing list. The invoice tells us who is trading, on what terms, and what the cargo is worth. The packing list tells us its size and weight.";
+    var subtitle = anyAdded()
+      ? "Review the information read from each document. Values stay linked to their original source."
+      : "Upload the commercial invoice and packing list to begin.";
     var hint = "Add both documents to continue.", action = "stage2", label = "Continue to Stage 2", disabled = true;
     var backHidden = screen === "upload", backLabel = "Back";
     if (screen === "upload") {
       renderUpload();
       var blockers = hardBlockers(), reviews = reviewIssues();
-      disabled = blockers.length > 0 || reviews.length > 0 || !isRead(DOCS.inv) || !isRead(DOCS.pl);
-      hint = blockers.length ? "Required information is missing. Check the values marked Not found." : (reviews.length ? "Review the flagged items before continuing." : "Add both documents to continue.");
+      disabled = blockers.length > 0;
+      hint = blockers.length ? "Add and read both documents, and correct any hard-stop validation errors." : (reviews.length ? "Some values need review. You can continue and carry these statuses forward." : "Both documents have been read. Continue to Stage 2.");
     } else if (screen === "worksheet") {
       title = "Select packing-list worksheet"; subtitle = "Choose the worksheet with the cargo rows. We will match its columns before reading the data.";
       renderWorksheet(); action = "mapping"; label = "Continue to column matching"; disabled = !s1.sheetName; hint = "Select the worksheet with the cargo rows."; backLabel = "Back to uploads";
@@ -1118,8 +1147,8 @@
     } else if (screen === "totals") {
       title = "Compare packing-list totals"; subtitle = "Rows are added up and compared with the declared total line. Source values stay visible.";
       renderTotals(); var blockers2 = hardBlockers(), reviews2 = reviewIssues();
-      action = "stage2"; label = "Continue to Stage 2"; disabled = blockers2.length > 0 || (reviews2.length > 0 && !s1.reviewAcknowledged);
-      hint = blockers2.length ? "Fix the blocked items before continuing." : (reviews2.length && !s1.reviewAcknowledged ? "Review the flagged items before continuing." : "Stage 1 checks are complete.");
+      action = "stage2"; label = "Continue to Stage 2"; disabled = blockers2.length > 0;
+      hint = blockers2.length ? "Correct the hard-stop validation errors before continuing." : (reviews2.length ? "Review items are carried forward with their source values. You can continue." : "Stage 1 checks are complete.");
       backLabel = "Back to package rows";
     }
     $("#s1Title").textContent = title;
@@ -1337,6 +1366,46 @@
     renderStage1();
   }
 
+  function openInvoiceFieldEditor(field, button) {
+    var row = button.closest(".s1-value-row");
+    var cell = row && row.querySelector(".s1-field-value");
+    if (!cell) return;
+    var current = DOCS.inv.data && DOCS.inv.data.fields ? DOCS.inv.data.fields[field] : null;
+    var currentValue = current && current.value ? current.value : "";
+    var input = "";
+    if (field === "trade-type") {
+      input = '<select class="s1-inline-input" data-field-input="tradeType" aria-label="Trade type">' +
+        '<option value="">Choose trade type</option>' +
+        '<option value="Import">Import</option><option value="Export">Export</option><option value="Inland">Inland</option></select>';
+    } else {
+      var key = field === "buyer" ? "buyer" : "hsnCode";
+      var placeholder = field === "buyer" ? "Enter buyer name" : "Enter HSN code";
+      input = '<input class="s1-inline-input" type="text" data-field-input="' + key + '" value="' + escapeHtml(currentValue) + '" placeholder="' + placeholder + '" aria-label="' + placeholder + '">';
+    }
+    cell.innerHTML = '<div class="s1-inline-edit">' + input +
+      '<div class="s1-inline-edit-actions"><button type="button" class="btn pri mini" data-save-field="' + field + '">Save</button>' +
+      '<button type="button" class="btn sec mini" data-cancel-field>Cancel</button></div></div>';
+    var control = cell.querySelector("[data-field-input]");
+    if (control) control.focus();
+  }
+
+  function saveInvoiceField(field, button) {
+    if (!isRead(DOCS.inv)) return;
+    var row = button.closest(".s1-value-row");
+    var control = row && row.querySelector("[data-field-input]");
+    var value = control ? String(control.value || "").trim() : "";
+    if (!value) { showToast("Enter a value or cancel the update."); return; }
+    var key = field === "buyer" ? "buyer" : (field === "trade-type" ? "tradeType" : "hsnCode");
+    DOCS.inv.data.fields = DOCS.inv.data.fields || {};
+    DOCS.inv.data.fields[key] = { value: value, source: "maker", page: null };
+    DOCS.inv.data.fieldCount = Object.keys(DOCS.inv.data.fields).filter(function (k) {
+      return DOCS.inv.data.fields[k] && DOCS.inv.data.fields[k].value;
+    }).length;
+    DOCS.inv.data.meta = DOCS.inv.data.meta || {};
+    if (key === "tradeType") DOCS.inv.data.meta.tradeType = DOCS.inv.data.fields[key];
+    renderStage1();
+  }
+
   document.addEventListener("click", function (event) {
     var target = event.target;
     var pick = target.closest("[data-pick]");
@@ -1347,6 +1416,12 @@
     var context = target.closest("[data-context]");
     var site = target.closest("[data-site]");
     var movement = target.closest("[data-movement]");
+    var updateField = target.closest("[data-update-field]");
+    var saveField = target.closest("[data-save-field]");
+    var cancelField = target.closest("[data-cancel-field]");
+    if (updateField) openInvoiceFieldEditor(updateField.dataset.updateField, updateField);
+    if (saveField) saveInvoiceField(saveField.dataset.saveField, saveField);
+    if (cancelField) renderStage1();
     if (pick) $("#f-" + pick.dataset.pick).click();
     if (remove) removeFile(remove.dataset.remove);
     if (source) showSource(source.dataset.source, source.dataset.page || 1);
