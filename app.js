@@ -795,6 +795,7 @@
   function suggestField(label) {
     var s = cleanText(label).toLowerCase();
     if (/\b(value|price|amount|rate|unit price)\b/.test(s)) return "ignore";
+    if (/\bunit\b.*(?:net|n\.?\s*w\.?t)/.test(s)) return "unitNetWeight";
     if (/net.*(wt|weight)|n\.?\s*w\.?t|netweight/.test(s)) return "netWeight";
     if (/gross.*(wt|weight)|g\.?\s*w\.?t|grossweight/.test(s)) return "grossWeight";
     if (/volume|cbm|m[³3]/.test(s)) return "volume";
@@ -809,7 +810,7 @@
   function suggestUnit(label, field) {
     var s = String(label).toLowerCase();
     if (["length", "width", "height"].includes(field)) return /\bmm\b/.test(s) ? "mm" : (/\bcm\b/.test(s) ? "cm" : (/\bm\b/.test(s) ? "m" : ""));
-    if (["netWeight", "grossWeight"].includes(field)) return /\b(kg|kgs)\b/.test(s) ? "kg" : (/\b(t|mt|tonnes?)\b/.test(s) ? "t" : "");
+    if (["netWeight", "unitNetWeight", "grossWeight"].includes(field)) return /\b(kg|kgs)\b/.test(s) ? "kg" : (/\b(t|mt|tonnes?)\b/.test(s) ? "t" : "");
     if (field === "volume") return /\b(cbm|m3|m³)\b/.test(s) ? "CBM" : "";
     return "—";
   }
@@ -826,12 +827,12 @@
     });
   }
   function mappingOptions(selected) {
-    var options = [["ignore", "Ignore"], ["packageNo", "Package number"], ["description", "Description"], ["quantity", "Quantity · grouped line"], ["length", "Length"], ["width", "Breadth / width"], ["height", "Height"], ["netWeight", "Net weight"], ["grossWeight", "Gross weight"], ["volume", "Volume"]];
+    var options = [["ignore", "Ignore"], ["packageNo", "Package number"], ["description", "Description"], ["quantity", "Quantity · grouped line"], ["length", "Length"], ["width", "Breadth / width"], ["height", "Height"], ["unitNetWeight", "Unit net weight"], ["netWeight", "Total net weight"], ["grossWeight", "Gross weight"], ["volume", "Volume"]];
     return options.map(function (o) { return '<option value="' + o[0] + '"' + (o[0] === selected ? " selected" : "") + '>' + escapeHtml(o[1]) + '</option>'; }).join("");
   }
   function unitOptions(field, selected) {
     var options = ["length", "width", "height"].includes(field) ? ["", "mm", "cm", "m"] :
-      (["netWeight", "grossWeight"].includes(field) ? ["", "kg", "t"] : (field === "volume" ? ["", "CBM", "m³", "ft³"] : ["—"]));
+      (["netWeight", "unitNetWeight", "grossWeight"].includes(field) ? ["", "kg", "t"] : (field === "volume" ? ["", "CBM", "m³", "ft³"] : ["—"]));
     return options.map(function (v) { return '<option value="' + escapeHtml(v) + '"' + (v === selected ? " selected" : "") + '>' + escapeHtml(v || "Choose unit") + '</option>'; }).join("");
   }
   function mappingValid() {
@@ -839,7 +840,7 @@
     var fields = s1.mapping.map(function (m) { return m.field; });
     var unique = fields.filter(function (f) { return f !== "ignore" && f !== "quantity"; }).every(function (f, i, a) { return a.indexOf(f) === i; });
     return unique && required.every(function (f) { return fields.indexOf(f) >= 0; }) &&
-      s1.mapping.every(function (m) { return !["length", "width", "height", "netWeight", "grossWeight"].includes(m.field) || !!m.unit; });
+      s1.mapping.every(function (m) { return !["length", "width", "height", "netWeight", "unitNetWeight", "grossWeight"].includes(m.field) || !!m.unit; });
   }
   function renderWorksheet() {
     var names = s1.workbook.SheetNames;
@@ -901,6 +902,7 @@
         lengthM: convertM(value("length"), map.length && map.length.unit),
         widthM: convertM(value("width"), map.width && map.width.unit),
         heightM: convertM(value("height"), map.height && map.height.unit),
+        unitNetKg: convertKg(value("unitNetWeight"), map.unitNetWeight && map.unitNetWeight.unit),
         netKg: convertKg(value("netWeight"), map.netWeight && map.netWeight.unit),
         grossKg: convertKg(value("grossWeight"), map.grossWeight && map.grossWeight.unit),
         volumeM3: num(value("volume")),
@@ -916,7 +918,7 @@
       volume: packages.some(function (p) { return p.volumeM3 != null; }) ? packages.reduce(function (sum, p) { return sum + (p.volumeM3 || 0); }, 0) : null
     };
     packages.forEach(function (p) {
-      cargoLines.push({ name: p.description || p.packageNo, quantity: p.quantity || 1, unit: "packages", netWeight: p.netKg, grossWeight: p.grossKg, volume: p.volumeM3, page: 1, row: p.sourceRow });
+      cargoLines.push({ name: p.description || p.packageNo, quantity: p.quantity || 1, unit: "packages", unitNetWeight: p.unitNetKg, netWeight: p.netKg, grossWeight: p.grossKg, volume: p.volumeM3, page: 1, row: p.sourceRow });
     });
     var declaredTotals = {
       packageCount: declared.packageCount != null ? declared.packageCount : null,
@@ -943,9 +945,9 @@
     var html = "";
     if (data.type === "excel") {
       html += '<section class="s1-panel"><div class="s1-panel-head"><div><h2>Review package rows</h2><p>One row represents one imported row. Check dimensions and weights before continuing.</p></div><span class="s1-sample-chip">' + escapeHtml(s1.sheetName) + ' · ' + (data.packages || []).length + ' rows</span></div>';
-      html += '<div class="s1-table-wrap s1-package-wrap"><table class="s1-data-table"><thead><tr><th>PACKAGE</th><th>LENGTH (m)</th><th>BREADTH (m)</th><th>HEIGHT (m)</th><th>NET WT (kg)</th><th>GROSS WT (kg)</th><th>VOLUME (m³)</th><th>SOURCE</th></tr></thead><tbody>';
+      html += '<div class="s1-table-wrap s1-package-wrap"><table class="s1-data-table"><thead><tr><th>PACKAGE</th><th>LENGTH (m)</th><th>BREADTH (m)</th><th>HEIGHT (m)</th><th>UNIT NET WT (kg)</th><th>TOTAL NET WT (kg)</th><th>GROSS WT (kg)</th><th>VOLUME (m³)</th><th>SOURCE</th></tr></thead><tbody>';
       (data.packages || []).forEach(function (p) {
-        html += '<tr><td><b>' + escapeHtml(p.packageNo) + '</b></td><td>' + escapeHtml(p.lengthM == null ? "Not found" : fmt(p.lengthM, 3)) + '</td><td>' + escapeHtml(p.widthM == null ? "Not found" : fmt(p.widthM, 3)) + '</td><td>' + escapeHtml(p.heightM == null ? "Not found" : fmt(p.heightM, 3)) + '</td><td>' + escapeHtml(p.netKg == null ? "Not found" : fmt(p.netKg, 2)) + '</td><td>' + escapeHtml(p.grossKg == null ? "Not found" : fmt(p.grossKg, 2)) + '</td><td>' + escapeHtml(p.volumeM3 == null ? "—" : fmt(p.volumeM3, 2)) + '</td><td>' + escapeHtml(s1.sheetName + " · row " + p.sourceRow) + '</td></tr>';
+        html += '<tr><td><b>' + escapeHtml(p.packageNo) + '</b></td><td>' + escapeHtml(p.lengthM == null ? "Not found" : fmt(p.lengthM, 3)) + '</td><td>' + escapeHtml(p.widthM == null ? "Not found" : fmt(p.widthM, 3)) + '</td><td>' + escapeHtml(p.heightM == null ? "Not found" : fmt(p.heightM, 3)) + '</td><td>' + escapeHtml(p.unitNetKg == null ? "—" : fmt(p.unitNetKg, 2)) + '</td><td>' + escapeHtml(p.netKg == null ? "Not found" : fmt(p.netKg, 2)) + '</td><td>' + escapeHtml(p.grossKg == null ? "Not found" : fmt(p.grossKg, 2)) + '</td><td>' + escapeHtml(p.volumeM3 == null ? "—" : fmt(p.volumeM3, 2)) + '</td><td>' + escapeHtml(s1.sheetName + " · row " + p.sourceRow) + '</td></tr>';
       });
       html += '</tbody></table></div><p class="s1-muted s1-table-foot">The original worksheet remains unchanged.</p></section>';
     } else {
