@@ -1120,6 +1120,11 @@
     var doc = DOCS[key];
     doc.token++;
     var token = doc.token;
+    if (key === "inv") {
+      stage2State.tradeContext = null;
+      stage2State.tradeContextConfirmed = false;
+      stage2State.suggestedTradeContext = null;
+    }
     if (doc.url) URL.revokeObjectURL(doc.url);
     doc.url = URL.createObjectURL(file);
     doc.name = file.name; doc.data = null; doc.error = ""; doc.status = "reading";
