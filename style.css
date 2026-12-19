@@ -571,3 +571,33 @@ h1{font-size:28px;line-height:1.2;font-weight:600;letter-spacing:-.025em}
   .s1-data-table{font-size:10px}
   .s1-total-card b{font-size:15px}
 }
+
+
+/* Stage 1 · clean document-only empty state, aligned to the main content grid */
+.auto[hidden],.right[hidden]{display:none!important}
+.body.s1-empty{grid-template-columns:minmax(0,1fr);gap:0}
+.body.s1-empty .left{padding-right:0}
+.body.s1-empty #s1Content{width:100%;max-width:none}
+.s1-empty-upload{width:100%;background:#fff;border:1px solid var(--line);border-radius:10px;padding:16px;display:grid;gap:12px}
+.s1-empty-upload-head{display:grid;gap:4px}
+.s1-empty-upload-head h2{font-size:16px;font-weight:600;letter-spacing:-.01em}
+.s1-empty-upload-head p{font-size:12px;line-height:1.45;color:var(--mut)}
+.s1-empty-upload .s1-doc-grid{width:100%;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+.s1-empty-upload .s1-doc-card{min-width:0;padding:10px;background:#fff;border:1px solid var(--line);border-radius:8px;display:grid;gap:8px}
+.s1-empty-upload .s1-doc-heading h3{font-size:13px;font-weight:600}
+.s1-empty-upload .s1-doc-helper{display:none}
+.s1-empty-upload .s1-drop{min-height:72px;padding:12px 14px;background:#f7f8ff;border-color:#aab2f0}
+.s1-empty-upload .s1-drop b{font-size:13px}
+.s1-empty-upload .s1-drop small{font-size:11px}
+.s1-empty-upload .s1-file-row{min-height:68px}
+.s1-inline-edit{display:grid;gap:6px;min-width:0}
+.s1-inline-input{width:100%;height:34px;min-width:0;border:1px solid #c9cfdd;border-radius:6px;padding:6px 8px;background:#fff;color:var(--ink);font:12px Inter,system-ui,sans-serif}
+.s1-inline-input:focus{outline:2px solid var(--blue);outline-offset:1px}
+.s1-inline-edit-actions{display:flex;align-items:center;gap:6px}
+.btn.mini{font-size:11px;min-height:28px;padding:4px 9px;border-radius:6px}
+.s1-update-field{display:block;margin-top:4px;font-size:11px;text-align:left}
+.pill.manual{background:#eef0ff;color:#303fc0}
+@media(max-width:760px){
+  .s1-empty-upload .s1-doc-grid{grid-template-columns:1fr}
+  .s1-empty-upload{padding:12px}
+}
