@@ -901,7 +901,7 @@
       if ([p.description, p.packageNo, p.lengthM, p.widthM, p.heightM, p.netKg, p.grossKg, p.volumeM3].some(function (v) { return v != null && v !== ""; })) packages.push(p);
     }
     var computed = {
-      packageCount: packages.length,
+      packageCount: packages.reduce(function (sum, row) { return sum + (row.quantity != null ? row.quantity : 1); }, 0),
       netWeight: packages.reduce(function (sum, p) { return sum + (p.netKg || 0); }, 0),
       grossWeight: packages.reduce(function (sum, p) { return sum + (p.grossKg || 0); }, 0),
       volume: packages.some(function (p) { return p.volumeM3 != null; }) ? packages.reduce(function (sum, p) { return sum + (p.volumeM3 || 0); }, 0) : null
@@ -1355,6 +1355,19 @@
       var j = Number(target.dataset.mapUnit); if (s1.mapping[j]) { s1.mapping[j].unit = target.value; s1.mapping[j].suggested = false; renderStage1(); }
     }
     if (target.id === "s1ReviewTotals") { s1.reviewAcknowledged = target.checked; renderStage1(); }
+  });
+
+  document.addEventListener("input", function (event) {
+    if (event.target.id === "s2SiteName") {
+      stage2State.siteDetail = event.target.value;
+      var todos = [];
+      if (!stage2State.tradeContextConfirmed) todos.push("Choose and confirm the trade context.");
+      if (!stage2State.inspectionSite) todos.push("Choose the inspection site type.");
+      if (!stage2State.siteDetail.trim()) todos.push("Enter the site name or leg.");
+      $("#s2Todo").textContent = todos.length ? todos.join(" ") : "Required choices are complete.";
+      $("#s2Hint").textContent = todos.length ? todos.join(" ") : "Stage 2 is complete. Continue to Planning documents.";
+      $("#continue-stage3").disabled = todos.length > 0;
+    }
   });
 
   $("#go").addEventListener("click", function () {
