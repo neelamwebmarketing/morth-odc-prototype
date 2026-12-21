@@ -50,6 +50,51 @@ async function streamToBuffer(stream) {
   return Buffer.concat(chunks);
 }
 
+function extractTablesFromStructuredElements(elements) {
+  const grouped = new Map();
+
+  for (const element of elements || []) {
+    const path = String(element && element.Path || "");
+    const rowMatch = path.match(/\\/TR(?:\\[(\\d+)\\])?/i);
+    const cellMatch = path.match(/\\/(?:TD|TH)(?:\\[(\\d+)\\])?/i);
+    if (!rowMatch || !cellMatch) continue;
+
+    const attributes = element.attributes || {};
+    const rowValue = Number.isInteger(attributes.RowIndex) ? attributes.RowIndex :
+      (rowMatch[1] != null ? Number(rowMatch[1]) : NaN);
+    const colValue = Number.isInteger(attributes.ColIndex) ? attributes.ColIndex :
+      (cellMatch[1] != null ? Number(cellMatch[1]) : NaN);
+    if (!Number.isInteger(rowValue) || rowValue < 0 || !Number.isInteger(colValue) || colValue < 0) continue;
+
+    const tablePath = path.slice(0, rowMatch.index);
+    const page = Number.isInteger(element.Page) ? element.Page + 1 : 1;
+    const key = page + "|" + tablePath;
+    if (!grouped.has(key)) grouped.set(key, { page, path: tablePath, cells: new Map() });
+
+    const table = grouped.get(key);
+    const cellKey = rowValue + "|" + colValue;
+    const text = typeof element.Text === "string" ? element.Text.replace(/\\s+/g, " ").trim() : "";
+    if (!table.cells.has(cellKey)) table.cells.set(cellKey, []);
+    if (text) table.cells.get(cellKey).push(text);
+  }
+
+  return Array.from(grouped.values()).map((table, index) => {
+    let maxRow = -1;
+    let maxCol = -1;
+    for (const key of table.cells.keys()) {
+      const parts = key.split("|").map(Number);
+      maxRow = Math.max(maxRow, parts[0]);
+      maxCol = Math.max(maxCol, parts[1]);
+    }
+    const rows = Array.from({ length: maxRow + 1 }, () => Array(maxCol + 1).fill(""));
+    for (const [key, values] of table.cells.entries()) {
+      const [row, col] = key.split("|").map(Number);
+      rows[row][col] = values.join(" ").replace(/\\s+/g, " ").trim();
+    }
+    return { name: "structured-table-" + (index + 1), page: table.page, rows, source: "structuredData.json" };
+  }).filter((table) => table.rows.some((row) => row.some((cell) => cell)));
+}
+
 function getSafeError(error) {
   const message = String(error && error.message ? error.message : error || "");
   if (message === "FILE_TOO_LARGE") {
@@ -126,43 +171,36 @@ module.exports = async function handler(req, res) {
     const structured = JSON.parse(zip.readAsText(jsonEntry.entryName));
     const elements = Array.isArray(structured.elements) ? structured.elements : [];
     const pages = Array.isArray(structured.pages) ? structured.pages : [];
-    const tableElements = elements.filter((element) =>
-      String(element.Path || "").split("/").some((part) => part === "Table" || part.startsWith("Table["))
-    );
+    const structuredTables = extractTablesFromStructuredElements(elements);
     const csvEntries = zip.getEntries().filter((entry) => {
       const parts = entry.entryName.toLowerCase().split("/");
       return !entry.isDirectory && parts.includes("tables") && entry.entryName.toLowerCase().endsWith(".csv");
     });
 
-    const tables = csvEntries.map((entry, index) => {
+    const csvTables = csvEntries.map((entry, index) => {
       const rawCsv = zip.readAsText(entry.entryName);
-      const tableElement = tableElements[index] || tableElements[0] || null;
-      const pageIndex = Number.isInteger(tableElement && tableElement.Page) ? tableElement.Page : 0;
       return {
         name: entry.entryName.split("/").pop(),
-        page: pageIndex + 1,
-        csv: rawCsv
+        page: 1,
+        csv: rawCsv,
+        source: "CSV rendition"
       };
     });
+
+    // Prefer the structured JSON cell coordinates. CSV rendition remains a fallback.
+    const tables = structuredTables.length ? structuredTables : csvTables;
+    const tableDiagnostics = tables.map((table) => ({
+      page: table.page,
+      source: table.source || "unknown",
+      rowCount: Array.isArray(table.rows) ? table.rows.length : String(table.csv || "").split(/[\\r\\n]+/).filter(Boolean).length,
+      columnCounts: Array.isArray(table.rows) ? table.rows.slice(0, 8).map((row) => row.length) : []
+    }));
 
     if (!elements.some((element) => typeof element.Text === "string" && element.Text.trim()) && tables.length === 0) {
       return res.status(422).json({ error: "Adobe could not find readable text or tables in this PDF." });
     }
 
     // Log counts only. Never log extracted document contents or credentials.
-    const tableDiagnostics = tables.map((table) => {
-      const lines = String(table.csv || "").split(/\\r?\\n/).filter((line) => line.trim());
-      const headerCandidates = lines.slice(0, 18).filter((line) =>
-        /description|goods|quantity|\\bqty\\b|net|gross|weight|volume|cbm|length|breadth|width|height/i.test(line)
-      ).slice(0, 4).map((line) => line.slice(0, 260));
-      return {
-        page: table.page,
-        rowCount: lines.length,
-        firstRowColumnCount: lines[0] ? lines[0].split(",").length : 0,
-        headerCandidates
-      };
-    });
-
     console.info("Adobe PDF extraction summary", {
       pageCount: Number(structured.extended_metadata && structured.extended_metadata.page_count) || pages.length,
       textElementCount: elements.filter((element) => typeof element.Text === "string" && element.Text.trim()).length,
