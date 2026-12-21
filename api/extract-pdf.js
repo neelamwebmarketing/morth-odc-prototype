@@ -5,7 +5,9 @@ const {
   ExtractPDFParams,
   ExtractElementType,
   ExtractPDFJob,
-  ExtractPDFResult
+  ExtractPDFResult,
+  ExtractRenditionsElementType,
+  TableStructureType
 } = require("@adobe/pdfservices-node-sdk");
 const AdmZip = require("adm-zip");
 const { Readable } = require("node:stream");
@@ -101,7 +103,9 @@ module.exports = async function handler(req, res) {
     });
 
     const params = new ExtractPDFParams({
-      elementsToExtract: [ExtractElementType.TEXT, ExtractElementType.TABLES]
+      elementsToExtract: [ExtractElementType.TEXT, ExtractElementType.TABLES],
+      elementsToExtractRenditions: [ExtractRenditionsElementType.TABLES],
+      tableStructureType: TableStructureType.CSV
     });
     const job = new ExtractPDFJob({ inputAsset, params });
     const pollingURL = await pdfServices.submit({ job });
@@ -122,9 +126,24 @@ module.exports = async function handler(req, res) {
     const structured = JSON.parse(zip.readAsText(jsonEntry.entryName));
     const elements = Array.isArray(structured.elements) ? structured.elements : [];
     const pages = Array.isArray(structured.pages) ? structured.pages : [];
+    const tableElements = elements.filter((element) => /(?:^|\\/)Table(?:\\[|\\/|$)/i.test(String(element.Path || "")));
+    const csvEntries = zip.getEntries().filter((entry) =>
+      !entry.isDirectory && /(?:^|\\/)tables\\/[^/]+\\.csv$/i.test(entry.entryName)
+    );
 
-    if (!elements.some((element) => typeof element.Text === "string" && element.Text.trim())) {
-      return res.status(422).json({ error: "Adobe could not find readable text in this PDF." });
+    const tables = csvEntries.map((entry, index) => {
+      const rawCsv = zip.readAsText(entry.entryName);
+      const tableElement = tableElements[index] || tableElements[0] || null;
+      const pageIndex = Number.isInteger(tableElement && tableElement.Page) ? tableElement.Page : 0;
+      return {
+        name: entry.entryName.split("/").pop(),
+        page: pageIndex + 1,
+        csv: rawCsv
+      };
+    });
+
+    if (!elements.some((element) => typeof element.Text === "string" && element.Text.trim()) && tables.length === 0) {
+      return res.status(422).json({ error: "Adobe could not find readable text or tables in this PDF." });
     }
 
     res.setHeader("Cache-Control", "no-store");
@@ -132,7 +151,8 @@ module.exports = async function handler(req, res) {
       provider: "Adobe PDF Extract",
       pageCount: Number(structured.extended_metadata && structured.extended_metadata.page_count) || pages.length,
       elements,
-      pages
+      pages,
+      tables
     });
   } catch (error) {
     console.error("Adobe PDF extraction failed:", error && error.code ? error.code : "SDK_ERROR");
