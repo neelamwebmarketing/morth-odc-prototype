@@ -1005,7 +1005,7 @@
     } else {
       html += '<section class="s1-panel"><div class="s1-panel-head"><div><h2>Review packing-list cargo lines</h2><p>This PDF groups quantities by cargo line. It does not identify each package separately.</p></div><span class="s1-sample-chip">PDF · ' + (data.cargoLines || []).length + ' cargo lines</span></div>';
       html += renderCargoLines(data.cargoLines || []);
-      html += '<div class="s1-inline-alert warning"><b>Package-level dimensions not found</b><p>The PDF provides item quantities, weights and volume by cargo line, but no length, breadth or height for each package. The app will not invent dimensions or expand grouped quantities into separate package records.</p><button class="link" type="button" data-update-dimensions>Update dimensions</button><div class="s1-dimension-editor-host"></div></div></section>';
+      html += '<div class="s1-inline-alert warning"><b>Grouped quantities stay as listed</b><p>This PDF provides weights and volume by cargo line, but no individual package dimensions. You can add dimensions to a selected line when the same size applies to every package in that group.</p></div></section>';
     }
     var dimensionsState = dimensionSummary(data);
     if (!dimensionsState.complete) {
@@ -1024,7 +1024,11 @@
   function renderCargoLines(lines) {
     var html = '<div class="s1-table-wrap"><table class="s1-data-table"><thead><tr><th>CARGO LINE</th><th>QTY</th><th>UNIT NET WT</th><th>TOTAL NET WT</th><th>TOTAL GROSS WT</th><th>VOLUME</th><th>SOURCE</th></tr></thead><tbody>';
     lines.forEach(function (line, i) {
-      html += '<tr><td><b>' + escapeHtml(line.name || "Cargo line " + (i + 1)) + '</b></td><td>' + escapeHtml(line.quantity == null ? "—" : fmt(line.quantity, 0) + " " + (line.unit || "")) + '</td><td>' + escapeHtml(line.unitNetWeight == null ? "—" : fmt(line.unitNetWeight, 2) + " kg") + '</td><td>' + escapeHtml(line.netWeight == null ? "—" : fmt(line.netWeight, 2) + " kg") + '</td><td>' + escapeHtml(line.grossWeight == null ? "—" : fmt(line.grossWeight, 2) + " kg") + '</td><td>' + escapeHtml(line.volume == null ? "—" : fmt(line.volume, 2) + " m³") + '</td><td>' + sourceHTML("pl", line.page || 1, line.row, s1.sheetName) + '</td></tr>';
+      var dims = getRowDimensions(line);
+      var dimensionNote = dims
+        ? '<small class="s1-dimension-inline">Maker dimensions · ' + fmt(dims.lengthM, 3) + ' × ' + fmt(dims.widthM, 3) + ' × ' + fmt(dims.heightM, 3) + ' m</small>'
+        : '';
+      html += '<tr><td><b>' + escapeHtml(line.name || "Cargo line " + (i + 1)) + '</b>' + dimensionNote + '</td><td>' + escapeHtml(line.quantity == null ? "—" : fmt(line.quantity, 0) + " " + (line.unit || "")) + '</td><td>' + escapeHtml(line.unitNetWeight == null ? "—" : fmt(line.unitNetWeight, 2) + " kg") + '</td><td>' + escapeHtml(line.netWeight == null ? "—" : fmt(line.netWeight, 2) + " kg") + '</td><td>' + escapeHtml(line.grossWeight == null ? "—" : fmt(line.grossWeight, 2) + " kg") + '</td><td>' + escapeHtml(line.volume == null ? "—" : fmt(line.volume, 2) + " m³") + '</td><td>' + sourceHTML("pl", line.page || 1, line.row, s1.sheetName) + '</td></tr>';
     });
     return html + '</tbody></table></div>';
   }
@@ -1049,7 +1053,7 @@
   function renderTotals() {
     var data = DOCS.pl.data || {}, comparisons = totalsComparison(data), mismatches = totalMismatches(data);
     var blockers = hardBlockers(), reviews = reviewIssues();
-    var html = '<section class="s1-panel"><div class="s1-panel-head"><div><h2>Workbook totals vs package rows</h2><p>Rows are added up and compared with the declared total line. Source values stay visible.</p></div></div><div class="s1-table-wrap"><table class="s1-data-table"><thead><tr><th>FIELD</th><th>DECLARED TOTAL</th><th>ROW TOTAL</th><th>STATUS</th></tr></thead><tbody>';
+    var html = '<section class="s1-panel"><div class="s1-panel-head"><div><h2>Packing-list totals vs cargo rows</h2><p>Compare the declared total row with the sum of available cargo rows. Missing package dimensions do not block this check.</p></div></div><div class="s1-table-wrap"><table class="s1-data-table"><thead><tr><th>FIELD</th><th>DECLARED TOTAL</th><th>ROW TOTAL</th><th>STATUS</th></tr></thead><tbody>';
     comparisons.forEach(function (r) {
       var mismatch = r.declared != null && r.computed != null && Math.abs(r.declared - r.computed) > Math.max(0.01, Math.abs(r.declared) * 0.001);
       html += '<tr><th>' + escapeHtml(r.label) + '</th><td>' + (r.declared == null ? "Not stated" : escapeHtml(fmt(r.declared, 2) + (r.unit ? " " + r.unit : ""))) + '</td><td>' + (r.computed == null ? "Not available" : escapeHtml(fmt(r.computed, 2) + (r.unit ? " " + r.unit : ""))) + '</td><td>' + (mismatch ? pill("prov", "For you to review") : (r.declared != null && r.computed != null ? pill("matched", "Matches") : pill("miss", "Not available"))) + '</td></tr>';
@@ -1482,6 +1486,8 @@
       var confirm = host.querySelector("[data-dim-confirm]");
       if (confirm) confirm.checked = false;
     };
+    var firstMissing = rows.findIndex(function (row) { return !getRowDimensions(row); });
+    if (firstMissing >= 0) host.querySelector("[data-dimension-row]").value = String(firstMissing);
     host.querySelector("[data-dimension-row]").addEventListener("change", fill);
     fill();
   }
