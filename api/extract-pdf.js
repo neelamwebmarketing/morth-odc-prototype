@@ -55,8 +55,8 @@ function extractTablesFromStructuredElements(elements) {
 
   for (const element of elements || []) {
     const path = String(element && element.Path || "");
-    const rowMatch = path.match(/\\/TR(?:\\[(\\d+)\\])?/i);
-    const cellMatch = path.match(/\\/(?:TD|TH)(?:\\[(\\d+)\\])?/i);
+    const rowMatch = path.match(/\/TR(?:\[(\d+)\])?/i);
+    const cellMatch = path.match(/\/(?:TD|TH)(?:\[(\d+)\])?/i);
     if (!rowMatch || !cellMatch) continue;
 
     const attributes = element.attributes || {};
@@ -73,7 +73,7 @@ function extractTablesFromStructuredElements(elements) {
 
     const table = grouped.get(key);
     const cellKey = rowValue + "|" + colValue;
-    const text = typeof element.Text === "string" ? element.Text.replace(/\\s+/g, " ").trim() : "";
+    const text = typeof element.Text === "string" ? element.Text.replace(/\s+/g, " ").trim() : "";
     if (!table.cells.has(cellKey)) table.cells.set(cellKey, []);
     if (text) table.cells.get(cellKey).push(text);
   }
@@ -89,12 +89,11 @@ function extractTablesFromStructuredElements(elements) {
     const rows = Array.from({ length: maxRow + 1 }, () => Array(maxCol + 1).fill(""));
     for (const [key, values] of table.cells.entries()) {
       const [row, col] = key.split("|").map(Number);
-      rows[row][col] = values.join(" ").replace(/\\s+/g, " ").trim();
+      rows[row][col] = values.join(" ").replace(/\s+/g, " ").trim();
     }
     return { name: "structured-table-" + (index + 1), page: table.page, rows, source: "structuredData.json" };
   }).filter((table) => table.rows.some((row) => row.some((cell) => cell)));
 }
-
 function getSafeError(error) {
   const message = String(error && error.message ? error.message : error || "");
   if (message === "FILE_TOO_LARGE") {
