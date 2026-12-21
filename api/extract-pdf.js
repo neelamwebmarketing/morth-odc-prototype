@@ -126,10 +126,13 @@ module.exports = async function handler(req, res) {
     const structured = JSON.parse(zip.readAsText(jsonEntry.entryName));
     const elements = Array.isArray(structured.elements) ? structured.elements : [];
     const pages = Array.isArray(structured.pages) ? structured.pages : [];
-    const tableElements = elements.filter((element) => /(?:^|\\/)Table(?:\\[|\\/|$)/i.test(String(element.Path || "")));
-    const csvEntries = zip.getEntries().filter((entry) =>
-      !entry.isDirectory && /(?:^|\\/)tables\\/[^/]+\\.csv$/i.test(entry.entryName)
+    const tableElements = elements.filter((element) =>
+      String(element.Path || "").split("/").some((part) => /^Table(?:\\[|$)/i.test(part))
     );
+    const csvEntries = zip.getEntries().filter((entry) => {
+      const parts = entry.entryName.toLowerCase().split("/");
+      return !entry.isDirectory && parts.includes("tables") && entry.entryName.toLowerCase().endsWith(".csv");
+    });
 
     const tables = csvEntries.map((entry, index) => {
       const rawCsv = zip.readAsText(entry.entryName);
