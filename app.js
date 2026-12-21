@@ -110,10 +110,6 @@
     });
 
     var fullText = pages.map(function (page) { return page.text; }).join("\n\n");
-    if (!fullText.replace(/\s/g, "")) {
-      throw new Error("Adobe could not find readable text in this PDF. Check the scan quality or upload a clearer copy.");
-    }
-
     var tables = Array.isArray(payload.tables) ? payload.tables.map(function (table) {
       return {
         name: table.name || "table.csv",
@@ -121,6 +117,10 @@
         rows: Array.isArray(table.rows) ? table.rows : parseAdobeCsvRows(table.csv || "")
       };
     }) : [];
+    var hasTableData = tables.some(function (table) { return Array.isArray(table.rows) && table.rows.length > 0; });
+    if (!fullText.replace(/\s/g, "") && !hasTableData) {
+      throw new Error("Adobe could not find readable text or table data in this PDF. Check the scan quality or upload a clearer copy.");
+    }
 
     return {
       pages: pages,
@@ -563,7 +563,8 @@
 
   function parseAdobeCsvRows(csvText) {
     var rows = [], row = [], field = "", quoted = false;
-    var input = String(csvText || "").replace(/^\\uFEFF/, "");
+    var input = String(csvText || "");
+    if (input.charCodeAt(0) === 0xFEFF) input = input.slice(1);
     for (var i = 0; i < input.length; i++) {
       var ch = input[i];
       if (quoted) {
@@ -574,8 +575,8 @@
         quoted = true;
       } else if (ch === ",") {
         row.push(field); field = "";
-      } else if (ch === "\\n" || ch === "\\r") {
-        if (ch === "\\r" && input[i + 1] === "\\n") i++;
+      } else if (ch === "\n" || ch === "\r") {
+        if (ch === "\r" && input[i + 1] === "\n") i++;
         row.push(field); field = "";
         if (row.some(function (cell) { return String(cell).trim() !== ""; })) rows.push(row);
         row = [];
@@ -603,11 +604,11 @@
         });
         var indexes = {
           description: headerCells.findIndex(function (cell) { return /description|goods|cargo|item/.test(cell); }),
-          quantity: headerCells.findIndex(function (cell) { return /quantity|\\bqty\\b/.test(cell); }),
-          unitNet: headerCells.findIndex(function (cell) { return /unit.*(n\\.?\\s*w|net|weight)|(n\\.?\\s*w|net|weight).*unit/.test(cell); }),
-          net: headerCells.findIndex(function (cell) { return /total.*(n\\.?\\s*w|net)|(n\\.?\\s*w|net).*total/.test(cell); }),
-          gross: headerCells.findIndex(function (cell) { return /total.*(g\\.?\\s*w|gross)|(g\\.?\\s*w|gross).*total/.test(cell); }),
-          volume: headerCells.findIndex(function (cell) { return /volume|\\bcbm\\b/.test(cell); })
+          quantity: headerCells.findIndex(function (cell) { return /quantity|\bqty\b/.test(cell); }),
+          unitNet: headerCells.findIndex(function (cell) { return /unit.*(n\.?\s*w|net|weight)|(n\.?\s*w|net|weight).*unit/.test(cell); }),
+          net: headerCells.findIndex(function (cell) { return /total.*(n\.?\s*w|net)|(n\.?\s*w|net).*total/.test(cell); }),
+          gross: headerCells.findIndex(function (cell) { return /total.*(g\.?\s*w|gross)|(g\.?\s*w|gross).*total/.test(cell); }),
+          volume: headerCells.findIndex(function (cell) { return /volume|\bcbm\b/.test(cell); })
         };
         var score = Object.keys(indexes).filter(function (key) { return indexes[key] >= 0; }).length;
         if (indexes.description >= 0 && indexes.quantity >= 0 && score >= 4) {
@@ -620,17 +621,17 @@
       var items = [], total = null;
       rows.slice(header.index + 1).forEach(function (cells) {
         var col = header.columns;
-        var description = cleanText(cells[col.description] || "").replace(/\\s+/g, " ").trim();
-        var quantityText = cleanText(cells[col.quantity] || "").replace(/\\s+/g, " ").trim();
+        var description = cleanText(cells[col.description] || "").replace(/\s+/g, " ").trim();
+        var quantityText = cleanText(cells[col.quantity] || "").replace(/\s+/g, " ").trim();
         var unitNetText = col.unitNet >= 0 ? cells[col.unitNet] : null;
         var netText = col.net >= 0 ? cells[col.net] : null;
         var grossText = col.gross >= 0 ? cells[col.gross] : null;
         var volumeText = col.volume >= 0 ? cells[col.volume] : null;
-        var quantityMatch = quantityText.match(/^([\\d,]+(?:\\.\\d+)?)\\s*(UNITS?|SETS?|PKG|PACKAGES?|COPIES|PCS)?\\b/i);
-        var isTotal = /^TOTAL\\b/i.test(description) || (/^TOTAL\\b/i.test(quantityText));
+        var quantityMatch = quantityText.match(/^([\d,]+(?:\.\d+)?)\s*(UNITS?|SETS?|PKG|PACKAGES?|COPIES|PCS)?\b/i);
+        var isTotal = /^TOTAL\b/i.test(description) || /^TOTAL\b/i.test(quantityText);
         if (isTotal) {
-          var packageMatch = quantityText.match(/([\\d,]+(?:\\.\\d+)?)\\s+PACKAGES?/i) ||
-            description.match(/([\\d,]+(?:\\.\\d+)?)\\s+PACKAGES?/i);
+          var packageMatch = quantityText.match(/([\d,]+(?:\.\d+)?)\s+PACKAGES?/i) ||
+            description.match(/([\d,]+(?:\.\d+)?)\s+PACKAGES?/i);
           total = {
             page: table.page || 1,
             packageCount: packageMatch ? num(packageMatch[1]) : null,
