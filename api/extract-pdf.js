@@ -149,6 +149,14 @@ module.exports = async function handler(req, res) {
       return res.status(422).json({ error: "Adobe could not find readable text or tables in this PDF." });
     }
 
+    // Log counts only. Never log extracted document contents or credentials.
+    console.info("Adobe PDF extraction summary", {
+      pageCount: Number(structured.extended_metadata && structured.extended_metadata.page_count) || pages.length,
+      textElementCount: elements.filter((element) => typeof element.Text === "string" && element.Text.trim()).length,
+      tableElementCount: tableElements.length,
+      csvTableCount: tables.length
+    });
+
     res.setHeader("Cache-Control", "no-store");
     return res.status(200).json({
       provider: "Adobe PDF Extract",
