@@ -3,8 +3,8 @@
 
   var $ = function (selector, root) { return (root || document).querySelector(selector); };
   var DOCS = {
-    inv: { id: "inv", label: "Commercial invoice", short: "Invoice", add: "Add the commercial invoice", should: "Should show: seller, buyer, trade type, Incoterm, cargo, HSN code and cargo value.", status: "none", name: "", error: "", data: null, url: "", token: 0, fileType: "pdf" },
-    pl: { id: "pl", label: "Packing list", short: "Packing list", add: "Add the packing list", should: "Should show: packages, size of each, net weight and gross weight.", status: "none", name: "", error: "", data: null, url: "", token: 0, fileType: null }
+    inv: { id: "inv", label: "Commercial invoice", short: "Invoice", add: "Add the commercial invoice", should: "Should show: seller, buyer, trade type, Incoterm, cargo, HSN code and cargo value.", status: "none", name: "", error: "", data: null, file: null, url: "", token: 0, fileType: "pdf" },
+    pl: { id: "pl", label: "Packing list", short: "Packing list", add: "Add the packing list", should: "Should show: packages, size of each, net weight and gross weight.", status: "none", name: "", error: "", data: null, file: null, url: "", token: 0, fileType: null }
   };
   var selectedGrossSource = null;
   var draftGrossSource = null;
@@ -27,8 +27,10 @@
   }
 
   function isRead(doc) { return doc.status === "read" && !!doc.data; }
+  function hasFile(doc) { return !!(doc && doc.file); }
+  function bothFilesAttached() { return hasFile(DOCS.inv) && hasFile(DOCS.pl); }
   function bothRead() { return isRead(DOCS.inv) && isRead(DOCS.pl); }
-  function anyAdded() { return DOCS.inv.status !== "none" || DOCS.pl.status !== "none"; }
+  function anyAdded() { return hasFile(DOCS.inv) || hasFile(DOCS.pl); }
   function hasConflict() {
     var a = getField("inv", "grossWeight");
     var b = getField("pl", "grossWeight");
@@ -382,7 +384,8 @@
 
   var s1 = {
     screen: "upload", workbook: null, sheetName: "", sheetRows: [], headerRowIndex: 0,
-    columns: [], mapping: [], reviewAcknowledged: false, reviewIssuesExtra: []
+    columns: [], mapping: [], reviewAcknowledged: false, reviewIssuesExtra: [],
+    parsing: false, parseToken: 0
   };
 
   function cleanText(v) { return String(v == null ? "" : v).replace(/\s+/g, " ").trim(); }
@@ -709,13 +712,15 @@
       body = '<button class="s1-drop drop" type="button" data-pick="' + key + '" data-doc="' + key + '"><span class="s1-upload-icon">↥</span><span><b>' + escapeHtml(title) + '</b><small>' + escapeHtml(formats) + '</small></span></button>';
     } else {
       var ext = doc.fileType === "excel" ? (doc.name.split(".").pop() || "XLSX").toUpperCase() : "PDF";
-      var detail = doc.status === "reading" ? '<span class="spin"></span>Reading document…' :
+      var detail = doc.status === "attached" ? "Added · waiting for the other document" :
+        (doc.status === "reading" ? '<span class="spin"></span>Reading both documents…' :
         (doc.status === "workbook" ? "Workbook ready · " + doc.data.sheetNames.length + " worksheet(s)" :
-        (doc.status === "read" ? "Read · " + doc.data.fieldCount + " values extracted" : escapeHtml(doc.error)));
-      body = '<div class="s1-file-row ' + (doc.status === "error" ? "error" : (doc.status === "read" ? "success" : "reading")) + '"><span class="s1-file-type">' + escapeHtml(ext) + '</span><span class="s1-file-copy"><b>' + escapeHtml(doc.name) + '</b><small>' + detail + '</small></span><span class="s1-file-actions">' +
+        (doc.status === "read" ? "Read · " + doc.data.fieldCount + " values extracted" : escapeHtml(doc.error))));
+      var fileState = doc.status === "error" ? "error" : (doc.status === "read" ? "success" : (doc.status === "attached" ? "attached" : "reading"));
+      body = '<div class="s1-file-row ' + fileState + '"><span class="s1-file-type">' + escapeHtml(ext) + '</span><span class="s1-file-copy"><b>' + escapeHtml(doc.name) + '</b><small>' + detail + '</small></span><span class="s1-file-actions">' +
         (doc.status === "read" && doc.fileType === "pdf" ? '<button class="link" type="button" data-source="' + key + '" data-page="1">View</button>' : "") +
         (doc.status === "workbook" ? '<button class="link" type="button" data-open-view="worksheet">Select sheet</button>' : "") +
-        (doc.status === "read" || doc.status === "error" ? '<button class="link" type="button" data-pick="' + key + '">Replace</button>' : "") +
+        (["attached", "read", "error"].includes(doc.status) ? '<button class="link" type="button" data-pick="' + key + '">Replace</button>' : "") +
         '<button class="link" type="button" data-remove="' + key + '">Remove</button></span></div>';
     }
     return '<section class="s1-doc-card"><div class="s1-doc-heading"><h3>' + escapeHtml(doc.label) + '</h3></div>' + body + '<p class="s1-doc-helper">' + helper + '</p></section>';
@@ -1105,6 +1110,19 @@
     }
 
     var html = '<div class="s1-doc-grid">' + renderFileCard("inv") + renderFileCard("pl") + '</div>';
+    if (!bothFilesAttached()) {
+      var attachedCount = (hasFile(DOCS.inv) ? 1 : 0) + (hasFile(DOCS.pl) ? 1 : 0);
+      html += '<section class="s1-wait-pair"><b>' + attachedCount + ' of 2 documents added</b><p>Add the other document. We will read both documents together after both are attached.</p></section>';
+      $("#s1Content").innerHTML = html;
+      $("#s1Rail").innerHTML = "";
+      return;
+    }
+    if (s1.parsing || DOCS.inv.status === "reading" || DOCS.pl.status === "reading") {
+      html += '<section class="s1-wait-pair reading"><span class="spin"></span><div><b>Reading both documents</b><p>We are extracting the invoice and packing-list values together.</p></div></section>';
+      $("#s1Content").innerHTML = html;
+      $("#s1Rail").innerHTML = "";
+      return;
+    }
     html += '<section class="s1-source-rule"><b>Each value has one source</b><p>Cargo value comes from the invoice only. Package size and weight come from the packing list only. Any invoice weight is reference-only; it never fills a packing-list weight field.</p></section>';
     if (isRead(DOCS.inv)) {
       var inv = DOCS.inv.data.fields || {};
@@ -1146,11 +1164,12 @@
   }
   function updateAuto() {
     var empty = !anyAdded();
-    var waiting = ["inv", "pl"].filter(function (k) { return ["none", "error", "reading", "workbook"].includes(DOCS[k].status); }).length;
+    var pairAttached = bothFilesAttached();
+    var waiting = ["inv", "pl"].filter(function (k) { return ["none", "error", "attached", "reading", "workbook"].includes(DOCS[k].status); }).length;
     var auto = document.querySelector(".auto");
-    if (auto) auto.hidden = empty;
+    if (auto) auto.hidden = !pairAttached;
     $("#s1MainArea").classList.toggle("s1-empty", empty);
-    $("#s1Rail").hidden = empty;
+    $("#s1Rail").hidden = !pairAttached;
     $("#cVer").textContent = fieldCount();
     $("#cRev").textContent = reviewIssues().length;
     $("#chipRev").classList.toggle("r", reviewIssues().length > 0);
@@ -1194,7 +1213,18 @@
       renderUpload();
       var blockers = hardBlockers(), reviews = reviewIssues();
       var pdfReviewReady = bothRead() && DOCS.pl.fileType === "pdf";
-      if (pdfReviewReady) {
+      if (!bothFilesAttached()) {
+        disabled = true;
+        var remainingDoc = hasFile(DOCS.inv) ? "packing list" : (hasFile(DOCS.pl) ? "commercial invoice" : "both documents");
+        subtitle = hasFile(DOCS.inv) || hasFile(DOCS.pl)
+          ? "1 of 2 documents added. Add the " + remainingDoc + " to read both documents together."
+          : "Upload the commercial invoice and packing list to begin.";
+        hint = hasFile(DOCS.inv) || hasFile(DOCS.pl) ? "Add the other document. We will read both documents together." : "Add both documents to continue.";
+      } else if (s1.parsing || DOCS.inv.status === "reading" || DOCS.pl.status === "reading") {
+        disabled = true;
+        subtitle = "Both documents are attached. We are reading them together.";
+        hint = "Reading both documents. Values will appear when the paired read is complete.";
+      } else if (pdfReviewReady) {
         subtitle = "Both documents have been read. Review extracted values, their sources and the grouped cargo lines. Missing values can be updated now or later.";
         action = "totals";
         label = "Continue to totals";
@@ -1204,9 +1234,7 @@
           : (reviews.length ? "Review items are shown above. Missing fields do not block continuing to totals." : "Both documents are read. Continue to totals.");
       } else {
         disabled = blockers.length > 0;
-        hint = blockers.length ? "Add and read both documents before continuing." : "Add both documents to continue.";
-        if (isRead(DOCS.inv) && !isRead(DOCS.pl)) subtitle = "The commercial invoice has been read. Add the packing list to complete Cargo Scope.";
-        else if (isRead(DOCS.pl) && !isRead(DOCS.inv)) subtitle = "The packing list has been read. Add the commercial invoice to complete Cargo Scope.";
+        hint = blockers.length ? "Replace any document that could not be read." : "Both documents are added.";
       }
     } else if (screen === "worksheet") {
       title = "Select packing-list worksheet"; subtitle = "Choose the worksheet with the cargo rows. We will match its columns before reading the data.";
@@ -1235,66 +1263,161 @@
     updateAuto();
   }
 
+  async function readInvoiceFile(file) {
+    var raw = await readPdf(file);
+    var parsed = parseDocument("inv", raw);
+    parsed.pages = raw.pages;
+    parsed.pageCount = raw.pageCount;
+    enrichInvoice(parsed, raw);
+    return parsed;
+  }
+
+  async function readPackingListFile(file, fileType) {
+    if (fileType === "excel") {
+      if (!window.XLSX) throw new Error("The Excel reader could not load. Check your internet connection and try again.");
+      var bytes = new Uint8Array(await file.arrayBuffer());
+      var workbook = window.XLSX.read(bytes, { type: "array", cellDates: true });
+      if (!workbook.SheetNames || !workbook.SheetNames.length) throw new Error("No worksheets were found in this file.");
+      return { kind: "workbook", workbook: workbook, sheetNames: workbook.SheetNames.slice() };
+    }
+    var raw = await readPdf(file);
+    var fallback = parseDocument("pl", raw);
+    var parsed = derivePdfPacking(raw, fallback);
+    parsed.cargoLines = parsed.items;
+    return { kind: "pdf", data: parsed };
+  }
+
+  async function parseBothDocuments() {
+    if (!bothFilesAttached() || s1.parsing) return;
+    var batch = ++s1.parseToken;
+    var invoiceFile = DOCS.inv.file;
+    var packingFile = DOCS.pl.file;
+    var invoiceToken = DOCS.inv.token;
+    var packingToken = DOCS.pl.token;
+
+    s1.parsing = true;
+    DOCS.inv.status = "reading";
+    DOCS.pl.status = "reading";
+    DOCS.inv.data = null;
+    DOCS.pl.data = null;
+    DOCS.inv.error = "";
+    DOCS.pl.error = "";
+    s1.workbook = null;
+    s1.sheetName = "";
+    s1.sheetRows = [];
+    s1.mapping = [];
+    s1.columns = [];
+    s1.reviewAcknowledged = false;
+    s1.screen = "upload";
+    renderStage1();
+
+    var results = await Promise.all([
+      readInvoiceFile(invoiceFile).then(function (data) { return { ok: true, data: data }; }, function (error) { return { ok: false, error: error }; }),
+      readPackingListFile(packingFile, DOCS.pl.fileType).then(function (data) { return { ok: true, data: data }; }, function (error) { return { ok: false, error: error }; })
+    ]);
+
+    if (batch !== s1.parseToken || invoiceToken !== DOCS.inv.token || packingToken !== DOCS.pl.token || !bothFilesAttached()) return;
+    s1.parsing = false;
+
+    if (results[0].ok) {
+      DOCS.inv.data = results[0].data;
+      DOCS.inv.status = "read";
+    } else {
+      DOCS.inv.status = "error";
+      DOCS.inv.error = results[0].error && results[0].error.message ? results[0].error.message : "We couldn't read the commercial invoice.";
+    }
+
+    if (results[1].ok && results[1].data.kind === "workbook") {
+      s1.workbook = results[1].data.workbook;
+      DOCS.pl.data = { workbook: s1.workbook, sheetNames: results[1].data.sheetNames, fieldCount: 0 };
+      DOCS.pl.status = "workbook";
+      if (s1.workbook.SheetNames.length > 1) {
+        s1.screen = "worksheet";
+      } else {
+        prepareWorkbookMapping(s1.workbook.SheetNames[0]);
+        s1.screen = "mapping";
+      }
+    } else if (results[1].ok) {
+      DOCS.pl.data = results[1].data.data;
+      DOCS.pl.status = "read";
+      s1.screen = "upload";
+    } else {
+      DOCS.pl.status = "error";
+      DOCS.pl.error = results[1].error && results[1].error.message ? results[1].error.message : "We couldn't read the packing list.";
+      s1.screen = "upload";
+    }
+
+    renderStage1();
+  }
+
   async function handleUpload(key, file) {
     var doc = DOCS[key];
+    if (!file) return;
+    var isPdf = /\.pdf$/i.test(file.name) || file.type === "application/pdf";
+    var isExcel = /\.(xlsx|xls|csv)$/i.test(file.name) || /spreadsheet|excel|csv/i.test(file.type || "");
+
+    if (!file.size) {
+      doc.error = "This file is empty. Choose another file.";
+      doc.status = "error";
+      doc.file = null;
+      doc.data = null;
+      renderStage1();
+      return;
+    }
+    if (key === "inv" && !isPdf) {
+      doc.error = "The commercial invoice must be a PDF in this prototype.";
+      doc.status = "error";
+      doc.file = null;
+      doc.data = null;
+      renderStage1();
+      return;
+    }
+    if (key === "pl" && !isPdf && !isExcel) {
+      doc.error = "Choose an Excel (.xlsx, .xls, .csv) or PDF packing list.";
+      doc.status = "error";
+      doc.file = null;
+      doc.data = null;
+      renderStage1();
+      return;
+    }
+
+    s1.parseToken++;
+    s1.parsing = false;
     doc.token++;
-    var token = doc.token;
+    if (doc.url) URL.revokeObjectURL(doc.url);
+    doc.file = file;
+    doc.url = URL.createObjectURL(file);
+    doc.name = file.name;
+    doc.data = null;
+    doc.error = "";
+    doc.status = "attached";
+    doc.fileType = key === "inv" ? "pdf" : (isExcel ? "excel" : "pdf");
+
+    // Replacing either document invalidates the previous paired extraction.
+    var otherKey = key === "inv" ? "pl" : "inv";
+    var other = DOCS[otherKey];
+    other.token++;
+    other.data = null;
+    other.error = "";
+    other.status = hasFile(other) ? "attached" : "none";
+
     if (key === "inv") {
       stage2State.tradeContext = null;
       stage2State.tradeContextConfirmed = false;
       stage2State.suggestedTradeContext = null;
     }
-    if (doc.url) URL.revokeObjectURL(doc.url);
-    doc.url = URL.createObjectURL(file);
-    doc.name = file.name; doc.data = null; doc.error = ""; doc.status = "reading";
-    if (!file.size) { doc.status = "error"; doc.error = "This file is empty. Choose another file."; renderStage1(); return; }
-    if (key === "inv" && !/\.pdf$/i.test(file.name) && file.type !== "application/pdf") {
-      doc.status = "error"; doc.error = "The commercial invoice must be a PDF in this prototype."; renderStage1(); return;
-    }
-    if (key === "pl" && /\.(xlsx|xls|csv)$/i.test(file.name)) {
-      if (!window.XLSX) { doc.status = "error"; doc.error = "The Excel reader could not load. Check your internet connection."; renderStage1(); return; }
-      doc.fileType = "excel"; renderStage1();
-      try {
-        var bytes = new Uint8Array(await file.arrayBuffer());
-        var workbook = window.XLSX.read(bytes, { type: "array", cellDates: true });
-        if (!workbook.SheetNames || !workbook.SheetNames.length) throw new Error("No worksheets were found in this file.");
-        if (doc.token !== token) return;
-        s1.workbook = workbook; doc.status = "workbook"; doc.data = { workbook: workbook, sheetNames: workbook.SheetNames.slice(), fieldCount: 0 };
-        s1.sheetName = ""; s1.mapping = []; s1.reviewAcknowledged = false;
-        if (workbook.SheetNames.length > 1) s1.screen = "worksheet";
-        else { prepareWorkbookMapping(workbook.SheetNames[0]); s1.screen = "mapping"; }
-        renderStage1();
-      } catch (error) {
-        if (doc.token !== token) return;
-        doc.status = "error"; doc.error = error.message || "We couldn't read this spreadsheet."; renderStage1();
-      }
-      return;
-    }
-    if (!/\.pdf$/i.test(file.name) && file.type !== "application/pdf") {
-      doc.status = "error"; doc.error = "Choose an Excel (.xlsx, .xls, .csv) or PDF packing list."; renderStage1(); return;
-    }
-    doc.fileType = "pdf"; renderStage1();
-    try {
-      var raw = await readPdf(file);
-      if (doc.token !== token) return;
-      if (key === "inv") {
-        var parsed = parseDocument("inv", raw);
-        parsed.pages = raw.pages; parsed.pageCount = raw.pageCount;
-        enrichInvoice(parsed, raw);
-        doc.data = parsed; doc.status = "read";
-        s1.screen = "upload";
-      } else {
-        var fallback = parseDocument("pl", raw);
-        var parsedPL = derivePdfPacking(raw, fallback);
-        parsedPL.cargoLines = parsedPL.items;
-        doc.data = parsedPL; doc.status = "read";
-        // PDF upload returns to the source-separated Stage 1 review; Excel keeps its worksheet workflow.
-        s1.screen = "upload";
-      }
+    s1.workbook = null;
+    s1.sheetName = "";
+    s1.sheetRows = [];
+    s1.mapping = [];
+    s1.columns = [];
+    s1.reviewAcknowledged = false;
+    s1.screen = "upload";
+
+    if (bothFilesAttached()) {
+      await parseBothDocuments();
+    } else {
       renderStage1();
-    } catch (error) {
-      if (doc.token !== token) return;
-      doc.status = "error"; doc.error = error && error.message ? error.message : "We couldn't read this document. Choose another file."; renderStage1();
     }
   }
 
@@ -1305,13 +1428,40 @@
   }
 
   function removeFile(key) {
-    var doc = DOCS[key]; doc.token++;
+    s1.parseToken++;
+    s1.parsing = false;
+    var doc = DOCS[key];
+    doc.token++;
     if (doc.url) URL.revokeObjectURL(doc.url);
-    doc.url = ""; doc.status = "none"; doc.name = ""; doc.error = ""; doc.data = null;
+    doc.file = null;
+    doc.url = "";
+    doc.status = "none";
+    doc.name = "";
+    doc.error = "";
+    doc.data = null;
     doc.fileType = key === "inv" ? "pdf" : null;
-    if (key === "inv") { stage2State.tradeContext = null; stage2State.tradeContextConfirmed = false; stage2State.suggestedTradeContext = null; }
-    else { s1.workbook = null; s1.sheetName = ""; s1.sheetRows = []; s1.mapping = []; s1.columns = []; }
-    s1.screen = "upload"; s1.reviewAcknowledged = false; renderStage1();
+
+    // A parsed value is valid only as part of a paired read of both source documents.
+    var otherKey = key === "inv" ? "pl" : "inv";
+    var other = DOCS[otherKey];
+    other.token++;
+    other.data = null;
+    other.error = "";
+    other.status = hasFile(other) ? "attached" : "none";
+
+    if (key === "inv") {
+      stage2State.tradeContext = null;
+      stage2State.tradeContextConfirmed = false;
+      stage2State.suggestedTradeContext = null;
+    }
+    s1.workbook = null;
+    s1.sheetName = "";
+    s1.sheetRows = [];
+    s1.mapping = [];
+    s1.columns = [];
+    s1.reviewAcknowledged = false;
+    s1.screen = "upload";
+    renderStage1();
   }
 
   function showSource(key, pageNumber) {
