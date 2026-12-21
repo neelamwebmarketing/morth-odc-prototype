@@ -203,7 +203,10 @@ module.exports = async function handler(req, res) {
     console.info("Adobe PDF extraction summary " + JSON.stringify({
       pageCount: Number(structured.extended_metadata && structured.extended_metadata.page_count) || pages.length,
       textElementCount: elements.filter((element) => typeof element.Text === "string" && element.Text.trim()).length,
-      tableCellElementCount: elements.filter((element) => /\\/(?:TD|TH)(?:\\[|\\/|$)/i.test(String(element.Path || ""))).length,
+      tableCellElementCount: elements.filter((element) => {
+        const path = String(element.Path || "");
+        return path.includes("/TD") || path.includes("/TH");
+      }).length,
       structuredTableCount: structuredTables.length,
       returnedTableCount: tables.length,
       tableDiagnostics
