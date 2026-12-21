@@ -661,9 +661,74 @@
     return null;
   }
 
+  function parsePackingListFromText(raw) {
+    var pages = Array.isArray(raw && raw.pages) ? raw.pages : [];
+    for (var p = 0; p < pages.length; p++) {
+      var page = pages[p];
+      var lines = (page.lines || String(page.text || "").split(/\r?\n/))
+        .map(function (line) { return cleanText(line).replace(/\s+/g, " ").trim(); })
+        .filter(Boolean);
+      var headerIndex = lines.findIndex(function (line) {
+        return /description/i.test(line) && /goods/i.test(line) && /quantity/i.test(line);
+      });
+      if (headerIndex < 0) continue;
+
+      var items = [];
+      var total = null;
+      for (var i = headerIndex + 1; i < lines.length; i++) {
+        var line = lines[i];
+        var totalMatch = line.match(/^TOTAL\s+([\d,]+)\s+PACKAGES?\s+([\d,]+(?:\.\d+)?)\s+([\d,]+(?:\.\d+)?)\s+([\d,]+(?:\.\d+)?)$/i);
+        if (totalMatch) {
+          total = {
+            page: page.number || p + 1,
+            packageCount: num(totalMatch[1]),
+            netWeight: num(totalMatch[2]),
+            grossWeight: num(totalMatch[3]),
+            volume: num(totalMatch[4])
+          };
+          break;
+        }
+
+        var itemMatch = line.match(/^(.*?)\s+([\d,]+)\s+(UNITS?|SETS?|PKG|PACKAGES?|COPIES|PCS)\s+([\d,]+(?:\.\d+)?)\s+([\d,]+(?:\.\d+)?)\s+([\d,]+(?:\.\d+)?)\s+([\d,]+(?:\.\d+)?)$/i);
+        if (itemMatch) {
+          items.push({
+            name: cleanText(itemMatch[1]),
+            quantity: num(itemMatch[2]),
+            unit: itemMatch[3].toLowerCase(),
+            unitNetWeight: num(itemMatch[4]),
+            netWeight: num(itemMatch[5]),
+            grossWeight: num(itemMatch[6]),
+            volume: num(itemMatch[7]),
+            page: page.number || p + 1,
+            row: i + 1
+          });
+          continue;
+        }
+
+        if (items.length && !/^TOTAL\b/i.test(line) && !/^(DESCRIPTION|GOODS|QUANTITY|UNIT N\.?W|TOTAL N\.?W|TOTAL G\.?W|VOLUME)\b/i.test(line)) {
+          items[items.length - 1].name = cleanText(items[items.length - 1].name + " " + line);
+        }
+      }
+
+      if (items.length && total) return { page: page.number || p + 1, items: items, total: total };
+    }
+    return null;
+  }
+
   function parsePackingListPositioned(raw) {
     var adobeTable = parsePackingListFromAdobeTables(raw);
+    var textTable = parsePackingListFromText(raw);
+
+    // Prefer a text-line reconstruction when it identifies item weights and
+    // the declared total. Some visually structured PDFs produce incomplete
+    // cell mappings even though the extracted page text is fully readable.
+    if (textTable && textTable.items.length && textTable.total &&
+        textTable.total.packageCount != null && textTable.total.netWeight != null &&
+        textTable.total.grossWeight != null && textTable.total.volume != null) {
+      return textTable;
+    }
     if (adobeTable && (adobeTable.items.length || adobeTable.total)) return adobeTable;
+    if (textTable && textTable.items.length) return textTable;
     var pages = raw.pages || [];
     for (var p = 0; p < pages.length; p++) {
       var page = pages[p];
