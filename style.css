@@ -777,3 +777,125 @@ body:has(#stage1:not([hidden])) #s1Footer .hint{margin-right:auto}
   .s1-dimension-grid{grid-template-columns:1fr}
   .s1-dimension-footer .btn{flex:0 1 auto}
 }
+
+
+/* Stage 2 · layout corrections from field-review preview */
+body:has(#stage2:not([hidden])) .s2-page{
+  max-width:1320px;
+}
+body:has(#stage2:not([hidden])) .s2-body-grid{
+  grid-template-columns:minmax(0,1.62fr) minmax(430px,1fr);
+  gap:24px;
+}
+body:has(#stage2:not([hidden])) .s2-left-column,
+body:has(#stage2:not([hidden])) .s2-right-column{
+  min-width:0;
+}
+body:has(#stage2:not([hidden])) .s2-panel{
+  min-width:0;
+}
+body:has(#stage2:not([hidden])) .s2-panel.s2-movement{
+  display:block;
+  min-height:0;
+}
+body:has(#stage2:not([hidden])) .s2-movement .s2-panel-heading{
+  display:grid;
+  width:100%;
+  margin-bottom:14px;
+}
+body:has(#stage2:not([hidden])) .s2-movement-cards{
+  display:grid;
+  grid-template-columns:repeat(2,minmax(0,1fr));
+  gap:14px;
+}
+body:has(#stage2:not([hidden])) .s2-movement-card{
+  min-width:0;
+  min-height:168px;
+  padding:16px;
+  align-items:flex-start;
+}
+body:has(#stage2:not([hidden])) .s2-movement-copy{
+  min-width:0;
+  gap:7px;
+}
+body:has(#stage2:not([hidden])) .s2-movement-copy b{
+  font-size:14px;
+  line-height:20px;
+}
+body:has(#stage2:not([hidden])) .s2-movement-copy small{
+  font-size:12px;
+  line-height:17px;
+}
+body:has(#stage2:not([hidden])) .s2-movement-copy em{
+  font-size:11px;
+  line-height:15px;
+}
+body:has(#stage2:not([hidden])) .s2-impact-panel{
+  padding:18px;
+}
+body:has(#stage2:not([hidden])) .s2-impact-table{
+  table-layout:fixed;
+  min-width:100%;
+  font-size:11px;
+  line-height:15px;
+}
+body:has(#stage2:not([hidden])) .s2-impact-table thead th:first-child{
+  width:31%;
+}
+body:has(#stage2:not([hidden])) .s2-impact-table thead th:nth-child(2),
+body:has(#stage2:not([hidden])) .s2-impact-table thead th:nth-child(3){
+  width:34.5%;
+}
+body:has(#stage2:not([hidden])) .s2-impact-table th,
+body:has(#stage2:not([hidden])) .s2-impact-table td{
+  padding:11px 9px;
+  overflow-wrap:normal;
+  word-break:normal;
+  hyphens:auto;
+}
+body:has(#stage2:not([hidden])) .s2-impact-table tbody th{
+  font-size:11px;
+  line-height:15px;
+}
+body:has(#stage2:not([hidden])) .s2-impact-table tbody td{
+  font-size:11px;
+  line-height:15px;
+}
+body:has(#stage2:not([hidden])) .s2-required.confirmed{
+  display:none;
+}
+@media(max-width:1120px){
+  body:has(#stage2:not([hidden])) .s2-body-grid{
+    grid-template-columns:minmax(0,1fr) minmax(390px,.92fr);
+    gap:18px;
+  }
+  body:has(#stage2:not([hidden])) .s2-impact-table th,
+  body:has(#stage2:not([hidden])) .s2-impact-table td{
+    padding:9px 7px;
+  }
+}
+@media(max-width:980px){
+  body:has(#stage2:not([hidden])) .s2-body-grid{
+    grid-template-columns:1fr;
+  }
+  body:has(#stage2:not([hidden])) .s2-right-column{
+    grid-template-columns:1fr 1fr;
+  }
+  body:has(#stage2:not([hidden])) .s2-impact-panel{
+    grid-column:1/-1;
+  }
+}
+@media(max-width:700px){
+  body:has(#stage2:not([hidden])) .s2-movement-cards{
+    grid-template-columns:1fr;
+  }
+  body:has(#stage2:not([hidden])) .s2-movement-card{
+    min-height:0;
+  }
+  body:has(#stage2:not([hidden])) .s2-right-column{
+    grid-template-columns:1fr;
+  }
+  body:has(#stage2:not([hidden])) .s2-impact-panel{
+    grid-column:auto;
+  }
+}
