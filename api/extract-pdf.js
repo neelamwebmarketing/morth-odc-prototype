@@ -150,11 +150,25 @@ module.exports = async function handler(req, res) {
     }
 
     // Log counts only. Never log extracted document contents or credentials.
+    const tableDiagnostics = tables.map((table) => {
+      const lines = String(table.csv || "").split(/\\r?\\n/).filter((line) => line.trim());
+      const headerCandidates = lines.slice(0, 18).filter((line) =>
+        /description|goods|quantity|\\bqty\\b|net|gross|weight|volume|cbm|length|breadth|width|height/i.test(line)
+      ).slice(0, 4).map((line) => line.slice(0, 260));
+      return {
+        page: table.page,
+        rowCount: lines.length,
+        firstRowColumnCount: lines[0] ? lines[0].split(",").length : 0,
+        headerCandidates
+      };
+    });
+
     console.info("Adobe PDF extraction summary", {
       pageCount: Number(structured.extended_metadata && structured.extended_metadata.page_count) || pages.length,
       textElementCount: elements.filter((element) => typeof element.Text === "string" && element.Text.trim()).length,
       tableElementCount: tableElements.length,
-      csvTableCount: tables.length
+      csvTableCount: tables.length,
+      tableDiagnostics
     });
 
     res.setHeader("Cache-Control", "no-store");
