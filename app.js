@@ -1369,7 +1369,7 @@
     function setParty(valueId, sourceId, statusId, value) {
       var valueEl = $(valueId), sourceEl = $(sourceId), statusEl = $(statusId);
       var hasValue = !!String(value || "").trim();
-      valueEl.textContent = hasValue ? String(value).trim() : "Awaiting invoice data";
+      valueEl.textContent = hasValue ? String(value).trim() : "Not available yet";
       sourceEl.innerHTML = hasValue && isRead(DOCS.inv)
         ? '<button type="button" data-source="inv" data-page="1">Invoice · p.1</button>' : "—";
       statusEl.textContent = hasValue ? "Provisional" : "Missing";
@@ -1390,7 +1390,7 @@
       button.setAttribute("aria-pressed", selected ? "true" : "false");
     });
     if (stage2State.tradeContextConfirmed) {
-      $("#s2TradeSupport").textContent = "Trade context selected by the Maker.";
+      $("#s2TradeSupport").textContent = "Confirmed. This determines which commercial and customs documents apply.";
       $("#s2TradeRequired").textContent = "Selected";
       $("#s2TradeRequired").classList.add("confirmed");
     } else if (shownTrade) {
