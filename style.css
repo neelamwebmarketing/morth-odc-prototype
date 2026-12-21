@@ -899,3 +899,44 @@ body:has(#stage2:not([hidden])) .s2-required.confirmed{
     grid-column:auto;
   }
 }
+
+/* Stage 1 · wait for the complete document pair before extraction */
+.s1-file-row.attached{
+  border-color:#cbd5e6;
+  background:#fbfcff;
+}
+.s1-file-row.attached .s1-file-copy small{
+  color:var(--info);
+}
+.s1-wait-pair{
+  display:flex;
+  align-items:flex-start;
+  gap:10px;
+  padding:13px 15px;
+  border:1px solid #d9e2f5;
+  border-radius:8px;
+  background:var(--info-bg);
+  color:var(--ink);
+}
+.s1-wait-pair b{
+  display:block;
+  font-size:12px;
+  line-height:18px;
+  font-weight:600;
+}
+.s1-wait-pair p{
+  margin-top:3px;
+  font-size:12px;
+  line-height:17px;
+  color:var(--mut);
+}
+.s1-wait-pair.reading{
+  align-items:center;
+  border-color:#d9e2f5;
+}
+.s1-wait-pair .spin{
+  width:18px;
+  height:18px;
+  flex:none;
+  margin-top:2px;
+}
