@@ -119,7 +119,7 @@ module.exports = async function handler(req, res) {
       zip.getEntries().find((entry) => /(^|\/)structuredData\.json$/i.test(entry.entryName));
 
     if (!jsonEntry) throw new Error("Adobe's extraction result did not contain structuredData.json.");
-    const structured = JSON.parse(zip.readAsText(jsonEntry));
+    const structured = JSON.parse(zip.readAsText(jsonEntry.entryName));
     const elements = Array.isArray(structured.elements) ? structured.elements : [];
     const pages = Array.isArray(structured.pages) ? structured.pages : [];
 
