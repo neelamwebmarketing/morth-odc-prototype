@@ -200,13 +200,14 @@ module.exports = async function handler(req, res) {
     }
 
     // Log counts only. Never log extracted document contents or credentials.
-    console.info("Adobe PDF extraction summary", {
+    console.info("Adobe PDF extraction summary " + JSON.stringify({
       pageCount: Number(structured.extended_metadata && structured.extended_metadata.page_count) || pages.length,
       textElementCount: elements.filter((element) => typeof element.Text === "string" && element.Text.trim()).length,
-      tableElementCount: tableElements.length,
-      csvTableCount: tables.length,
+      tableCellElementCount: elements.filter((element) => /\\/(?:TD|TH)(?:\\[|\\/|$)/i.test(String(element.Path || ""))).length,
+      structuredTableCount: structuredTables.length,
+      returnedTableCount: tables.length,
       tableDiagnostics
-    });
+    }));
 
     res.setHeader("Cache-Control", "no-store");
     return res.status(200).json({
