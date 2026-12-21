@@ -856,6 +856,9 @@
     $("#chipRev").classList.toggle("r", reviews.length > 0);
     $("#cWait").textContent = waiting;
     $("#cWaitL").textContent = waiting === 1 ? "awaiting / processing" : "awaiting documents";
+    var adobeUsed = ["inv", "pl"].some(function (k) {
+      return DOCS[k].fileType === "pdf" && (DOCS[k].status === "reading" || DOCS[k].status === "read");
+    });
     $("#reader").classList.toggle("on", anyAdded());
     $("#reader").textContent = adobeUsed ? "Adobe PDF Extract" : "Excel / CSV reader";
   }
