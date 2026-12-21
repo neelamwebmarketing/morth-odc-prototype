@@ -66,39 +66,83 @@
     }).filter(Boolean);
   }
 
-  async function readPdf(file) {
-    if (!window.pdfjsLib) throw new Error("The PDF reader could not load. Check your internet connection and try again.");
-    window.pdfjsLib.GlobalWorkerOptions.workerSrc = "https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js";
-    var bytes = new Uint8Array(await file.arrayBuffer());
-    var loadingTask = window.pdfjsLib.getDocument({ data: bytes });
-    var pdf = await loadingTask.promise;
-    var pages = [];
-    var totalTextChars = 0;
+  function normalizeAdobeExtraction(payload) {
+    var pageMeta = Array.isArray(payload.pages) ? payload.pages : [];
+    var pageCount = Number(payload.pageCount) || pageMeta.length || 1;
+    var pages = Array.from({ length: pageCount }, function (_, index) {
+      return { number: index + 1, lines: [], text: "", items: [] };
+    });
+    var seen = Object.create(null);
 
-    for (var pageNumber = 1; pageNumber <= pdf.numPages; pageNumber++) {
-      var page = await pdf.getPage(pageNumber);
-      var content = await page.getTextContent();
-      var lines = groupTextItems(content.items || []);
-      var text = lines.join("\n");
-      totalTextChars += text.replace(/\s/g, "").length;
-      var positionedItems = (content.items || []).filter(function (item) {
-        return item && typeof item.str === "string" && item.str.trim();
-      }).map(function (item) {
+    (payload.elements || []).forEach(function (element) {
+      if (!element || typeof element.Text !== "string" || !element.Text.trim()) return;
+      var pageIndex = Number.isInteger(element.Page) ? element.Page : 0;
+      if (!pages[pageIndex]) return;
+      var bounds = Array.isArray(element.Bounds)
+        ? element.Bounds
+        : (element.attributes && Array.isArray(element.attributes.BBox) ? element.attributes.BBox : null);
+      var x = bounds ? Number(bounds[0]) : 0;
+      var y = bounds ? Number(bounds[3]) : 0;
+      var width = bounds ? Math.max(0, Number(bounds[2]) - Number(bounds[0])) : 0;
+      var text = String(element.Text).replace(/\s+/g, " ").trim();
+      var key = pageIndex + "|" + x.toFixed(1) + "|" + y.toFixed(1) + "|" + text;
+      if (seen[key]) return;
+      seen[key] = true;
+      pages[pageIndex].items.push({
+        text: text,
+        x: Number.isFinite(x) ? x : 0,
+        y: Number.isFinite(y) ? y : 0,
+        width: Number.isFinite(width) ? width : 0,
+        path: element.Path || ""
+      });
+    });
+
+    pages.forEach(function (page) {
+      var pdfLikeItems = page.items.map(function (item) {
         return {
-          text: item.str.trim(),
-          x: Number(item.transform && item.transform[4] || 0),
-          y: Number(item.transform && item.transform[5] || 0),
-          width: Number(item.width || 0)
+          str: item.text,
+          width: item.width,
+          transform: [1, 0, 0, 1, item.x, item.y]
         };
       });
-      pages.push({ number: pageNumber, lines: lines, text: text, items: positionedItems });
+      page.lines = groupTextItems(pdfLikeItems);
+      page.text = page.lines.join("\n");
+    });
+
+    var fullText = pages.map(function (page) { return page.text; }).join("\n\n");
+    if (!fullText.replace(/\s/g, "")) {
+      throw new Error("Adobe could not find readable text in this PDF. Check the scan quality or upload a clearer copy.");
     }
 
-    if (!totalTextChars) {
-      throw new Error("We couldn't find selectable text in this PDF. It may be a scanned document. OCR is not enabled yet.");
+    return {
+      pages: pages,
+      pageCount: pageCount,
+      fullText: fullText,
+      provider: payload.provider || "Adobe PDF Extract"
+    };
+  }
+
+  async function readPdf(file) {
+    var response;
+    try {
+      response = await fetch("/api/extract-pdf", {
+        method: "POST",
+        headers: { "Content-Type": "application/pdf" },
+        body: file
+      });
+    } catch (error) {
+      throw new Error("Could not reach the secure PDF extraction service. Check your connection and try again.");
     }
 
-    return { pages: pages, pageCount: pdf.numPages, fullText: pages.map(function (p) { return p.text; }).join("\n\n") };
+    var payload;
+    try { payload = await response.json(); }
+    catch (error) { throw new Error("The PDF extraction service returned an unreadable response."); }
+
+    if (!response.ok) {
+      throw new Error(payload && payload.error ? payload.error : "The PDF extraction service could not read this file.");
+    }
+
+    return normalizeAdobeExtraction(payload);
   }
 
   function cleanNumber(value) {
@@ -802,15 +846,18 @@
   function updateAutoChecks() {
     var reviews = reviewIssues();
     var waiting = ["inv", "pl"].filter(function (k) {
-      return DOCS[k].status === "none" || DOCS[k].status === "error" || DOCS[k].status === "reading" || DOCS[k].status === "workbook";
+      return DOCS[k].status === "none" || DOCS[k].status === "error" || DOCS[k].status === "attached" || DOCS[k].status === "reading" || DOCS[k].status === "workbook";
     }).length;
+    var adobeUsed = ["inv", "pl"].some(function (k) {
+      return DOCS[k].fileType === "pdf" && (DOCS[k].status === "reading" || DOCS[k].status === "read");
+    });
     $("#cVer").textContent = fieldCount();
     $("#cRev").textContent = reviews.length;
     $("#chipRev").classList.toggle("r", reviews.length > 0);
     $("#cWait").textContent = waiting;
     $("#cWaitL").textContent = waiting === 1 ? "awaiting / processing" : "awaiting documents";
     $("#reader").classList.toggle("on", anyAdded());
-    $("#reader").textContent = "Local document reader";
+    $("#reader").textContent = adobeUsed ? "Adobe PDF Extract" : "Excel / CSV reader";
   }
 
   function renderRawPreview(rows) {
