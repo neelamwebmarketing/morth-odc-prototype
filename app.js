@@ -114,10 +114,19 @@
       throw new Error("Adobe could not find readable text in this PDF. Check the scan quality or upload a clearer copy.");
     }
 
+    var tables = Array.isArray(payload.tables) ? payload.tables.map(function (table) {
+      return {
+        name: table.name || "table.csv",
+        page: Number(table.page) || 1,
+        rows: Array.isArray(table.rows) ? table.rows : parseAdobeCsvRows(table.csv || "")
+      };
+    }) : [];
+
     return {
       pages: pages,
       pageCount: pageCount,
       fullText: fullText,
+      tables: tables,
       provider: payload.provider || "Adobe PDF Extract"
     };
   }
@@ -552,7 +561,108 @@
     };
   }
 
+  function parseAdobeCsvRows(csvText) {
+    var rows = [], row = [], field = "", quoted = false;
+    var input = String(csvText || "").replace(/^\\uFEFF/, "");
+    for (var i = 0; i < input.length; i++) {
+      var ch = input[i];
+      if (quoted) {
+        if (ch === '"' && input[i + 1] === '"') { field += '"'; i++; }
+        else if (ch === '"') quoted = false;
+        else field += ch;
+      } else if (ch === '"') {
+        quoted = true;
+      } else if (ch === ",") {
+        row.push(field); field = "";
+      } else if (ch === "\\n" || ch === "\\r") {
+        if (ch === "\\r" && input[i + 1] === "\\n") i++;
+        row.push(field); field = "";
+        if (row.some(function (cell) { return String(cell).trim() !== ""; })) rows.push(row);
+        row = [];
+      } else {
+        field += ch;
+      }
+    }
+    row.push(field);
+    if (row.some(function (cell) { return String(cell).trim() !== ""; })) rows.push(row);
+    return rows;
+  }
+
+  function parsePackingListFromAdobeTables(raw) {
+    var tables = raw && Array.isArray(raw.tables) ? raw.tables : [];
+    for (var t = 0; t < tables.length; t++) {
+      var table = tables[t];
+      var rows = Array.isArray(table.rows) ? table.rows : parseAdobeCsvRows(table.csv);
+      if (!rows.length) continue;
+
+      var header = null;
+      for (var r = 0; r < Math.min(rows.length, 18); r++) {
+        var headerCells = (rows[r] || []).map(function (cell, column) {
+          var previous = r > 0 ? cleanText((rows[r - 1] || [])[column]) : "";
+          return cleanText(previous + " " + cleanText(cell)).toLowerCase();
+        });
+        var indexes = {
+          description: headerCells.findIndex(function (cell) { return /description|goods|cargo|item/.test(cell); }),
+          quantity: headerCells.findIndex(function (cell) { return /quantity|\\bqty\\b/.test(cell); }),
+          unitNet: headerCells.findIndex(function (cell) { return /unit.*(n\\.?\\s*w|net|weight)|(n\\.?\\s*w|net|weight).*unit/.test(cell); }),
+          net: headerCells.findIndex(function (cell) { return /total.*(n\\.?\\s*w|net)|(n\\.?\\s*w|net).*total/.test(cell); }),
+          gross: headerCells.findIndex(function (cell) { return /total.*(g\\.?\\s*w|gross)|(g\\.?\\s*w|gross).*total/.test(cell); }),
+          volume: headerCells.findIndex(function (cell) { return /volume|\\bcbm\\b/.test(cell); })
+        };
+        var score = Object.keys(indexes).filter(function (key) { return indexes[key] >= 0; }).length;
+        if (indexes.description >= 0 && indexes.quantity >= 0 && score >= 4) {
+          header = { index: r, columns: indexes, score: score };
+          break;
+        }
+      }
+      if (!header) continue;
+
+      var items = [], total = null;
+      rows.slice(header.index + 1).forEach(function (cells) {
+        var col = header.columns;
+        var description = cleanText(cells[col.description] || "").replace(/\\s+/g, " ").trim();
+        var quantityText = cleanText(cells[col.quantity] || "").replace(/\\s+/g, " ").trim();
+        var unitNetText = col.unitNet >= 0 ? cells[col.unitNet] : null;
+        var netText = col.net >= 0 ? cells[col.net] : null;
+        var grossText = col.gross >= 0 ? cells[col.gross] : null;
+        var volumeText = col.volume >= 0 ? cells[col.volume] : null;
+        var quantityMatch = quantityText.match(/^([\\d,]+(?:\\.\\d+)?)\\s*(UNITS?|SETS?|PKG|PACKAGES?|COPIES|PCS)?\\b/i);
+        var isTotal = /^TOTAL\\b/i.test(description) || (/^TOTAL\\b/i.test(quantityText));
+        if (isTotal) {
+          var packageMatch = quantityText.match(/([\\d,]+(?:\\.\\d+)?)\\s+PACKAGES?/i) ||
+            description.match(/([\\d,]+(?:\\.\\d+)?)\\s+PACKAGES?/i);
+          total = {
+            page: table.page || 1,
+            packageCount: packageMatch ? num(packageMatch[1]) : null,
+            netWeight: num(netText),
+            grossWeight: num(grossText),
+            volume: num(volumeText)
+          };
+          return;
+        }
+        if (quantityMatch && quantityMatch[2]) {
+          items.push({
+            name: description,
+            quantity: num(quantityMatch[1]),
+            unit: quantityMatch[2].toLowerCase(),
+            unitNetWeight: num(unitNetText),
+            netWeight: num(netText),
+            grossWeight: num(grossText),
+            volume: num(volumeText),
+            page: table.page || 1
+          });
+        } else if (description && items.length) {
+          items[items.length - 1].name = cleanText(items[items.length - 1].name + " " + description);
+        }
+      });
+      if (items.length || total) return { page: table.page || 1, items: items, total: total };
+    }
+    return null;
+  }
+
   function parsePackingListPositioned(raw) {
+    var adobeTable = parsePackingListFromAdobeTables(raw);
+    if (adobeTable && (adobeTable.items.length || adobeTable.total)) return adobeTable;
     var pages = raw.pages || [];
     for (var p = 0; p < pages.length; p++) {
       var page = pages[p];
@@ -567,7 +677,7 @@
       if (!qh) continue;
       var qtyX = qh.x;
       var totals = head.items.filter(function (i) { return /^Total$/i.test(i.text.trim()); }).sort(function (a, b) { return a.x - b.x; });
-      var uh = head.items.find(function (i) { return /^UNIT$/i.test(i.text.trim()) || /UNIT\s+N\.?W\.?T/i.test(i.text); });
+      var uh = head.items.find(function (i) { return /^UNIT$/i.test(i.text.trim()) || /UNIT\\s+N\\.?W\\.?T/i.test(i.text); });
       var nh = head.items.find(function (i) { return /VOLUME/i.test(i.text); });
       var unitX = uh ? uh.x : qtyX + 70;
       var netX = totals[0] ? totals[0].x : unitX + 90;
@@ -576,18 +686,18 @@
       var items = [], total = null;
 
       clusters.slice(hi + 1).forEach(function (c) {
-        var description = c.items.filter(function (i) { return i.x < qtyX - 3; }).map(function (i) { return i.text; }).join(" ").replace(/\s+/g, " ").trim();
-        var quantityText = c.items.filter(function (i) { return i.x >= qtyX - 3 && i.x < unitX - 3; }).map(function (i) { return i.text; }).join(" ").replace(/\s+/g, " ").trim();
+        var description = c.items.filter(function (i) { return i.x < qtyX - 3; }).map(function (i) { return i.text; }).join(" ").replace(/\\s+/g, " ").trim();
+        var quantityText = c.items.filter(function (i) { return i.x >= qtyX - 3 && i.x < unitX - 3; }).map(function (i) { return i.text; }).join(" ").replace(/\\s+/g, " ").trim();
         var unitNet = c.items.filter(function (i) { return i.x >= unitX - 3 && i.x < netX - 3; }).map(function (i) { return i.text; }).join(" ").trim();
         var net = c.items.filter(function (i) { return i.x >= netX - 3 && i.x < grossX - 3; }).map(function (i) { return i.text; }).join(" ").trim();
         var gross = c.items.filter(function (i) { return i.x >= grossX - 3 && i.x < volumeX - 3; }).map(function (i) { return i.text; }).join(" ").trim();
         var volume = c.items.filter(function (i) { return i.x >= volumeX - 3; }).map(function (i) { return i.text; }).join(" ").trim();
-        if (/^TOTAL\b/i.test(description)) {
-          var pc = quantityText.match(/([\d,]+)\s+PACKAGES?/i);
+        if (/^TOTAL\\b/i.test(description)) {
+          var pc = quantityText.match(/([\\d,]+)\\s+PACKAGES?/i);
           total = { page: page.number, packageCount: pc ? num(pc[1]) : null, netWeight: num(net), grossWeight: num(gross), volume: num(volume) };
           return;
         }
-        var qm = quantityText.match(/^([\d,]+)\s*(UNITS?|SETS?|PKG|PACKAGES?|COPIES|PCS)\b/i);
+        var qm = quantityText.match(/^([\\d,]+)\\s*(UNITS?|SETS?|PKG|PACKAGES?|COPIES|PCS)\\b/i);
         if (qm) {
           items.push({
             name: description, quantity: num(qm[1]), unit: qm[2].toLowerCase(),
