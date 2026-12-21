@@ -630,15 +630,55 @@
     ];
   }
 
+  function getDimensionRows(data) {
+    var d = data || (isRead(DOCS.pl) ? DOCS.pl.data : {});
+    return d.type === "pdf" ? (d.cargoLines || d.items || []) : (d.packages || []);
+  }
+
+  function getRowDimensions(row) {
+    if (!row) return null;
+    var dims = row.dimensions || row;
+    if (dims.lengthM == null || dims.widthM == null || dims.heightM == null) return null;
+    return { lengthM: Number(dims.lengthM), widthM: Number(dims.widthM), heightM: Number(dims.heightM) };
+  }
+
+  function dimensionSummary(data) {
+    var d = data || {};
+    var rows = getDimensionRows(d);
+    var present = rows.filter(function (row) { return !!getRowDimensions(row); });
+    if (!rows.length && d.dimensions && d.dimensions.value) {
+      return { field: d.dimensions, status: { kind: "extracted", label: "Extracted" }, complete: true, present: 0, total: 0 };
+    }
+    if (!rows.length) {
+      return { field: null, status: { kind: "miss", label: "Not found" }, complete: false, present: 0, total: 0 };
+    }
+    var makerAdded = present.some(function (row) {
+      return row.dimensionSource === "maker" || (row.dimensions && row.dimensions.source === "maker");
+    });
+    var allPresent = present.length === rows.length;
+    return {
+      field: present.length ? {
+        value: "Dimensions available for " + present.length + " of " + rows.length + (d.type === "pdf" ? " cargo lines" : " rows"),
+        source: makerAdded ? "maker" : "document"
+      } : null,
+      status: makerAdded
+        ? { kind: allPresent ? "manual" : "prov", label: allPresent ? "Added by Maker" : "Partial · Maker added" }
+        : { kind: allPresent ? "extracted" : (present.length ? "prov" : "miss"), label: allPresent ? "Extracted" : (present.length ? "Partial" : "Not found") },
+      complete: allPresent,
+      present: present.length,
+      total: rows.length
+    };
+  }
+
   function packingFieldList() {
     var d = isRead(DOCS.pl) ? DOCS.pl.data : {};
-    var dimensions = d.dimensions || (d.packages && d.packages.length && d.packages.every(function (p) { return p.lengthM != null && p.widthM != null && p.heightM != null; }) ? { value: "Dimensions present for " + d.packages.length + " rows" } : null);
+    var dimensions = dimensionSummary(d);
     return [
-      { label: "Packages", helper: "Count of pieces", field: d.packageCount, required: true },
-      { label: "Size per package", helper: "Length × breadth × height · stored in metres", field: dimensions, required: true },
+      { label: "Packages", helper: "Count of pieces", field: d.packageCount, required: false },
+      { label: "Size per package", helper: "Length × breadth × height · stored in metres", field: dimensions.field, required: false, status: dimensions.status },
       { label: "Volume", helper: "Per package and total · m³ · if on the sheet", field: d.volume, required: false, status: d.volume ? { kind: "declared", label: "Declared" } : { kind: "miss", label: "Not stated" } },
-      { label: "Net weight", helper: "Per package and total · kg", field: d.netWeight, required: true },
-      { label: "Gross weight", helper: "Per package and total · kg · declared, not measured", field: d.grossWeight, required: true }
+      { label: "Net weight", helper: "Per package and total · kg", field: d.netWeight, required: false },
+      { label: "Gross weight", helper: "Per package and total · kg · declared, not measured", field: d.grossWeight, required: false }
     ];
   }
 
@@ -675,7 +715,7 @@
       body = '<div class="s1-file-row ' + (doc.status === "error" ? "error" : (doc.status === "read" ? "success" : "reading")) + '"><span class="s1-file-type">' + escapeHtml(ext) + '</span><span class="s1-file-copy"><b>' + escapeHtml(doc.name) + '</b><small>' + detail + '</small></span><span class="s1-file-actions">' +
         (doc.status === "read" && doc.fileType === "pdf" ? '<button class="link" type="button" data-source="' + key + '" data-page="1">View</button>' : "") +
         (doc.status === "workbook" ? '<button class="link" type="button" data-open-view="worksheet">Select sheet</button>' : "") +
-        (doc.status === "error" ? '<button class="link" type="button" data-pick="' + key + '">Replace</button>' : "") +
+        (doc.status === "read" || doc.status === "error" ? '<button class="link" type="button" data-pick="' + key + '">Replace</button>' : "") +
         '<button class="link" type="button" data-remove="' + key + '">Remove</button></span></div>';
     }
     return '<section class="s1-doc-card"><div class="s1-doc-heading"><h3>' + escapeHtml(doc.label) + '</h3></div>' + body + '<p class="s1-doc-helper">' + helper + '</p></section>';
@@ -842,11 +882,14 @@
     return options.map(function (v) { return '<option value="' + escapeHtml(v) + '"' + (v === selected ? " selected" : "") + '>' + escapeHtml(v || "Choose unit") + '</option>'; }).join("");
   }
   function mappingValid() {
-    var required = ["length", "width", "height", "netWeight", "grossWeight"];
     var fields = s1.mapping.map(function (m) { return m.field; });
     var unique = fields.filter(function (f) { return f !== "ignore" && f !== "quantity"; }).every(function (f, i, a) { return a.indexOf(f) === i; });
-    return unique && required.every(function (f) { return fields.indexOf(f) >= 0; }) &&
-      s1.mapping.every(function (m) { return !["length", "width", "height", "netWeight", "unitNetWeight", "grossWeight"].includes(m.field) || !!m.unit; });
+    var hasRecognisedField = fields.some(function (field) { return field !== "ignore"; });
+    var unitsConfirmed = s1.mapping.every(function (m) {
+      return !["length", "width", "height", "netWeight", "unitNetWeight", "grossWeight"].includes(m.field) || !!m.unit;
+    });
+    // Missing columns are allowed. Any field that is mapped still needs an explicit unit.
+    return s1.mapping.length > 0 && hasRecognisedField && unique && unitsConfirmed;
   }
   function renderWorksheet() {
     var names = s1.workbook.SheetNames;
@@ -962,7 +1005,14 @@
     } else {
       html += '<section class="s1-panel"><div class="s1-panel-head"><div><h2>Review packing-list cargo lines</h2><p>This PDF groups quantities by cargo line. It does not identify each package separately.</p></div><span class="s1-sample-chip">PDF · ' + (data.cargoLines || []).length + ' cargo lines</span></div>';
       html += renderCargoLines(data.cargoLines || []);
-      html += '<div class="s1-inline-alert warning"><b>Package-level dimensions not found</b><p>The PDF provides item quantities, weights and volume by cargo line, but no length, breadth or height for each package. The app will not invent dimensions or expand grouped quantities into separate package records.</p></div></section>';
+      html += '<div class="s1-inline-alert warning"><b>Package-level dimensions not found</b><p>The PDF provides item quantities, weights and volume by cargo line, but no length, breadth or height for each package. The app will not invent dimensions or expand grouped quantities into separate package records.</p><button class="link" type="button" data-update-dimensions>Update dimensions</button><div class="s1-dimension-editor-host"></div></div></section>';
+    }
+    var dimensionsState = dimensionSummary(data);
+    if (!dimensionsState.complete) {
+      var dimensionCopy = dimensionsState.present
+        ? "Dimensions are available for " + dimensionsState.present + " of " + dimensionsState.total + " package rows. Add the remaining values when available."
+        : "Some or all package dimensions were not found. You can add them now or leave them missing and continue.";
+      html += '<section class="s1-inline-alert warning s1-dimension-update"><b>Package dimensions are not available in full</b><p>' + escapeHtml(dimensionCopy) + ' Missing dimensions do not block Stage 1.</p><button class="link" type="button" data-update-dimensions>Update dimensions</button><div class="s1-dimension-editor-host"></div></section>';
     }
     html += '<div class="s1-total-cards">' + totalCard("Packages", data.packageCount && data.packageCount.value || "Not found", "Declared total") +
       totalCard("Net weight", data.netWeight && data.netWeight.value || "Not found", "Declared total") +
@@ -1021,14 +1071,10 @@
   function findBlockers() {
     var errors = [];
     if (!isRead(DOCS.inv)) errors.push("Upload and read the commercial invoice.");
-    else {
-      invoiceFieldList().forEach(function (f) { if (f.required && (!f.field || !f.field.value)) errors.push(f.label + " is required but was not found in the invoice."); });
-    }
     if (!isRead(DOCS.pl)) errors.push("Upload and read the packing list.");
-    else {
-      packingFieldList().forEach(function (f) { if (f.required && (!f.field || !f.field.value)) errors.push(f.label + " is required but was not found in the packing list."); });
-      (DOCS.pl.data.hardStops || []).forEach(function (e) { errors.push(e); });
-    }
+    // Missing extracted fields are visible and editable, but do not block Cargo Scope.
+    // Only an actual validation hard stop, such as net weight above gross weight, blocks continuation.
+    if (isRead(DOCS.pl)) (DOCS.pl.data.hardStops || []).forEach(function (e) { errors.push(e); });
     return errors;
   }
   function reviewIssues() {
@@ -1058,13 +1104,23 @@
     html += '<section class="s1-source-rule"><b>Each value has one source</b><p>Cargo value comes from the invoice only. Package size and weight come from the packing list only. Any invoice weight is reference-only; it never fills a packing-list weight field.</p></section>';
     if (isRead(DOCS.inv)) {
       var inv = DOCS.inv.data.fields || {};
-      if (!inv.buyer) html += '<div class="s1-inline-alert warning"><b>Buyer not found in invoice</b><p>A consignee or notify party is not automatically treated as the buyer. You can update this field manually or leave it for later.</p></div>';
-      html += renderSourceTable("From the invoice", "Who is trading, on what terms, and what the cargo is worth.", invoiceFieldList(), "inv");
+      html += renderSourceTable("From the commercial invoice", "Seller, buyer, trade terms, cargo description and cargo value.", invoiceFieldList(), "inv");
+      var missingInvoiceFields = ["buyer", "tradeType", "hsnCode"].filter(function (field) { return !inv[field] || !inv[field].value; });
+      if (missingInvoiceFields.length) {
+        html += '<section class="s1-inline-alert warning"><b>' + missingInvoiceFields.length + ' invoice value' + (missingInvoiceFields.length === 1 ? '' : 's') + ' were not found</b><p>Buyer, Trade type and HSN can be updated now or later from a supporting document. You can leave them as Not found and continue.</p></section>';
+      }
     }
     if (isRead(DOCS.pl)) {
       html += renderSourceTable("From the packing list", "How many pieces, how big each one is, and how heavy.", packingFieldList(), "pl");
       if (DOCS.pl.data.cargoLines && DOCS.pl.data.cargoLines.length) {
-        html += '<section class="card s1-source-card"><div class="s1-source-head"><div><h2>Packing-list cargo lines</h2><p>Grouped lines are shown as printed. Quantity is not expanded into separate package records.</p></div><button class="link" type="button" data-open-view="packages">Review lines</button></div>' + renderCargoLines(DOCS.pl.data.cargoLines) + '</section>';
+        html += '<section class="card s1-source-card"><div class="s1-source-head"><div><h2>Cargo lines from the packing list</h2><p>' + DOCS.pl.data.cargoLines.length + ' grouped lines · quantities remain as printed and are not expanded into individual packages.</p></div></div>' + renderCargoLines(DOCS.pl.data.cargoLines) + '</section>';
+      }
+      var dimensionsState = dimensionSummary(DOCS.pl.data);
+      if (!dimensionsState.complete) {
+        var dimensionCopy = dimensionsState.present
+          ? "Dimensions are available for " + dimensionsState.present + " of " + dimensionsState.total + " cargo rows. Add the remaining values from an OEM drawing or supporting document."
+          : "The packing list does not provide length, breadth and height per package. Add them from an OEM drawing or supporting document when available.";
+        html += '<section class="s1-inline-alert warning s1-dimension-update"><b>Package dimensions are not available in full</b><p>' + escapeHtml(dimensionCopy) + ' Missing dimensions do not block Cargo Scope; engineering checks that depend on them remain unavailable until supplied.</p><button class="link" type="button" data-update-dimensions>Update dimensions</button><div class="s1-dimension-editor-host"></div></section>';
       }
     }
     $("#s1Content").innerHTML = html;
@@ -1119,7 +1175,7 @@
       var unit = ["length", "width", "height", "netWeight", "grossWeight", "volume"].includes(m.field) ? '<select class="s1-map-select unit" data-map-unit="' + i + '">' + unitOptions(m.field, m.unit) + '</select>' : '<span class="s1-map-dash">—</span>';
       html += '<div class="s1-map-row' + (m.field === "ignore" ? " ignored" : "") + '"><div class="s1-map-source"><b>' + escapeHtml(m.label) + '</b><small>Column ' + (m.index + 1) + '</small></div><div><select class="s1-map-select" data-map-field="' + i + '"' + (m.locked ? " disabled" : "") + '>' + mappingOptions(m.field) + '</select></div><div>' + unit + '</div><div>' + (m.locked ? pill("miss", "Ignored") : pill(m.suggested ? "prov" : "miss", m.suggested ? "Suggested" : "Unmatched")) + '</div></div>';
     });
-    html += '</div><div class="s1-note info"><b>Confirm the matches once</b><p>Dimensions are stored in metres and weights in kilograms. A column we cannot match stays ignored. We never guess a unit. Value or price columns are ignored; cargo value comes from the invoice.</p></div></section>';
+    html += '</div><div class="s1-note info"><b>Confirm the matches once</b><p>Map the columns you can identify. Unmatched fields can be added by the Maker later and do not block this step. Dimensions are stored in metres and weights in kilograms. We never guess a unit. Value and price columns are ignored.</p></div></section>';
     $("#s1Content").innerHTML = html;
     $("#s1Rail").innerHTML = '<section class="rc"><h3 class="blue">Before you continue</h3><p>Check that each sheet heading points to the correct cargo field. Correct any suggested match that is wrong.</p></section><section class="rc"><h3 class="mut">Unit rules</h3><p>Confirm mm, cm or m for dimensions and kg or tonnes for weights. Do not infer a missing unit.</p></section><section class="rc"><h3 class="mut">Ignored from packing list</h3><p>Any value or price column is ignored. Cargo value comes from the commercial invoice.</p></section>';
   }
@@ -1133,14 +1189,27 @@
     if (screen === "upload") {
       renderUpload();
       var blockers = hardBlockers(), reviews = reviewIssues();
-      disabled = blockers.length > 0;
-      hint = blockers.length ? "Add and read both documents, and correct any hard-stop validation errors." : (reviews.length ? "Some values need review. You can continue and carry these statuses forward." : "Both documents have been read. Continue to Stage 2.");
+      var pdfReviewReady = bothRead() && DOCS.pl.fileType === "pdf";
+      if (pdfReviewReady) {
+        subtitle = "Both documents have been read. Review extracted values, their sources and the grouped cargo lines. Missing values can be updated now or later.";
+        action = "totals";
+        label = "Continue to totals";
+        disabled = blockers.length > 0;
+        hint = blockers.length
+          ? "Resolve the hard-stop validation issue before continuing."
+          : (reviews.length ? "Review items are shown above. Missing fields do not block continuing to totals." : "Both documents are read. Continue to totals.");
+      } else {
+        disabled = blockers.length > 0;
+        hint = blockers.length ? "Add and read both documents before continuing." : "Add both documents to continue.";
+        if (isRead(DOCS.inv) && !isRead(DOCS.pl)) subtitle = "The commercial invoice has been read. Add the packing list to complete Cargo Scope.";
+        else if (isRead(DOCS.pl) && !isRead(DOCS.inv)) subtitle = "The packing list has been read. Add the commercial invoice to complete Cargo Scope.";
+      }
     } else if (screen === "worksheet") {
       title = "Select packing-list worksheet"; subtitle = "Choose the worksheet with the cargo rows. We will match its columns before reading the data.";
       renderWorksheet(); action = "mapping"; label = "Continue to column matching"; disabled = !s1.sheetName; hint = "Select the worksheet with the cargo rows."; backLabel = "Back to uploads";
     } else if (screen === "mapping") {
       title = "Match packing-list columns"; subtitle = "Check the suggested matches and confirm the unit for each column before reading package rows.";
-      renderMapping(); action = "confirm-mapping"; label = "Confirm matches"; disabled = !mappingValid(); hint = disabled ? "Map the required dimensions and weights, then confirm each unit." : "Confirm the suggested field and unit matches."; backLabel = "Back to worksheet";
+      renderMapping(); action = "confirm-mapping"; label = "Confirm matches"; disabled = !mappingValid(); hint = disabled ? "Map at least one column and confirm units for any measurement fields you matched." : "Confirm the suggested field and unit matches. Missing columns can be added later."; backLabel = "Back to worksheet";
     } else if (screen === "packages") {
       title = "Review package rows"; subtitle = "Check the dimensions and weights read from the packing list. A PDF may show grouped cargo lines instead of individual packages.";
       renderPackageView(); action = "totals"; label = "Continue to totals"; disabled = !isRead(DOCS.pl); hint = "Review imported rows and source totals."; backLabel = DOCS.pl.fileType === "pdf" ? "Back to documents" : "Back to column matches";
@@ -1215,7 +1284,8 @@
         var parsedPL = derivePdfPacking(raw, fallback);
         parsedPL.cargoLines = parsedPL.items;
         doc.data = parsedPL; doc.status = "read";
-        s1.screen = "packages";
+        // PDF upload returns to the source-separated Stage 1 review; Excel keeps its worksheet workflow.
+        s1.screen = "upload";
       }
       renderStage1();
     } catch (error) {
@@ -1368,8 +1438,80 @@
     if (s1.screen === "worksheet") s1.screen = "upload";
     else if (s1.screen === "mapping") s1.screen = s1.workbook && s1.workbook.SheetNames.length > 1 ? "worksheet" : "upload";
     else if (s1.screen === "packages") s1.screen = DOCS.pl.fileType === "pdf" ? "upload" : "mapping";
-    else if (s1.screen === "totals") s1.screen = "packages";
+    else if (s1.screen === "totals") s1.screen = DOCS.pl.fileType === "pdf" ? "upload" : "packages";
     renderStage1();
+  }
+
+  function openDimensionsEditor(button) {
+    if (!isRead(DOCS.pl)) return;
+    var card = button.closest(".s1-dimension-update") || button.closest(".s1-inline-alert");
+    var host = card && card.querySelector(".s1-dimension-editor-host");
+    var rows = getDimensionRows(DOCS.pl.data);
+    if (!host) return;
+    if (!rows.length) {
+      host.innerHTML = '<p class="s1-muted">No cargo lines or package rows were found to attach dimensions to.</p>';
+      return;
+    }
+    var options = rows.map(function (row, index) {
+      var label = DOCS.pl.data.type === "pdf"
+        ? (row.name || "Cargo line " + (index + 1)) + (row.quantity != null ? " · " + fmt(row.quantity, 0) + " " + (row.unit || "packages") : "")
+        : (row.packageNo || row.description || "Package row " + (index + 1));
+      return '<option value="' + index + '">' + escapeHtml(label) + '</option>';
+    }).join("");
+    host.innerHTML = '<div class="s1-dimension-editor">' +
+      '<label class="s1-dimension-select">Cargo line / package row<select class="s1-inline-input" data-dimension-row>' + options + '</select></label>' +
+      '<div class="s1-dimension-grid">' +
+        '<label class="s1-dimension-field">Length<input class="s1-inline-input" type="number" min="0.001" step="0.001" data-dim-field="length" placeholder="0.00"></label>' +
+        '<label class="s1-dimension-field">Breadth<input class="s1-inline-input" type="number" min="0.001" step="0.001" data-dim-field="width" placeholder="0.00"></label>' +
+        '<label class="s1-dimension-field">Height<input class="s1-inline-input" type="number" min="0.001" step="0.001" data-dim-field="height" placeholder="0.00"></label>' +
+      '</div>' +
+      '<label class="s1-dimension-select">Unit for all three dimensions<select class="s1-inline-input" data-dim-unit><option value="m">Metres (m)</option><option value="cm">Centimetres (cm)</option><option value="mm">Millimetres (mm)</option></select></label>' +
+      '<label class="s1-dimension-confirm"><input type="checkbox" data-dim-confirm><span>I confirm these dimensions apply to every package represented by this line or row.</span></label>' +
+      '<div class="s1-dimension-footer"><button type="button" class="btn pri mini" data-save-dimensions>Save dimensions</button><button type="button" class="btn sec mini" data-cancel-dimensions>Cancel</button></div>' +
+      '<p class="s1-muted">Values are stored in metres and marked as added by the Maker. For a grouped line, confirm the dimensions are the same for every package in that group.</p>' +
+      '</div>';
+    host.hidden = false;
+    var fill = function () {
+      var index = Number(host.querySelector("[data-dimension-row]").value);
+      var row = rows[index], dims = row && (row.dimensions || row);
+      ["length", "width", "height"].forEach(function (key) {
+        var val = dims && dims[key + "M"];
+        var input = host.querySelector('[data-dim-field="' + key + '"]');
+        if (input) input.value = val == null ? "" : String(val);
+      });
+      var confirm = host.querySelector("[data-dim-confirm]");
+      if (confirm) confirm.checked = false;
+    };
+    host.querySelector("[data-dimension-row]").addEventListener("change", fill);
+    fill();
+  }
+
+  function savePackageDimensions(button) {
+    if (!isRead(DOCS.pl)) return;
+    var editor = button.closest(".s1-dimension-editor");
+    if (!editor) return;
+    var rows = getDimensionRows(DOCS.pl.data);
+    var row = rows[Number(editor.querySelector("[data-dimension-row]").value)];
+    if (!row) return;
+    if (!editor.querySelector("[data-dim-confirm]").checked) {
+      showToast("Confirm that these dimensions apply to every package in the selected line or row.");
+      return;
+    }
+    var unit = editor.querySelector("[data-dim-unit]").value;
+    var length = convertM(editor.querySelector('[data-dim-field="length"]').value, unit);
+    var width = convertM(editor.querySelector('[data-dim-field="width"]').value, unit);
+    var height = convertM(editor.querySelector('[data-dim-field="height"]').value, unit);
+    if ([length, width, height].some(function (value) { return value == null || value <= 0; })) {
+      showToast("Enter a positive length, breadth and height.");
+      return;
+    }
+    var dimensions = { lengthM: length, widthM: width, heightM: height, source: "maker", appliesToGroup: true };
+    if (DOCS.pl.data.type === "pdf") row.dimensions = dimensions;
+    else {
+      row.lengthM = length; row.widthM = width; row.heightM = height; row.dimensionSource = "maker";
+    }
+    renderStage1();
+    showToast("Dimensions added by the Maker. Original document values remain unchanged.");
   }
 
   function openInvoiceFieldEditor(field, button) {
@@ -1423,9 +1565,18 @@
     var site = target.closest("[data-site]");
     var movement = target.closest("[data-movement]");
     var updateField = target.closest("[data-update-field]");
+    var updateDimensions = target.closest("[data-update-dimensions]");
+    var saveDimensions = target.closest("[data-save-dimensions]");
+    var cancelDimensions = target.closest("[data-cancel-dimensions]");
     var saveField = target.closest("[data-save-field]");
     var cancelField = target.closest("[data-cancel-field]");
     if (updateField) openInvoiceFieldEditor(updateField.dataset.updateField, updateField);
+    if (updateDimensions) openDimensionsEditor(updateDimensions);
+    if (saveDimensions) savePackageDimensions(saveDimensions);
+    if (cancelDimensions) {
+      var dimensionHost = cancelDimensions.closest(".s1-dimension-editor-host");
+      if (dimensionHost) dimensionHost.innerHTML = "";
+    }
     if (saveField) saveInvoiceField(saveField.dataset.saveField, saveField);
     if (cancelField) renderStage1();
     if (pick) $("#f-" + pick.dataset.pick).click();
