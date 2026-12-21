@@ -127,7 +127,7 @@ module.exports = async function handler(req, res) {
     const elements = Array.isArray(structured.elements) ? structured.elements : [];
     const pages = Array.isArray(structured.pages) ? structured.pages : [];
     const tableElements = elements.filter((element) =>
-      String(element.Path || "").split("/").some((part) => /^Table(?:\\[|$)/i.test(part))
+      String(element.Path || "").split("/").some((part) => part === "Table" || part.startsWith("Table["))
     );
     const csvEntries = zip.getEntries().filter((entry) => {
       const parts = entry.entryName.toLowerCase().split("/");
