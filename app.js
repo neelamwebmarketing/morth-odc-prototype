@@ -1223,7 +1223,7 @@
     $("#cWait").textContent = waiting;
     $("#cWaitL").textContent = waiting === 1 ? "awaiting / processing" : "awaiting documents";
     $("#reader").classList.toggle("on", anyAdded());
-    $("#reader").textContent = "Local document reader";
+    $("#reader").textContent = adobeUsed ? "Adobe PDF Extract" : "Excel / CSV reader";
   }
 
 
