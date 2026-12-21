@@ -759,3 +759,21 @@ body:has(#stage1:not([hidden])) #s1Footer .hint{margin-right:auto}
   body:has(#stage1:not([hidden])) #s1Footer .hint{flex-basis:100%}
   body:has(#stage1:not([hidden])) #s1Footer .btn{flex:1}
 }
+
+/* Stage 1 · optional package-dimension updates */
+.s1-dimension-update{display:grid;gap:8px}
+.s1-dimension-update>button{justify-self:start}
+.s1-dimension-editor-host{min-width:0}
+.s1-dimension-editor{display:grid;gap:12px;padding:14px;border:1px solid #dfe2e9;border-radius:8px;background:#fff}
+.s1-dimension-select,.s1-dimension-field{display:grid;gap:5px;font-size:11px;font-weight:600;color:var(--ink)}
+.s1-dimension-select{max-width:460px}
+.s1-dimension-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}
+.s1-dimension-grid input,.s1-dimension-select select{height:36px}
+.s1-dimension-confirm{display:flex;align-items:flex-start;gap:8px;font-size:11px;line-height:1.45;color:var(--ink)}
+.s1-dimension-confirm input{width:16px;height:16px;flex:none;accent-color:var(--blue);margin-top:1px}
+.s1-dimension-footer{display:flex;align-items:center;gap:8px}
+.s1-dimension-inline{display:block;margin-top:4px;font-size:10px;font-weight:500;color:var(--ok);line-height:1.4}
+@media(max-width:640px){
+  .s1-dimension-grid{grid-template-columns:1fr}
+  .s1-dimension-footer .btn{flex:0 1 auto}
+}
