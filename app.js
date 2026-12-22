@@ -1150,7 +1150,7 @@
 
   function renderUploadView() {
     var html = '<div class="s1-doc-grid">' + renderFileCard("inv") + renderFileCard("pl") + '</div>';
-    html += '<section class="s1-source-rule"><b>Each value has one source</b><p>Cargo value comes from the invoice only. Package size and weight come from the packing list only. Any invoice weight is reference-only; it never fills a packing-list weight field.</p></section>';
+    html += '<p class="s1-source-note">Each value has one source: cargo value from the invoice, package size and weight from the packing list.</p>';
     var invoice = isRead(DOCS.inv) ? DOCS.inv.data : null;
     if (invoice && invoice.fields && !invoice.fields.buyer) {
       html += '<div class="s1-inline-alert warning"><b>Buyer not found in invoice</b><p>The document shows a consignee and a notify party. Neither is automatically treated as the buyer.</p></div>';
@@ -1210,6 +1210,8 @@
     $("#cVer").textContent = fieldCount();
     $("#cRev").textContent = reviews.length;
     $("#chipRev").classList.toggle("r", reviews.length > 0);
+    $("#chipRev").hidden = reviews.length === 0;
+    $("#chipWait").hidden = waiting === 0;
     $("#cWait").textContent = waiting;
     $("#cWaitL").textContent = waiting === 1 ? "awaiting / processing" : "awaiting documents";
     var adobeUsed = ["inv", "pl"].some(function (k) {
@@ -1345,7 +1347,7 @@
     });
     html += '</div><div class="s1-note info"><b>Confirm the matches once</b><p>Lengths are stored in metres; net and gross weights in kilograms. A column we cannot match stays ignored. We never guess a missing unit. Value and price columns are ignored.</p></div></section>';
     $("#s1Content").innerHTML = html;
-    $("#s1Rail").innerHTML = '<section class="rc"><h3 class="blue">Before you continue</h3><p>Compare the original sheet heading with the field it maps to. Correct any suggested match that is wrong.</p></section><section class="rc"><h3 class="mut">Unit rules</h3><p>Confirm mm, cm or m for dimensions and kg or tonnes for weights. Do not infer missing units.</p></section><section class="rc"><h3 class="mut">Ignored from packing list</h3><p>Any value, price or amount column is ignored. Cargo value comes from the commercial invoice.</p></section>';
+    $("#s1Rail").innerHTML = '<section class="rc"><h3 class="mut">Before you continue</h3><p>Compare the original sheet heading with the field it maps to. Correct any suggested match that is wrong.</p></section><section class="rc"><h3 class="mut">Unit rules</h3><p>Confirm mm, cm or m for dimensions and kg or tonnes for weights. Do not infer missing units.</p></section><section class="rc"><h3 class="mut">Ignored from packing list</h3><p>Any value, price or amount column is ignored. Cargo value comes from the commercial invoice.</p></section>';
   }
 
   function getMapped(field) { return s1.mapping.find(function (m) { return m.field === field; }) || null; }
@@ -1469,7 +1471,7 @@
       totalCard("Gross weight", data.grossWeight && data.grossWeight.value || "Not found", "Declared total") +
       totalCard("Volume", data.volume && data.volume.value || "Not stated", "Optional if on the sheet") + '</div>';
     $("#s1Content").innerHTML = html;
-    $("#s1Rail").innerHTML = '<section class="rc"><h3 class="mut">Invoice values</h3><p>Seller, buyer, Incoterm and cargo value are on the documents screen.</p><button class="link" type="button" data-open-view="upload">Review invoice values</button></section><section class="rc"><h3 class="blue">Review the source rows</h3><p>Compare the package count, dimensions and weights with the uploaded packing list.</p></section><section class="rc"><h3 class="mut">Do not assume package structure</h3><p>A line with quantity 48 is kept as a grouped line. It is not automatically expanded into 48 separate packages.</p></section>';
+    $("#s1Rail").innerHTML = '<section class="rc"><h3 class="mut">Invoice values</h3><p>Seller, buyer, Incoterm and cargo value are on the documents screen.</p><button class="link" type="button" data-open-view="upload">Review invoice values</button></section><section class="rc"><h3 class="mut">Check the package rows</h3><p>Compare the count, sizes and weights with your packing list.</p></section><section class="rc"><h3 class="mut">One line can be many packages</h3><p>If a line says quantity 48, we keep it as one line. We do not split it into 48 packages.</p></section>';
   }
   function renderCargoLines(lines) {
     var html = '<div class="s1-table-wrap"><table class="s1-data-table"><thead><tr><th>CARGO LINE</th><th>QTY</th><th>UNIT NET WT</th><th>TOTAL NET WT</th><th>TOTAL GROSS WT</th><th>VOLUME</th><th>SOURCE</th></tr></thead><tbody>';
@@ -1519,7 +1521,7 @@
     }
     html += '<section class="s1-two-notes"><div><b>Keep both values</b><p>The source total and row total remain in the audit trail. Do not overwrite either value silently.</p></div><div><b>Hard stop</b><p>Net weight greater than gross weight on any package or in the total must be fixed before continuing.</p></div></section>';
     $("#s1Content").innerHTML = html;
-    $("#s1Rail").innerHTML = '<section class="rc"><h3 class="mut">Invoice values</h3><p>Seller, buyer, Incoterm and cargo value are on the documents screen.</p><button class="link" type="button" data-open-view="upload">Review invoice values</button></section><section class="rc"><h3 class="blue">Before you continue</h3><p>Review any difference between the document total and the sum of its rows. If they match, continue to the next stage.</p></section><section class="rc"><h3 class="mut">Not an external check</h3><p>This compares a document total with its own rows. It does not verify values with a government or third-party source.</p></section>';
+    $("#s1Rail").innerHTML = '<section class="rc"><h3 class="mut">Invoice values</h3><p>Seller, buyer, Incoterm and cargo value are on the documents screen.</p><button class="link" type="button" data-open-view="upload">Review invoice values</button></section><section class="rc"><h3 class="mut">Before you continue</h3><p>Review any difference between the document total and the sum of its rows. If they match, continue to the next stage.</p></section><section class="rc"><h3 class="mut">Not an external check</h3><p>This compares a document total with its own rows. It does not verify values with a government or third-party source.</p></section>';
   }
 
   function findBlockers() {
@@ -1572,7 +1574,7 @@
       $("#s1Rail").innerHTML = "";
       return;
     }
-    html += '<section class="s1-source-rule"><b>Each value has one source</b><p>Cargo value comes from the invoice only. Package size and weight come from the packing list only. Any invoice weight is reference-only; it never fills a packing-list weight field.</p></section>';
+    html += '<p class="s1-source-note">Each value has one source: cargo value from the invoice, package size and weight from the packing list.</p>';
     if (isRead(DOCS.inv)) {
       var inv = DOCS.inv.data.fields || {};
       html += renderSourceTable("From the commercial invoice", "Seller, buyer, trade terms, cargo description and cargo value.", invoiceFieldList(), "inv");
@@ -1599,10 +1601,7 @@
     if (DOCS.pl.status === "workbook") todo.push("Select the worksheet and match its columns");
     todo = todo.concat(reviewIssues());
     $("#s1Rail").innerHTML =
-      '<section class="rc"><h3 class="blue">Start here</h3><p>Check the values we read from both documents. If one is not found or looks wrong, update it, or upload the right document.</p></section>' +
-      '<section class="rc"><h3 class="amber"><i></i>To do · ' + todo.length + '</h3>' + (todo.length ? todo.map(function (v) { return '<p class="todo">' + escapeHtml(v) + '</p>'; }).join("") : '<p>Both documents have been read. Check the values before continuing.</p>') + '</section>' +
-      '<section class="rc"><h3 class="mut">Rules for this step</h3><p>Invoice and packing-list values stay separate. Ignore price or value columns in the packing list. Do not guess units or missing package dimensions.</p></section>' +
-      '<section class="rc"><h3 class="mut">Next stage</h3><p class="strong">Stage 2 · Commerce &amp; movement</p></section>';
+      '<section class="rc"><h3 class="amber"><i></i>' + (todo.length ? 'To do · ' + todo.length : 'Nothing to fix') + '</h3>' + (todo.length ? todo.map(function (v) { return '<p class="todo">' + escapeHtml(v) + '</p>'; }).join("") : '<p>Check the values, then continue. Update any value that looks wrong.</p>') + '</section>';
   }
 
   function fieldCount() {
@@ -1620,6 +1619,8 @@
     var reviewTotal = reviewIssues().length + (isRead(DOCS.pl) ? totalMismatches(DOCS.pl.data).length : 0);
     $("#cRev").textContent = reviewTotal;
     $("#chipRev").classList.toggle("r", reviewTotal > 0);
+    $("#chipRev").hidden = reviewTotal === 0;
+    $("#chipWait").hidden = waiting === 0;
     $("#cWait").textContent = waiting;
     $("#cWaitL").textContent = waiting === 1 ? "awaiting / processing" : "awaiting documents";
     var adobeUsed = ["inv", "pl"].some(function (k) {
@@ -1650,7 +1651,7 @@
     });
     html += '</div><div class="s1-note info"><b>Confirm the matches once</b><p>Map the columns you can identify. Unmatched fields can be added by the Maker later and do not block this step. Dimensions are stored in metres and weights in kilograms. We never guess a unit. Value and price columns are ignored.</p></div></section>';
     $("#s1Content").innerHTML = html;
-    $("#s1Rail").innerHTML = '<section class="rc"><h3 class="blue">Before you continue</h3><p>Check that each sheet heading points to the correct cargo field. Correct any suggested match that is wrong.</p></section><section class="rc"><h3 class="mut">Unit rules</h3><p>Confirm mm, cm or m for dimensions and kg or tonnes for weights. Do not infer a missing unit.</p></section><section class="rc"><h3 class="mut">Ignored from packing list</h3><p>Any value or price column is ignored. Cargo value comes from the commercial invoice.</p></section>';
+    $("#s1Rail").innerHTML = '<section class="rc"><h3 class="mut">Before you continue</h3><p>Check that each sheet heading points to the correct cargo field. Correct any suggested match that is wrong.</p></section><section class="rc"><h3 class="mut">Unit rules</h3><p>Confirm mm, cm or m for dimensions and kg or tonnes for weights. Do not infer a missing unit.</p></section><section class="rc"><h3 class="mut">Ignored from packing list</h3><p>Any value or price column is ignored. Cargo value comes from the commercial invoice.</p></section>';
   }
   function renderStage1() {
     var screen = s1.screen, title = "Cargo scope";
@@ -2169,9 +2170,12 @@
     } else if (def.type === "count") {
       input = '<input class="s1-inline-input" type="number" min="1" step="1" data-field-input="main" placeholder="Number of packages" aria-label="Number of packages">';
     } else if (def.type === "weight" || def.type === "volume") {
-      var units = def.type === "weight" ? [["kg", "kg"], ["t", "tonnes"]] : [["CBM", "CBM (m³)"]];
-      input = '<input class="s1-inline-input" type="number" min="0" step="0.01" data-field-input="main" placeholder="Enter value" aria-label="' + label + '">' +
-        '<select class="s1-inline-input" data-field-input="unit" aria-label="Unit"><option value="">Choose unit</option>' + units.map(function (u) { return '<option value="' + u[0] + '">' + u[1] + '</option>'; }).join("") + '</select>';
+      if (def.type === "volume") {
+        input = '<div class="s1-unit-field"><input class="s1-inline-input" type="number" min="0" step="0.01" data-field-input="main" placeholder="Enter volume" aria-label="' + label + '"><span class="s1-unit-suffix">m³</span></div>';
+      } else {
+        input = '<input class="s1-inline-input" type="number" min="0" step="0.01" data-field-input="main" placeholder="Enter value" aria-label="' + label + '">' +
+          '<select class="s1-inline-input" data-field-input="unit" aria-label="Unit"><option value="">Choose unit</option><option value="kg">kg</option><option value="t">tonnes</option></select>';
+      }
     } else {
       input = '<input class="s1-inline-input" type="text" data-field-input="main" ' + (def.type === "hsn" ? 'inputmode="numeric" ' : '') + 'placeholder="' + escapeHtml(def.placeholder || "Enter " + def.label.toLowerCase()) + '" aria-label="' + label + '">';
     }
@@ -2234,7 +2238,6 @@
         var kg = unit === "t" ? n * 1000 : n;
         d[def.key] = { value: fmt(kg, 2) + " kg", number: kg, source: "maker", page: null };
       } else if (def.type === "volume") {
-        if (!ctl("unit")) { showToast("Choose the unit. We do not guess it."); return; }
         d.volume = { value: fmt(n, 2) + " CBM", number: n, source: "maker", page: null };
       }
     }

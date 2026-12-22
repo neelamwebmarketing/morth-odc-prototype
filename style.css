@@ -60,7 +60,7 @@ h1{font-size:28px;line-height:1.2;font-weight:600;letter-spacing:-.025em}
 .rc:first-child{padding-top:0}.rc:last-child{border-bottom:0}
 .rc[hidden]{display:none}
 .rc h3{font-size:13px;font-weight:500;margin-bottom:8px;display:flex;align-items:center;gap:6px}
-.rc h3.blue{color:var(--blue)}.rc h3.amber{color:#b45f00}.rc h3.mut{color:var(--mut)}
+.rc h3.blue{color:var(--ink)}.rc h3.amber{color:#b45f00}.rc h3.mut{color:var(--mut)}
 .rc h3.amber i{width:8px;height:8px;border-radius:50%;background:#e58a00}
 .rc .strong{font-weight:500}
 .todo+.todo{margin-top:10px}
@@ -450,7 +450,7 @@ h1{font-size:28px;line-height:1.2;font-weight:600;letter-spacing:-.025em}
 .s1-source-head h2{font-size:16px;font-weight:600;letter-spacing:-.01em;margin-bottom:3px}
 .s1-source-head p{font-size:12px;color:var(--mut);line-height:1.4}
 .s1-table-wrap{width:100%;overflow-x:auto}
-.s1-table-head,.s1-value-row{display:grid;grid-template-columns:minmax(150px,1.15fr) minmax(165px,1.15fr) minmax(145px,1fr) minmax(105px,.72fr);gap:12px;align-items:center;padding-left:16px;padding-right:16px;min-width:680px}
+.s1-table-head,.s1-value-row{display:grid;grid-template-columns:minmax(150px,1.1fr) minmax(165px,1.1fr) minmax(145px,1fr) minmax(150px,.85fr);gap:12px;align-items:center;padding-left:16px;padding-right:16px;min-width:720px}
 .s1-table-head{background:#f5f6f9;border-top:1px solid var(--line);padding-top:10px;padding-bottom:10px;font-size:10px;font-weight:700;letter-spacing:.06em;color:#596174}
 .s1-value-row{min-height:54px;padding-top:9px;padding-bottom:9px;border-top:1px solid var(--line)}
 .s1-field-name{display:grid;gap:2px;min-width:0}
@@ -1018,3 +1018,25 @@ body:has(#stage2:not([hidden])) .s2-required.confirmed{
   .s2-compare .s2-impact-table{min-width:560px}
 }
 .s2-required[hidden],.s2-card-hint[hidden]{display:none}
+
+/* Stage 1 polish */
+.chip[hidden]{display:none}
+.s1-source-note{font-size:12px;line-height:1.45;color:var(--mut);padding:0 2px}
+.s1-unit-field{position:relative}
+.s1-unit-field .s1-inline-input{padding-right:34px}
+.s1-unit-suffix{position:absolute;right:10px;top:50%;transform:translateY(-50%);font-size:12px;color:var(--mut);pointer-events:none}
+.s1-value-row>*:last-child{justify-self:start}
+.s1-value-row .pill{max-width:100%}
+
+/* Stage 2 action bar: dock to the viewport bottom, same as Stage 1 */
+body:has(#stage2:not([hidden])) .main{padding-bottom:96px}
+body:has(#stage2:not([hidden])) .s2-footer{
+  position:fixed;left:232px;right:0;bottom:0;z-index:40;box-sizing:border-box;
+  margin:0;min-height:80px;padding:14px 32px;
+  background:rgba(255,255,255,.97);border-top:1px solid var(--line);
+  box-shadow:0 -4px 16px rgba(24,34,56,.04);backdrop-filter:blur(8px);
+}
+@media(max-width:900px){
+  body:has(#stage2:not([hidden])) .main{padding-bottom:140px}
+  body:has(#stage2:not([hidden])) .s2-footer{left:0;padding:12px 18px}
+}
