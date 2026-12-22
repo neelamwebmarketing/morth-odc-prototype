@@ -1997,7 +1997,9 @@
     function setStage(stage) {
     $("#stage1").hidden = stage !== 1;
     $("#stage2").hidden = stage !== 2;
+    $("#stage3").hidden = stage !== 3;
     if (stage === 2) renderStage2();
+    if (stage === 3) renderStage3();
     window.scrollTo({ top: 0, behavior: "auto" });
   }
 
@@ -2432,8 +2434,194 @@
   });
   $("#s1Back").addEventListener("click", goBack);
   $("#back-stage1").addEventListener("click", function () { setStage(1); });
-  $("#continue-stage3").addEventListener("click", function () { if (!$("#continue-stage3").disabled) showToast("Stage 3 · Planning documents will be the next module."); });
+  $("#continue-stage3").addEventListener("click", function () { if (!$("#continue-stage3").disabled) setStage(3); });
   $("#draft").addEventListener("click", function () { showToast("Draft saving is not connected in this prototype yet."); });
+
+  /* ===== Stage 3 · Planning documents (standalone, sample data) ===== */
+  var S3_ICON = {
+    doc: '<svg class="s3-svg" viewBox="0 -960 960 960" aria-hidden="true"><path d="M319-250h322v-60H319v60Zm0-170h322v-60H319v60ZM220-80q-24 0-42-18t-18-42v-680q0-24 18-42t42-18h361l219 219v521q0 24-18 42t-42 18H220Zm331-554v-186H220v680h520v-494H551ZM220-820v186-186 680-680Z"/></svg>',
+    upfile: '<svg class="s3-svg" viewBox="0 -960 960 960" aria-hidden="true"><path d="M452-202h60v-201l82 82 42-42-156-152-154 154 42 42 84-84v201ZM220-80q-24 0-42-18t-18-42v-680q0-24 18-42t42-18h361l219 219v521q0 24-18 42t-42 18H220Zm331-554v-186H220v680h520v-494H551ZM220-820v186-186 680-680Z"/></svg>'
+  };
+  var S3_DOCS = [
+    { key: "oem", name: "OEM drawing", purpose: "Gives the cargo centre of gravity.", short: "OEM drawing", required: true, match: /oem|drawing|outline/i },
+    { key: "survey", name: "Route survey", purpose: "The main route document.", short: "route survey", required: true, match: /route|survey/i },
+    { key: "stowage", name: "Stowage / loading plan", purpose: "How the cargo is placed and loaded.", short: "stowage plan", required: true, match: /stow|loading/i },
+    { key: "lashing", name: "Lashing / securing plan", purpose: "How the cargo is tied down.", short: "lashing plan", required: true, match: /lash|secur/i },
+    { key: "permit", name: "MoRTH permit", purpose: "Government approval to move this load. Add it now or at handoff.", short: "permit", required: false, match: /permit|morth/i }
+  ];
+  var s3State = {};
+  var s3PickKey = "all";
+
+  function s3Doc(key) { return S3_DOCS.filter(function (d) { return d.key === key; })[0]; }
+  function s3Any() { return S3_DOCS.some(function (d) { return s3State[d.key]; }); }
+
+  function s3Slot(file) {
+    var hit = S3_DOCS.filter(function (d) { return d.match.test(file.name); })[0];
+    return hit ? hit.key : null;
+  }
+
+  function s3ClearSlot(key) {
+    var cur = s3State[key];
+    if (cur && cur.url) URL.revokeObjectURL(cur.url);
+    delete s3State[key];
+  }
+
+  function s3ReadFile(key, file) {
+    s3ClearSlot(key);
+    var token = Date.now() + Math.random();
+    var entry = { status: "reading", name: file.name, url: URL.createObjectURL(file), text: "", note: "", token: token };
+    s3State[key] = entry;
+    renderStage3();
+    file.arrayBuffer().then(function (buf) {
+      var head = String.fromCharCode.apply(null, new Uint8Array(buf.slice(0, 5)));
+      if (head !== "%PDF-") throw new Error("not-pdf");
+      var lib = window.pdfjsLib;
+      if (!lib || !lib.getDocument) return { text: "", viaName: true };
+      try { lib.GlobalWorkerOptions.workerSrc = lib.GlobalWorkerOptions.workerSrc || "https://cdn.jsdelivr.net/npm/pdfjs-dist@3.11.174/build/pdf.worker.min.js"; } catch (e) {}
+      return lib.getDocument({ data: new Uint8Array(buf) }).promise.then(function (pdf) {
+        return pdf.getPage(1).then(function (page) { return page.getTextContent(); }).then(function (tc) {
+          return { text: tc.items.map(function (i) { return i.str; }).join(" ") };
+        });
+      }).catch(function () { return { text: "", viaName: true }; });
+    }).then(function (res) {
+      if (s3State[key] !== entry) return;
+      entry.text = res.text || "";
+      var noCg = false;
+      if (key === "oem") {
+        noCg = entry.text ? !/(CG|centre of gravity|center of gravity)[^0-9]{0,60}\d+(\.\d+)?\s*m/i.test(entry.text) : /no[-_ ]?cg/i.test(file.name);
+      }
+      if (noCg) { entry.status = "warn"; entry.note = "No centre of gravity is marked. The combined height stays at Cannot assess until it is."; }
+      else entry.status = "read";
+      renderStage3();
+    }).catch(function () {
+      if (s3State[key] !== entry) return;
+      entry.status = "fail"; entry.note = "We could not read this file. Upload a clear PDF copy.";
+      renderStage3();
+    });
+  }
+
+  function s3AddFiles(files, targetKey) {
+    var list = Array.prototype.slice.call(files || []);
+    if (!list.length) return;
+    if (targetKey && targetKey !== "all") { s3ReadFile(targetKey, list[0]); return; }
+    var skipped = [];
+    list.forEach(function (f) {
+      var k = s3Slot(f);
+      if (k) s3ReadFile(k, f); else skipped.push(f.name);
+    });
+    if (skipped.length) showToast("We could not tell which document " + skipped.join(", ") + " is. Use Upload on the right row.");
+  }
+
+  function s3Pill(d, e) {
+    if (!e) return d.required ? ["none", "Not added"] : ["none", "Optional"];
+    if (e.status === "reading") return ["reading", "Reading"];
+    if (e.status === "fail") return ["fail", "Could not read"];
+    if (e.status === "warn") return ["warn", "No CG marked"];
+    return ["read", "Read"];
+  }
+
+  function s3Row(d) {
+    var e = s3State[d.key], p = s3Pill(d, e), second = d.purpose, third = "";
+    if (e && e.status === "reading") third = "Reading " + e.name;
+    else if (e && (e.status === "read" || e.status === "warn")) third = e.name + " · Page 1";
+    if (e && (e.status === "fail" || e.status === "warn")) second = e.note;
+    var actions = "";
+    if (!e) actions = '<button type="button" class="btn sec s3-up" data-s3-pick="' + d.key + '">' + S3_ICON.upfile + 'Upload</button>';
+    else if (e.status === "reading") actions = "";
+    else {
+      if (e.status !== "fail") actions += upIconBtn("view", "View " + d.short, 'data-s3-view="' + d.key + '"');
+      actions += upIconBtn("swap", "Replace " + d.short, 'data-s3-pick="' + d.key + '"');
+      actions += upIconBtn("trash", "Remove " + d.short, 'data-s3-remove="' + d.key + '"', "danger");
+    }
+    return '<div class="s3-row' + (e ? " has-" + e.status : "") + '" data-s3="' + d.key + '">' +
+      '<span class="s3-ico">' + S3_ICON.doc + '</span>' +
+      '<div class="s3-text"><b>' + escapeHtml(d.name) + '</b><span class="' + (e && (e.status === "fail" || e.status === "warn") ? "s3-note " + e.status : "") + '">' + escapeHtml(second) + '</span>' + (third ? '<small>' + escapeHtml(third) + '</small>' : "") + '</div>' +
+      '<span class="s3-pill ' + p[0] + '"><i></i>' + p[1] + '</span>' +
+      '<div class="s3-actions">' + actions + '</div></div>';
+  }
+
+  function s3Status() {
+    var missing = [], failed = false, reading = false, warn = false;
+    S3_DOCS.forEach(function (d) {
+      var e = s3State[d.key];
+      if (e && e.status === "reading") reading = true;
+      if (e && e.status === "warn") warn = true;
+      if (d.required) {
+        if (!e) missing.push(d.short);
+        else if (e.status === "fail") failed = true;
+      }
+    });
+    var count = S3_DOCS.filter(function (d) { return s3State[d.key]; }).length;
+    var hint, ok = false;
+    if (!s3Any()) hint = "Add the first four documents to continue. The permit can wait until handoff.";
+    else if (reading) hint = "Reading your documents…";
+    else if (failed) hint = "Replace the file we could not read to continue.";
+    else if (missing.length) hint = "Still needed: " + missing.join(", ") + ".";
+    else {
+      ok = true;
+      if (warn) hint = "You can continue. Combined height stays at Cannot assess until the CG is marked.";
+      else if (count === 5) hint = "All five documents are added. Nothing here is approved yet.";
+      else hint = "You can continue. The permit can wait until handoff.";
+    }
+    return { hint: hint, ok: ok };
+  }
+
+  function renderStage3() {
+    var body = $("#s3Body");
+    if (!s3Any()) {
+      body.innerHTML = '<div class="s3-empty">' +
+        '<div class="s3-drop" data-s3-drop>' +
+          '<span class="s3-drop-tile">' + S3_ICON.upfile + '</span>' +
+          '<h2>Add your planning documents</h2>' +
+          '<p>Drop all the files here at once. We read each one, put it in the right place and keep its page as the source.</p>' +
+          '<button type="button" class="btn pri s3-upload-btn" data-s3-pick="all">' + S3_ICON.upfile + 'Upload documents</button>' +
+          '<small>or drag the files into this box</small>' +
+        '</div>' +
+        '<aside class="s3-what"><h2>What to add</h2><p>Four documents are needed. The permit can wait.</p>' +
+          S3_DOCS.map(function (d) {
+            return '<div class="s3-what-item">' + S3_ICON.doc + '<div><b>' + escapeHtml(d.name + (d.required ? "" : " · optional")) + '</b><span>' + escapeHtml(d.purpose) + '</span></div></div>';
+          }).join("") +
+        '</aside></div>';
+    } else {
+      body.innerHTML = '<section class="s2n-card s3-card">' +
+        '<h2>Five planning documents</h2>' +
+        '<p class="s2n-desc">Standalone move. The route survey and the MoRTH permit are compared on the next screen.</p>' +
+        '<div class="s3-rows">' + S3_DOCS.map(s3Row).join("") + '</div>' +
+        '<p class="s3-foot">Each document keeps its page as the source. Nothing here is approved yet. Sample data in this prototype.</p>' +
+        '</section>';
+    }
+    var st = s3Status();
+    $("#s3Hint").textContent = st.hint;
+    $("#s3Continue").disabled = !st.ok;
+  }
+
+  $("#s3Body").addEventListener("click", function (event) {
+    var pick = event.target.closest("[data-s3-pick]"), view = event.target.closest("[data-s3-view]"), rem = event.target.closest("[data-s3-remove]");
+    if (pick) { s3PickKey = pick.dataset.s3Pick; var inp = $("#s3File"); inp.value = ""; inp.click(); return; }
+    if (view) {
+      var e = s3State[view.dataset.s3View], d = s3Doc(view.dataset.s3View);
+      if (!e) return;
+      $("#sourceTitle").textContent = d.name;
+      $("#sourceMeta").textContent = "Page 1 · Sample document. The preview stays in this browser.";
+      $("#sourcePdf").hidden = false; $("#sourcePdf").src = e.url + "#page=1"; $("#sourcePdf").title = d.name + ", page 1";
+      $("#sourceText").textContent = e.text || "No selectable text found.";
+      $("#sourceDialog").showModal();
+      return;
+    }
+    if (rem) { var dd = s3Doc(rem.dataset.s3Remove); s3ClearSlot(rem.dataset.s3Remove); renderStage3(); showToast("Removed " + dd.short + "."); }
+  });
+  $("#s3File").addEventListener("change", function (event) { s3AddFiles(event.target.files, s3PickKey); });
+  $("#s3Body").addEventListener("dragover", function (event) { var t = event.target.closest("[data-s3-drop],[data-s3]"); if (t) { event.preventDefault(); t.classList.add("over"); } });
+  $("#s3Body").addEventListener("dragleave", function (event) { var t = event.target.closest("[data-s3-drop],[data-s3]"); if (t) t.classList.remove("over"); });
+  $("#s3Body").addEventListener("drop", function (event) {
+    var t = event.target.closest("[data-s3-drop],[data-s3]");
+    if (!t) return;
+    event.preventDefault(); t.classList.remove("over");
+    s3AddFiles(event.dataTransfer && event.dataTransfer.files, t.dataset.s3 || "all");
+  });
+  $("#back-stage2").addEventListener("click", function () { setStage(2); });
+  $("#s3Draft").addEventListener("click", function () { showToast("Draft saving is not connected in this prototype yet."); });
+  $("#s3Continue").addEventListener("click", function () { if (!$("#s3Continue").disabled) showToast("Stage 4 · References is the next module."); });
 
   var contentEl = $("#s1Content");
   ["dragenter","dragover"].forEach(function (name) {
