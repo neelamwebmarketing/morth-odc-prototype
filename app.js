@@ -1233,13 +1233,6 @@
     var adobeUsed = ["inv", "pl"].some(function (k) {
       return DOCS[k].fileType === "pdf" && (DOCS[k].status === "reading" || DOCS[k].status === "read");
     });
-    $("#cVer").textContent = fieldCount();
-    $("#cRev").textContent = reviews.length;
-    $("#chipRev").classList.toggle("r", reviews.length > 0);
-    $("#chipRev").hidden = reviews.length === 0;
-    $("#chipWait").hidden = waiting === 0;
-    $("#cWait").textContent = waiting;
-    $("#cWaitL").textContent = waiting === 1 ? "awaiting / processing" : "awaiting documents";
     var adobeUsed = ["inv", "pl"].some(function (k) {
       return DOCS[k].fileType === "pdf" && (DOCS[k].status === "reading" || DOCS[k].status === "read");
     });
@@ -1635,18 +1628,9 @@
     var empty = !anyAdded();
     var pairAttached = bothFilesAttached();
     var waiting = ["inv", "pl"].filter(function (k) { return ["none", "error", "attached", "reading", "workbook"].includes(DOCS[k].status); }).length;
-    var auto = document.querySelector(".auto");
-    if (auto) auto.hidden = !pairAttached;
     $("#s1MainArea").classList.toggle("s1-empty", empty);
     $("#s1Rail").hidden = !pairAttached;
-    $("#cVer").textContent = fieldCount();
     var reviewTotal = reviewIssues().length + (isRead(DOCS.pl) ? totalMismatches(DOCS.pl.data).length : 0);
-    $("#cRev").textContent = reviewTotal;
-    $("#chipRev").classList.toggle("r", reviewTotal > 0);
-    $("#chipRev").hidden = reviewTotal === 0;
-    $("#chipWait").hidden = waiting === 0;
-    $("#cWait").textContent = waiting;
-    $("#cWaitL").textContent = waiting === 1 ? "awaiting / processing" : "awaiting documents";
     var adobeUsed = ["inv", "pl"].some(function (k) {
       return DOCS[k].fileType === "pdf" && (DOCS[k].status === "reading" || DOCS[k].status === "read");
     });
