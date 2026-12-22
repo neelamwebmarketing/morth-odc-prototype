@@ -1090,3 +1090,7 @@ body:has(#stage2:not([hidden])) .s2-footer{
 .s1-file-row:has(.s1-confirm) .s1-file-actions{flex:1 1 100%;justify-content:flex-end;border-top:1px solid var(--line);padding-top:10px}
 .s1-file-row:has(.s1-confirm) .s1-confirm{flex:1;justify-content:flex-end}
 .s1-file-row:has(.s1-confirm) .s1-confirm>span{margin-right:auto}
+/* Stage 1 · keep the full width while the right rail is hidden (one document added) */
+.body:has(#s1Rail[hidden]){grid-template-columns:minmax(0,1fr);gap:0}
+.body:has(#s1Rail[hidden]) .left{padding-right:0}
+.body:has(#s1Rail[hidden]) #s1Content{width:100%;max-width:none}
