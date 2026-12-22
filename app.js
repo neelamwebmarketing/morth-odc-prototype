@@ -1087,7 +1087,7 @@
     rows.forEach(function (row) {
       var value = row.field && row.field.value ? row.field.value : null;
       var src = row.field
-        ? (row.field.source === "maker" ? '<span class="s1-source-text">Added by Maker</span>' : sourceHTML(key, row.field.page || 1, row.field.row, row.field.sheet))
+        ? (row.field.source === "maker" ? "" : sourceHTML(key, row.field.page || 1, row.field.row, row.field.sheet))
         : "";
       var st = row.status || (row.field && row.field.source === "maker"
         ? { kind: "manual", label: "Added by Maker" }
