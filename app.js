@@ -1470,15 +1470,11 @@
 
   function renderPackageView() {
     var data = isRead(DOCS.pl) ? DOCS.pl.data : {};
-    var html = "";
+    var html = renderSummaryStrip(data);
     if (data.type === "excel" || data.perPackage) {
       var pkgSourceName = data.perPackage ? "PDF" : s1.sheetName;
-      html += '<section class="s1-panel"><div class="s1-panel-head"><div><h2>Review package rows</h2><p>One row represents one package. Check dimensions and weights before continuing.</p></div><span class="s1-sample-chip">' + escapeHtml(pkgSourceName) + ' · ' + (data.packages || []).length + ' packages</span></div>';
-      html += '<div class="s1-table-wrap s1-package-wrap"><table class="s1-data-table"><thead><tr><th>PACKAGE</th><th>LENGTH (m)</th><th>BREADTH (m)</th><th>HEIGHT (m)</th><th>UNIT NET WT (kg)</th><th>TOTAL NET WT (kg)</th><th>GROSS WT (kg)</th><th>VOLUME (m³)</th><th>SOURCE</th></tr></thead><tbody>';
-      (data.packages || []).forEach(function (p) {
-        html += '<tr><td><b>' + escapeHtml(p.packageNo) + '</b></td><td>' + escapeHtml(p.lengthM == null ? "Not found" : fmt(p.lengthM, 3)) + '</td><td>' + escapeHtml(p.widthM == null ? "Not found" : fmt(p.widthM, 3)) + '</td><td>' + escapeHtml(p.heightM == null ? "Not found" : fmt(p.heightM, 3)) + '</td><td>' + escapeHtml(p.unitNetKg == null ? "—" : fmt(p.unitNetKg, 2)) + '</td><td>' + escapeHtml(p.netKg == null ? "Not found" : fmt(p.netKg, 2)) + '</td><td>' + escapeHtml(p.grossKg == null ? "Not found" : fmt(p.grossKg, 2)) + '</td><td>' + escapeHtml(p.volumeM3 == null ? "—" : fmt(p.volumeM3, 2)) + '</td><td>' + escapeHtml(data.perPackage ? "Page " + (p.page || 1) : s1.sheetName + " · row " + p.sourceRow) + '</td></tr>';
-      });
-      html += '</tbody></table></div><p class="s1-muted s1-table-foot">' + (data.perPackage ? 'The original PDF remains unchanged.' : 'The original worksheet remains unchanged.') + '</p></section>';
+      html += '<section class="s1-panel"><div class="s1-panel-head"><div><h2>Review package rows</h2><p>Packages with the same size and weight share one row. Check them against your packing list.</p></div><span class="s1-sample-chip">' + escapeHtml(pkgSourceName) + ' · ' + (data.packages || []).length + ' packages</span></div>';
+      html += renderPackageTable(data, pkgSourceName);
     } else {
       html += '<section class="s1-panel"><div class="s1-panel-head"><div><h2>Review packing-list cargo lines</h2><p>This PDF groups quantities by cargo line. It does not identify each package separately.</p></div><span class="s1-sample-chip">PDF · ' + (data.cargoLines || []).length + ' cargo lines</span></div>';
       html += renderCargoLines(data.cargoLines || []);
@@ -1491,12 +1487,45 @@
         : "Some or all package dimensions were not found. You can add them now or leave them missing and continue.";
       html += '<section class="s1-inline-alert warning s1-dimension-update"><b>Package dimensions are not available in full</b><p>' + escapeHtml(dimensionCopy) + ' Missing dimensions do not block Stage 1.</p><button class="link" type="button" data-update-dimensions>Update dimensions</button><div class="s1-dimension-editor-host"></div></section>';
     }
-    html += '<div class="s1-total-cards">' + totalCard("Packages", data.packageCount && data.packageCount.value || "Not found", "Declared total") +
-      totalCard("Net weight", data.netWeight && data.netWeight.value || "Not found", "Declared total") +
-      totalCard("Gross weight", data.grossWeight && data.grossWeight.value || "Not found", "Declared total") +
-      totalCard("Volume", data.volume && data.volume.value || "Not stated", "Optional if on the sheet") + '</div>';
     $("#s1Content").innerHTML = html;
     $("#s1Rail").innerHTML = '<section class="rc"><h3 class="mut">Invoice values</h3><p>Seller, buyer, Incoterm and cargo value are on the documents screen.</p><button class="link" type="button" data-open-view="upload">Review invoice values</button></section><section class="rc"><h3 class="mut">Check the package rows</h3><p>Compare the count, sizes and weights with your packing list.</p></section>';
+  }
+  function renderPackageTable(data, sheetLabel) {
+    var pk = data.packages || [];
+    var cols = [
+      { h: "Length (m)", g: function (p) { return p.lengthM; }, f: function (v) { return fmt(v, 3); } },
+      { h: "Breadth (m)", g: function (p) { return p.widthM; }, f: function (v) { return fmt(v, 3); } },
+      { h: "Height (m)", g: function (p) { return p.heightM; }, f: function (v) { return fmt(v, 3); } },
+      { h: "Unit net wt (kg)", g: function (p) { return p.unitNetKg; }, f: function (v) { return fmt(v, 2); }, weight: true },
+      { h: "Net wt (kg)", g: function (p) { return p.netKg; }, f: function (v) { return fmt(v, 2); }, weight: true },
+      { h: "Gross wt (kg)", g: function (p) { return p.grossKg; }, f: function (v) { return fmt(v, 2); }, weight: true },
+      { h: "Volume (m\u00b3)", g: function (p) { return p.volumeM3; }, f: function (v) { return fmt(v, 2); } }
+    ];
+    var shown = cols.filter(function (c) { return pk.some(function (p) { return c.g(p) != null; }); });
+    var hidden = cols.filter(function (c) { return shown.indexOf(c) < 0; });
+    var groups = [];
+    pk.forEach(function (p) {
+      var key = shown.map(function (c) { return c.g(p); }).join("|") + "|" + (p.page || 1);
+      var last = groups[groups.length - 1];
+      if (last && last.key === key) { last.items.push(p); } else { groups.push({ key: key, items: [p] }); }
+    });
+    var html = '';
+    var hiddenWeights = hidden.filter(function (c) { return c.weight; });
+    if (hiddenWeights.length === 3) html += '<p class="s1-table-note">Weight per package is not on this packing list. The total weights are in the summary above.</p>';
+    else if (hidden.length) html += '<p class="s1-table-note">' + escapeHtml(hidden.map(function (c) { return c.h.replace(/ \(.*\)/, ""); }).join(", ")) + ' not on this packing list.</p>';
+    html += '<div class="s1-table-wrap s1-package-wrap"><table class="s1-data-table s1-package-table"><thead><tr><th>Package</th>' +
+      shown.map(function (c) { return '<th class="num">' + escapeHtml(c.h) + '</th>'; }).join("") + '<th class="num">Qty</th><th>Source</th></tr></thead><tbody>';
+    groups.forEach(function (gr) {
+      var first = gr.items[0], last = gr.items[gr.items.length - 1];
+      var label = gr.items.length > 1 ? escapeHtml(first.packageNo) + ' to ' + escapeHtml(last.packageNo) : escapeHtml(first.packageNo);
+      var src = data.perPackage ? "Page " + (first.page || 1) : (gr.items.length > 1 ? sheetLabel + " \u00b7 rows " + first.sourceRow + "\u2013" + last.sourceRow : sheetLabel + " \u00b7 row " + first.sourceRow);
+      html += '<tr><td><b>' + label + '</b></td>' + shown.map(function (c) {
+        var v = c.g(first);
+        return '<td class="num">' + escapeHtml(v == null ? "Not found" : c.f(v)) + '</td>';
+      }).join("") + '<td class="num">' + gr.items.length + '</td><td>' + escapeHtml(src) + '</td></tr>';
+    });
+    html += '</tbody></table></div><p class="s1-muted s1-table-foot">Packages with the same size and weight are grouped. ' + (data.perPackage ? 'The original PDF remains unchanged.' : 'The original worksheet remains unchanged.') + '</p>';
+    return html;
   }
   function renderCargoLines(lines) {
     var html = '<div class="s1-table-wrap"><table class="s1-data-table"><thead><tr><th>CARGO LINE</th><th>QTY</th><th>UNIT NET WT</th><th>TOTAL NET WT</th><th>TOTAL GROSS WT</th><th>VOLUME</th><th>SOURCE</th></tr></thead><tbody>';
@@ -1509,8 +1538,21 @@
     });
     return html + '</tbody></table></div>';
   }
-  function totalCard(label, value, helper) {
-    return '<section class="s1-total-card"><span>' + escapeHtml(label) + '</span><b>' + escapeHtml(value) + '</b><small>' + escapeHtml(helper) + '</small></section>';
+  var STRIP_ICON = {"inventory_2": "M180-80q-24.75 0-42.37-17.63Q120-115.25 120-140v-483q-17-6-28.5-21.39T80-680v-140q0-24.75 17.63-42.38Q115.25-880 140-880h680q24.75 0 42.38 17.62Q880-844.75 880-820v140q0 20.22-11.5 35.61T840-623v483q0 24.75-17.62 42.37Q804.75-80 780-80H180Zm0-540v480h600v-480H180Zm-40-60h680v-140H140v140Zm220 260h240v-60H360v60Zm120 40Z", "scale": "M80-80q0-107 31-185t79-129.5q48-51.5 106.5-80T410-511v-139q-137-17-233.5-79.5T80-880h800q0 88-96.5 150.5T550-650v139q55 8 113.5 36.5t106.5 80Q818-343 849-265t31 185H640v-60h177q-18-152-111-234.5T480-457q-133 0-226 82.5T143-140h177v60H80Zm596-661.5Q766-778 795-820H165q29 42 119 78.5T480-705q106 0 196-36.5ZM480-80q-33 0-56.5-23.5T400-160q0-17 6.5-31t17.5-25q24-24 82.5-50T640-320q-29 75-54.5 133.5T536-104q-11 11-25 17.5T480-80Zm0-625Z", "weight": "M217-180h526l-63-440H280l-63 440Zm263-500q25.5 0 42.75-17.25T540-740q0-25.5-17.25-42.75T480-800q-25.5 0-42.75 17.25T420-740q0 25.5 17.25 42.75T480-680Zm104 0h96q23.11 0 40.05 14.5Q737-651 740-628l62 440q4 27-13.62 47.5Q770.75-120 743-120H217q-27.75 0-45.37-20.5Q154-161 158-188l62-440q3-23 19.95-37.5Q256.89-680 280-680h96q-8-14-12-28.57-4-14.56-4-31.43 0-50 35-85t85-35q50 0 85 35t35 85q0 17-4 31.5T584-680ZM217-180h526-526Z", "deployed_code": "M450-154v-309L180-619v309l270 156Zm60 0 270-156v-310L510-463.16V-154Zm-30-360 266-155-266-154-267 154 267 155ZM150-258q-14.25-8.43-22.12-22.21Q120-294 120-310v-340q0-16 7.88-29.79Q135.75-693.57 150-702l300-173q14.33-8 30.16-8 15.84 0 29.84 8l300 173q14.25 8.43 22.13 22.21Q840-666 840-650v340q0 16-7.87 29.79Q824.25-266.43 810-258L510-85q-14.33 8-30.16 8Q464-77 450-85L150-258Zm330-222Z"};
+  function stripCell(label, icon, slug, field, emptyText) {
+    var has = field && field.value;
+    var maker = has && field.source === "maker";
+    var value = has
+      ? '<b>' + escapeHtml(field.value) + '</b>' + (maker ? '<button type="button" class="s1-icon-btn s1-edit-btn" data-update-field="' + slug + '" aria-label="Edit ' + escapeHtml(label.toLowerCase()) + '" data-tip="Edit">' + UP_ICON.edit + '</button>' : '')
+      : '<span class="s1-strip-empty">' + escapeHtml(emptyText) + '</span><button type="button" class="link" data-update-field="' + slug + '" aria-label="Add ' + escapeHtml(label.toLowerCase()) + '">Add</button>';
+    return '<section class="s1-strip-cell s1-value-row"><div class="s1-strip-label"><span class="s1-strip-ico"><svg viewBox="0 -960 960 960" aria-hidden="true"><path d="' + STRIP_ICON[icon] + '"/></svg></span><span>' + escapeHtml(label) + '</span></div><div class="s1-field-value s1-strip-value">' + value + '</div>' + (maker ? '<small>Added by you</small>' : '') + '</section>';
+  }
+  function renderSummaryStrip(data) {
+    return '<div class="s1-strip">' +
+      stripCell("Packages", "inventory_2", "packages", data.packageCount, "Not found") +
+      stripCell("Net weight", "scale", "net-weight", data.netWeight, "Not found") +
+      stripCell("Gross weight", "weight", "gross-weight", data.grossWeight, "Not found") +
+      stripCell("Volume", "deployed_code", "volume", data.volume, "Not stated") + '</div>';
   }
 
   function totalsComparison(data) {

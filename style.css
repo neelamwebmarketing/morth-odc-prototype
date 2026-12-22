@@ -1210,3 +1210,25 @@ body:has(#stage2:not([hidden])) .main{padding-bottom:104px}
 .s1-field-value.has-edit .s1-value-text{min-width:0}
 .s1-edit-btn{width:32px;height:32px;flex:none}
 .s1-edit-btn svg{width:18px;height:18px}
+
+/* Stage 1 package view: joined summary strip (Figma frame 10) */
+.s1-strip{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));background:#fff;border:1px solid var(--line);border-radius:8px;overflow:hidden;user-select:none;-webkit-user-select:none}
+.s1-strip-cell{display:flex;flex-direction:column;gap:10px;padding:16px 20px;min-width:0;border-left:1px solid var(--line)}
+.s1-strip-cell:first-child{border-left:0}
+.s1-strip-label{display:flex;align-items:center;gap:10px;font-size:13px;font-weight:500;color:#586070}
+.s1-strip-ico{display:inline-flex;align-items:center;justify-content:center;width:32px;height:32px;border-radius:8px;background:#ecefff;color:var(--blue);flex:none}
+.s1-strip-ico svg{width:20px;height:20px;fill:currentColor;stroke:none}
+.s1-strip-value{display:flex;align-items:center;gap:8px;min-width:0}
+.s1-strip-value b{font-size:20px;line-height:28px;font-weight:600;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
+.s1-strip-empty{font-size:16px;font-weight:500;color:#7b8394}
+.s1-strip-cell small{font-size:12px;color:var(--mut)}
+.s1-strip .s1-inline-edit{user-select:auto;-webkit-user-select:auto}
+.s1-table-note{margin:0 0 12px;padding:10px 12px;border-radius:6px;background:#f3f4f8;font-size:13px;color:#586070}
+.s1-package-table th.num,.s1-package-table td.num{text-align:right;font-variant-numeric:tabular-nums}
+.s1-package-wrap{position:relative}
+.s1-package-table thead th{position:sticky;top:0;z-index:1;background:#f5f6f9}
+@media (max-width:900px){.s1-strip{grid-template-columns:repeat(2,minmax(0,1fr))}.s1-strip-cell:nth-child(3){border-left:0}.s1-strip-cell:nth-child(n+3){border-top:1px solid var(--line)}}
+.s1-strip-cell{text-align:left;align-items:flex-start}
+.s1-strip-value{justify-content:flex-start}
+.s1-package-table{min-width:0}
+.s1-package-table th,.s1-package-table td{white-space:nowrap}
