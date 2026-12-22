@@ -1204,3 +1204,9 @@ body:has(#stage2:not([hidden])) .main{padding-bottom:104px}
   .s2n-card{padding:16px}
 }
 .s2n-rows .s2-inv-row:last-child{padding-bottom:0}
+
+/* Edit button for values added by the Maker (Stage 1) */
+.s1-field-value.has-edit{display:flex;align-items:center;gap:8px}
+.s1-field-value.has-edit .s1-value-text{min-width:0}
+.s1-edit-btn{width:32px;height:32px;flex:none}
+.s1-edit-btn svg{width:18px;height:18px}

@@ -466,13 +466,16 @@
       : '<span class="s1-source-text">' + escapeHtml(label) + '</span>';
   }
   function pill(kind, label) { return '<span class="pill ' + kind + '"><i></i>' + escapeHtml(label) + '</span>'; }
-  function valueRow(label, helper, value, src, status, statusLabel, updateField, extraAction) {
+  function valueRow(label, helper, value, src, status, statusLabel, updateField, extraAction, editAttrs) {
     var update = updateField
       ? '<button type="button" class="link s1-update-field" data-update-field="' + escapeHtml(updateField) + '" aria-label="Update field: ' + escapeHtml(label) + '">Update field</button>'
       : (extraAction || "");
-    var valueHtml = value ? escapeHtml(value) : '<span>Not found in uploaded document</span>' + update;
+    var editBtn = value && editAttrs
+      ? '<button type="button" class="s1-icon-btn s1-edit-btn" ' + editAttrs + ' aria-label="Edit ' + escapeHtml(label.toLowerCase()) + '" data-tip="Edit">' + UP_ICON.edit + '</button>'
+      : "";
+    var valueHtml = value ? '<span class="s1-value-text">' + escapeHtml(value) + '</span>' + editBtn : '<span>Not found in uploaded document</span>' + update;
     return '<div class="s1-value-row"><div class="s1-field-name"><b>' + escapeHtml(label) + '</b><small>' + escapeHtml(helper || "") + '</small></div>' +
-      '<div class="s1-field-value' + (value ? "" : " missing") + '">' + valueHtml + '</div>' +
+      '<div class="s1-field-value' + (value ? "" : " missing") + (editBtn ? " has-edit" : "") + '">' + valueHtml + '</div>' +
       '<div class="s1-field-source">' + (src || '<span class="s1-source-dash">—</span>') + '</div>' +
       '<div class="s1-field-status">' + pill(status || "miss", statusLabel || (value ? "Extracted" : "Not found")) + '</div></div>';
   }
@@ -1094,7 +1097,11 @@
       if (!value && !canUpdate && !row.sizeRow && st.kind === "miss") missing++;
       if (canUpdate) missing++;
       var sizeLink = !value && row.sizeRow && isRead(DOCS.pl) ? '<button type="button" class="link s1-update-field" data-open-view="packages">Update dimensions</button>' : "";
-      html += valueRow(row.label, row.helper, value, src, st.kind, st.label, canUpdate ? slug : "", sizeLink);
+      var makerValue = !!(value && row.field && row.field.source === "maker");
+      var editAttrs = "";
+      if (makerValue && !row.sizeRow && FIELD_DEFS[slug] && FIELD_DEFS[slug].doc === key) editAttrs = 'data-update-field="' + slug + '"';
+      else if (makerValue && row.sizeRow) editAttrs = 'data-open-view="packages"';
+      html += valueRow(row.label, row.helper, value, src, st.kind, st.label, canUpdate ? slug : "", sizeLink, editAttrs);
     });
     html += '</div>';
     if (missing) html += '<p class="s1-miss-note">' + (missing === 1 ? "One value was" : missing + " values were") + ' not found. Add ' + (missing === 1 ? "it" : "them") + ' with Update field, or <button type="button" class="link" data-pick="' + key + '">upload the right document</button>. You can continue without ' + (missing === 1 ? "it" : "them") + '.</p>';
@@ -1105,6 +1112,7 @@
     view: '<svg viewBox="0 -960 960 960" aria-hidden="true"><path d="M600.5-379.5Q650-429 650-500t-49.5-120.5Q551-670 480-670t-120.5 49.5Q310-571 310-500t49.5 120.5Q409-330 480-330t120.5-49.5Zm-200-41Q368-453 368-500t32.5-79.5Q433-612 480-612t79.5 32.5Q592-547 592-500t-32.5 79.5Q527-388 480-388t-79.5-32.5ZM216-283Q98-366 40-500q58-134 176-217t264-83q146 0 264 83t176 217q-58 134-176 217t-264 83q-146 0-264-83Zm264-217Zm222.5 174.5Q804-391 857-500q-53-109-154.5-174.5T480-740q-121 0-222.5 65.5T102-500q54 109 155.5 174.5T480-260q121 0 222.5-65.5Z"/></svg>',
     swap: '<svg viewBox="0 -960 960 960" aria-hidden="true"><path d="M273-160 80-353l193-193 42 42-121 121h316v60H194l121 121-42 42Zm414-254-42-42 121-121H450v-60h316L645-758l42-42 193 193-193 193Z"/></svg>',
     trash: '<svg viewBox="0 -960 960 960" aria-hidden="true"><path d="M261-120q-24.75 0-42.37-17.63Q201-155.25 201-180v-570h-41v-60h188v-30h264v30h188v60h-41v570q0 24-18 42t-42 18H261Zm438-630H261v570h438v-570ZM367-266h60v-399h-60v399Zm166 0h60v-399h-60v399ZM261-750v570-570Z"/></svg>',
+    edit: '<svg viewBox="0 -960 960 960" aria-hidden="true"><path d="M180-180h44l472-471-44-44-472 471v44Zm-60 60v-128l575-574q8-8 19-12.5t23-4.5q11 0 22 4.5t20 12.5l44 44q9 9 13 20t4 22q0 11-4.5 22.5T823-694L248-120H120Zm659-617-41-41 41 41Zm-105 64-22-22 44 44-22-22Z"/></svg>',
     upload: '<svg viewBox="0 -960 960 960" aria-hidden="true"><path d="M450-313v-371L330-564l-43-43 193-193 193 193-43 43-120-120v371h-60ZM220-160q-24 0-42-18t-18-42v-143h60v143h520v-143h60v143q0 24-18 42t-42 18H220Z"/></svg>'
   };
   var removeAsk = {};
@@ -2203,8 +2211,28 @@
       '<div class="s1-inline-edit-actions"><button type="button" class="btn pri mini" data-save-field="' + field + '">Save</button>' +
       '<button type="button" class="btn sec mini" data-cancel-field>Cancel</button></div>' +
       '<small class="s1-muted">Saved as added by the Maker. The document stays unchanged.</small></div>';
+    prefillFieldEditor(cell, def);
     var control = cell.querySelector("[data-field-input]");
-    if (control) control.focus();
+    if (control) { control.focus(); if (control.select && control.type !== "number") { try { control.select(); } catch (e) {} } }
+  }
+
+  function prefillFieldEditor(cell, def) {
+    var doc = DOCS[def.doc];
+    if (!isRead(doc) || !doc.data) return;
+    function set(name, value) { var c = cell.querySelector('[data-field-input="' + name + '"]'); if (c && value != null && value !== "") c.value = value; }
+    if (def.doc === "inv") {
+      var f = (doc.data.fields || {});
+      var cur = f[def.key];
+      if (!cur || cur.source !== "maker") return;
+      if (def.type === "money") { set("currency", cur.currency); set("main", cur.number); }
+      else if (def.type === "incoterm") { set("main", cur.value); if (f.namedPlace && f.namedPlace.source === "maker") set("place", f.namedPlace.value); }
+      else set("main", cur.value);
+    } else {
+      var d = doc.data, v = d[def.key];
+      if (!v || v.source !== "maker") return;
+      if (def.type === "weight") { set("main", v.number); set("unit", "kg"); }
+      else set("main", v.number);
+    }
   }
 
   function refreshFieldCounts() {
