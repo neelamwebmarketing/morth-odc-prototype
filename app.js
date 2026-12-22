@@ -1471,7 +1471,7 @@
       totalCard("Gross weight", data.grossWeight && data.grossWeight.value || "Not found", "Declared total") +
       totalCard("Volume", data.volume && data.volume.value || "Not stated", "Optional if on the sheet") + '</div>';
     $("#s1Content").innerHTML = html;
-    $("#s1Rail").innerHTML = '<section class="rc"><h3 class="mut">Invoice values</h3><p>Seller, buyer, Incoterm and cargo value are on the documents screen.</p><button class="link" type="button" data-open-view="upload">Review invoice values</button></section><section class="rc"><h3 class="mut">Check the package rows</h3><p>Compare the count, sizes and weights with your packing list.</p></section><section class="rc"><h3 class="mut">One line can be many packages</h3><p>If a line says quantity 48, we keep it as one line. We do not split it into 48 packages.</p></section>';
+    $("#s1Rail").innerHTML = '<section class="rc"><h3 class="mut">Invoice values</h3><p>Seller, buyer, Incoterm and cargo value are on the documents screen.</p><button class="link" type="button" data-open-view="upload">Review invoice values</button></section><section class="rc"><h3 class="mut">Check the package rows</h3><p>Compare the count, sizes and weights with your packing list.</p></section>';
   }
   function renderCargoLines(lines) {
     var html = '<div class="s1-table-wrap"><table class="s1-data-table"><thead><tr><th>CARGO LINE</th><th>QTY</th><th>UNIT NET WT</th><th>TOTAL NET WT</th><th>TOTAL GROSS WT</th><th>VOLUME</th><th>SOURCE</th></tr></thead><tbody>';
