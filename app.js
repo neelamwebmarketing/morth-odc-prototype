@@ -1217,8 +1217,6 @@
     var adobeUsed = ["inv", "pl"].some(function (k) {
       return DOCS[k].fileType === "pdf" && (DOCS[k].status === "reading" || DOCS[k].status === "read");
     });
-    $("#reader").classList.toggle("on", anyAdded());
-    $("#reader").textContent = adobeUsed ? "Adobe PDF Extract" : "Excel / CSV reader";
   }
 
   function renderRawPreview(rows) {
@@ -1626,8 +1624,6 @@
     var adobeUsed = ["inv", "pl"].some(function (k) {
       return DOCS[k].fileType === "pdf" && (DOCS[k].status === "reading" || DOCS[k].status === "read");
     });
-    $("#reader").classList.toggle("on", anyAdded());
-    $("#reader").textContent = adobeUsed ? "Adobe PDF Extract" : "Excel / CSV reader";
   }
 
 
