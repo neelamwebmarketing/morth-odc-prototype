@@ -514,7 +514,7 @@
 
     var incoterm = null;
     var INCO_LABEL = "(?:Incoterms?(?:\\s*20\\d\\d)?|Terms\\s+of\\s+(?:delivery|sale)|Delivery\\s+terms?|Trade\\s+terms?)";
-    var INCO_CODE = "(?:EXW|FCA|FAS|FOB|CFR|CIF|CPT|CIP|DAP|DPU|DDP|C&F|DAT)";
+    var INCO_CODE = "(?:EXW|FCA|FOB|CFR|CIF|CPT|CIP|DAP|DPU|DDP|C&F|DAT)";
     var incoLineRe = new RegExp("\\b" + INCO_LABEL + "\\s*[:\\-]\\s*(" + INCO_CODE + "\\b(?:\\s+[A-Z0-9][A-Z0-9 ,()\\/.-]{0,42})?)", "i");
     (raw.pages || []).some(function (page) {
       return (page.lines || []).some(function (line) {
@@ -529,7 +529,7 @@
     }
     var code = null, namedPlace = null;
     if (incoterm) {
-      var cm = incoterm.value.match(/^(EXW|FCA|FAS|FOB|CFR|CIF|CPT|CIP|DAP|DPU|DDP|C&F|DAT)\b/i);
+      var cm = incoterm.value.match(/^(EXW|FCA|FOB|CFR|CIF|CPT|CIP|DAP|DPU|DDP|C&F|DAT)\b/i);
       if (cm) {
         code = { value: cm[1].toUpperCase(), page: incoterm.page };
         var place = cleanText(incoterm.value.slice(cm[0].length));
@@ -2121,7 +2121,7 @@
     showToast("Dimensions added by the Maker. Original document values remain unchanged.");
   }
 
-  var INCOTERM_CODES = ["EXW", "FCA", "FAS", "FOB", "CFR", "CIF", "CPT", "CIP", "DAP", "DPU", "DDP"];
+  var INCOTERM_CODES = ["EXW", "FCA", "FOB", "CFR", "CIF", "CPT", "CIP", "DAP", "DPU", "DDP"];
   function openInvoiceFieldEditor(field, button) {
     var def = FIELD_DEFS[field];
     var row = button.closest(".s1-value-row");
