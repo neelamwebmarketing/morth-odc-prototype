@@ -1978,38 +1978,61 @@
     if (field.source === "maker") return "Added by you";
     return '<button type="button" class="s2-src-link" data-source="inv" data-page="' + (field.page || 1) + '">Commercial invoice · p.' + (field.page || 1) + '</button>';
   }
+  var S2_EDIT_ICON = '<svg class="s2n-edit-ic" viewBox="0 -960 960 960" aria-hidden="true"><path d="M180-180h44l472-471-44-44-472 471v44Zm-60 60v-128l575-574q8-8 19-12.5t23-4.5q11 0 22 4.5t20 12.5l44 44q9 9 13 20t4 22q0 11-4.5 22.5T823-694L248-120H120Zm659-617-41-41 41 41Zm-105 64-22-22 44 44-22-22Z"/></svg>';
+  var S2_CONTEXT = {
+    port: { name: "Port / ICD arrival", docs: "Bill of lading, bill of entry and delivery order apply." },
+    oem: { name: "OEM factory dispatch", docs: "Shipping documents follow later." },
+    domestic: { name: "Domestic", docs: "E-way bill and LR come at handoff." }
+  };
+
   function renderStage2Invoice(invoice) {
     var f = invoice && invoice.fields ? invoice.fields : {};
     var inland = f.tradeType && /inland/i.test(f.tradeType.value || "");
     var inc = stage2Field(f, "incoterm"), place = stage2Field(f, "namedPlace");
     var termsValue = inc ? (inc.value + (place ? " " + place.value : "")) : "";
     var rows = [
-      { slug: "seller", name: "Seller", helper: "Who is selling, as printed on the invoice", value: (stage2Field(f, "seller") || {}).value, src: stage2Field(f, "seller") },
-      { slug: "buyer", name: "Buyer", helper: "Who is buying, as printed on the invoice", value: (stage2Field(f, "buyer") || {}).value, src: stage2Field(f, "buyer") },
-      { slug: "trade-type", name: "Trade type", helper: "Import, Export or Inland", value: (stage2Field(f, "tradeType") || {}).value, src: stage2Field(f, "tradeType") },
-      { slug: "incoterm", name: "Incoterm and named place", helper: "Delivery terms and the place named with them", value: termsValue, src: inc, notStated: inland && !inc }
+      { slug: "seller", name: "Seller", value: (stage2Field(f, "seller") || {}).value, src: stage2Field(f, "seller") },
+      { slug: "buyer", name: "Buyer", value: (stage2Field(f, "buyer") || {}).value, src: stage2Field(f, "buyer") },
+      { slug: "trade-type", name: "Trade type", value: (stage2Field(f, "tradeType") || {}).value, src: stage2Field(f, "tradeType") },
+      { slug: "incoterm", name: "Incoterm and place", value: termsValue, src: inc, notStated: inland && !inc }
     ];
-    var read = rows.filter(function (r) { return !!r.value; }).length;
+    var read = isRead(DOCS.inv);
     var summary = $("#s2InvSummary");
-    summary.innerHTML = isRead(DOCS.inv)
-      ? '<span><b>' + read + ' of 4 values read</b> from the commercial invoice</span><button type="button" class="s2-link" data-source="inv" data-page="1">View invoice</button>'
-      : '<span><b>No invoice read yet.</b> Go back to Cargo scope and upload the commercial invoice.</span><button type="button" class="s2-link" data-go-stage1>Back to Cargo scope</button>';
+    summary.hidden = read;
+    summary.innerHTML = read ? "" : '<span>No invoice read yet. Go back to Cargo scope and upload the commercial invoice.</span><button type="button" class="s2n-textbtn" data-go-stage1>Back to Cargo scope</button>';
     $("#s2InvRows").innerHTML = rows.map(function (r) {
       var has = !!r.value;
-      var status = has ? '<span class="s2-dot warn"></span>Not checked' : (r.notStated ? '<span class="s2-dot"></span>Not stated on invoice' : '<span class="s2-dot bad"></span>Needs source');
-      var action = isRead(DOCS.inv) ? '<button type="button" class="s2-link" data-update-field="' + r.slug + '">' + (has ? 'Update field' : 'Add value') + '</button>' : '';
-      var upload = !has && !r.notStated ? '<button type="button" class="s2-link quiet" data-go-stage1>Upload the right document</button>' : '';
+      var source = has ? stage2SourceHtml(r.src)
+        : (r.notStated ? '<span class="s2n-muted">Not stated on this invoice</span>'
+          : '<button type="button" class="s2n-textbtn s2n-small" data-go-stage1>Upload the right document</button>');
+      var pencil = read ? '<button type="button" class="s2n-icon-btn" data-update-field="' + r.slug + '" aria-label="' + (has ? "Update " : "Add ") + escapeHtml(r.name.toLowerCase()) + '" data-tip="' + (has ? "Update field" : "Add value") + '">' + S2_EDIT_ICON + '</button>' : '<span></span>';
       return '<div class="s2-inv-row" data-row="' + r.slug + '">' +
-        '<div class="s2-inv-name"><b>' + escapeHtml(r.name) + '</b><small>' + escapeHtml(r.helper) + '</small></div>' +
-        '<div class="s2-inv-value"><b class="' + (has ? "" : "missing") + '">' + (has ? escapeHtml(r.value) : (r.notStated ? "Not stated on this invoice" : "Needs source")) + '</b>' +
-        (has ? '<small>' + stage2SourceHtml(r.src) + '</small>' : '') + '</div>' +
-        '<div class="s2-inv-action"><span class="s2-inv-status">' + status + '</span>' + action + upload + '</div></div>';
+        '<div class="s2-inv-name">' + escapeHtml(r.name) + '</div>' +
+        '<div class="s2-inv-value"><b class="' + (has ? "" : "missing") + '">' + (has ? escapeHtml(r.value) : (r.notStated ? "Not stated" : "Needs source")) + '</b></div>' +
+        '<div class="s2-inv-source">' + source + '</div>' +
+        '<div class="s2-inv-action">' + pencil + '</div></div>';
     }).join("");
+  }
+
+  function stage2Todos() {
+    var todos = [];
+    if (!stage2State.tradeContextConfirmed) todos.push("choose the trade context");
+    if (!stage2State.inspectionSite) todos.push("choose the inspection site");
+    if (!(stage2State.siteName || "").trim()) todos.push("add the site name");
+    return todos;
+  }
+  function updateStage2Hint() {
+    var todos = stage2Todos();
+    var text = "Stage 2 is complete. Continue to Planning documents.";
+    if (todos.length) {
+      text = "To continue, " + (todos.length > 1 ? todos.slice(0, -1).join(", ") + " and " + todos[todos.length - 1] : todos[0]) + ".";
+    }
+    $("#s2Hint").textContent = text;
+    $("#continue-stage3").disabled = todos.length > 0;
   }
 
   function renderStage2() {
     var invoice = isRead(DOCS.inv) ? DOCS.inv.data : null;
-    var meta = invoice && invoice.meta ? invoice.meta : {};
     renderStage2Invoice(invoice);
 
     var tradeKind = invoice && invoice.fields && invoice.fields.tradeType ? String(invoice.fields.tradeType.value || "").toLowerCase() : "";
@@ -2023,30 +2046,28 @@
     document.querySelectorAll("[data-context]").forEach(function (button) {
       var selected = button.dataset.context === shownTrade;
       button.classList.toggle("selected", selected);
-      button.classList.toggle("suggested", selected && !stage2State.tradeContextConfirmed);
       button.setAttribute("aria-pressed", selected ? "true" : "false");
     });
-    document.querySelectorAll("[data-context]").forEach(function (card) {
-      var hint = card.querySelector(".s2-card-hint");
-      if (!hint) return;
-      var auto = card.dataset.context === shownTrade && !stage2State.tradeManual && !!fromInvoice;
-      hint.hidden = !auto;
-      hint.textContent = auto ? "Preselected from the invoice (" + (invoice.fields.tradeType.value) + "). Change it if needed." : "";
-    });
-    $("#s2TradeSupport").textContent = shownTrade
-      ? "This decides which commercial and customs documents apply."
-      : "Choose one option. This decides which commercial and customs documents apply.";
+    var open = !!stage2State.tradeOpen || !shownTrade;
+    $("#s2TradeBar").hidden = !shownTrade;
+    $("#s2TradeChoices").hidden = !open;
+    $("#s2TradeChange").setAttribute("aria-expanded", open ? "true" : "false");
+    $("#s2TradeChange").textContent = open ? "Close" : "Change";
+    if (shownTrade) {
+      var auto = !stage2State.tradeManual && !!fromInvoice;
+      var kindLabel = auto ? tradeKind.charAt(0).toUpperCase() + tradeKind.slice(1) + " · " : "";
+      $("#s2TradeValue").textContent = kindLabel + S2_CONTEXT[shownTrade].name;
+      $("#s2TradeNote").textContent = (auto ? "Preselected from the invoice. " : "Chosen by you. ") + S2_CONTEXT[shownTrade].docs;
+    }
 
     document.querySelectorAll("[data-site]").forEach(function (button) {
       var selected = button.dataset.site === stage2State.inspectionSite;
       button.classList.toggle("selected", selected);
       button.setAttribute("aria-pressed", selected ? "true" : "false");
     });
-    $("#s2SiteName").value = stage2State.siteName || "";
-    $("#s2LegDetail").value = stage2State.legDetail || "";
-    $("#s2SiteSupport").textContent = stage2State.inspectionSite
-      ? "Enter the name of the site. Add the leg only if the movement has more than one."
-      : "Choose where the Maker will attend, then enter the site name. Do not infer a road destination from the port of delivery.";
+    $("#s2SiteFields").hidden = !stage2State.inspectionSite;
+    if (document.activeElement !== $("#s2SiteName")) $("#s2SiteName").value = stage2State.siteName || "";
+    if (document.activeElement !== $("#s2LegDetail")) $("#s2LegDetail").value = stage2State.legDetail || "";
 
     document.querySelectorAll("[data-movement]").forEach(function (button) {
       var selected = button.dataset.movement === stage2State.movementType;
@@ -2062,14 +2083,7 @@
       if (cells[1]) cells[1].classList.toggle("selected-col", !tendered);
       if (cells[2]) cells[2].classList.toggle("selected-col", tendered);
     });
-
-    var todos = [];
-    if (!stage2State.tradeContextConfirmed) todos.push("Choose the trade context.");
-    if (!stage2State.inspectionSite) todos.push("Choose the inspection site type.");
-    if (!stage2State.siteName.trim()) todos.push("Add the site name.");
-    $("#s2Todo").textContent = todos.length ? todos.join(" ") : "Required choices are complete.";
-    $("#s2Hint").textContent = todos.length ? todos.join(" ") : "Stage 2 is complete. Continue to Planning documents.";
-    $("#continue-stage3").disabled = todos.length > 0;
+    updateStage2Hint();
   }
 
 
@@ -2288,7 +2302,12 @@
     if (source) showSource(source.dataset.source, source.dataset.page || 1);
     if (view) { s1.screen = view.dataset.openView; renderStage1(); }
     if (sheet) { prepareWorkbookMapping(s1.workbook.SheetNames[Number(sheet.dataset.sheet)]); renderStage1(); }
-    if (context) { stage2State.tradeContext = context.dataset.context; stage2State.tradeContextConfirmed = true; stage2State.tradeManual = true; renderStage2(); }
+    if (context) { stage2State.tradeContext = context.dataset.context; stage2State.tradeContextConfirmed = true; stage2State.tradeManual = true; stage2State.tradeOpen = false; renderStage2(); }
+    if (target.closest("#s2TradeChange")) { stage2State.tradeOpen = !stage2State.tradeOpen; renderStage2(); }
+    if (target.closest("#s2CompareBtn")) {
+      var cmp = $("#s2Compare"), btn = $("#s2CompareBtn"), willOpen = cmp.hidden;
+      cmp.hidden = !willOpen; btn.setAttribute("aria-expanded", willOpen ? "true" : "false"); btn.classList.toggle("open", willOpen);
+    }
     if (site) { stage2State.inspectionSite = site.dataset.site; renderStage2(); }
     if (movement) { stage2State.movementType = movement.dataset.movement; renderStage2(); }
     if (target.id === "s1Back") goBack();
@@ -2319,13 +2338,7 @@
     if (event.target.id === "s2LegDetail") stage2State.legDetail = event.target.value;
     if (event.target.id === "s2SiteName") {
       stage2State.siteName = event.target.value;
-      var todos = [];
-      if (!stage2State.tradeContextConfirmed) todos.push("Choose the trade context.");
-      if (!stage2State.inspectionSite) todos.push("Choose the inspection site type.");
-      if (!stage2State.siteName.trim()) todos.push("Add the site name.");
-      $("#s2Todo").textContent = todos.length ? todos.join(" ") : "Required choices are complete.";
-      $("#s2Hint").textContent = todos.length ? todos.join(" ") : "Stage 2 is complete. Continue to Planning documents.";
-      $("#continue-stage3").disabled = todos.length > 0;
+      updateStage2Hint();
     }
   });
 
