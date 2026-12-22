@@ -146,8 +146,11 @@
             <button type="button" class="s2-choice-chip" data-site="depot" aria-pressed="false">Depot / dispatch point</button>
             <button type="button" class="s2-choice-chip" data-site="project" aria-pressed="false">Project site</button>
           </div>
-          <label class="s2-site-input" for="s2SiteName"><span>Site / leg details</span><input id="s2SiteName" type="text" autocomplete="off" placeholder="Enter the site name and leg, if applicable"></label>
-          <p class="s2-helper" id="s2SiteSupport">Choose where the Maker will attend. Enter the specific site or leg; do not infer a road destination from the port of delivery.</p>
+          <div class="s2-site-fields">
+            <label class="s2-site-input" for="s2SiteName"><span>Site name</span><input id="s2SiteName" type="text" autocomplete="off" placeholder="Enter the site name"></label>
+            <label class="s2-site-input" for="s2LegDetail"><span>Leg details <em>(optional)</em></span><input id="s2LegDetail" type="text" autocomplete="off" placeholder="Enter the leg, if the movement has more than one"></label>
+          </div>
+          <p class="s2-helper" id="s2SiteSupport">Choose where the Maker will attend. Do not infer a road destination from the port of delivery.</p>
         </section>
 
         <section class="s2-panel s2-movement">
@@ -194,7 +197,7 @@
 
         <section class="s2-before-panel">
           <b>Before you continue</b>
-          <p id="s2Todo">Choose the trade context and inspection site. Add the site / leg details to enable Continue.</p>
+          <p id="s2Todo">Choose the trade context and inspection site. Add the site name to enable Continue.</p>
         </section>
       </aside>
     </div>

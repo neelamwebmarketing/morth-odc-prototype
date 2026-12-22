@@ -10,7 +10,7 @@
   var draftGrossSource = null;
   var draftReason = "";
   var toastTimer = null;
-  var stage2State = { tradeContext: null, tradeContextConfirmed: false, suggestedTradeContext: null, inspectionSite: null, siteDetail: "", movementType: "standalone" };
+  var stage2State = { tradeContext: null, tradeContextConfirmed: false, suggestedTradeContext: null, inspectionSite: null, siteName: "", legDetail: "", movementType: "standalone" };
 
   function escapeHtml(value) {
     return String(value == null ? "" : value).replace(/[&<>"']/g, function (char) {
@@ -2009,10 +2009,11 @@
       button.classList.toggle("selected", selected);
       button.setAttribute("aria-pressed", selected ? "true" : "false");
     });
-    $("#s2SiteName").value = stage2State.siteDetail || "";
+    $("#s2SiteName").value = stage2State.siteName || "";
+    $("#s2LegDetail").value = stage2State.legDetail || "";
     $("#s2SiteSupport").textContent = stage2State.inspectionSite
-      ? "Enter the specific site name and leg, where applicable."
-      : "Choose where the Maker will attend. Enter the specific site or leg; do not infer a road destination from the port of delivery.";
+      ? "Enter the name of the site. Add the leg only if the movement has more than one."
+      : "Choose where the Maker will attend, then enter the site name. Do not infer a road destination from the port of delivery.";
 
     document.querySelectorAll("[data-movement]").forEach(function (button) {
       var selected = button.dataset.movement === stage2State.movementType;
@@ -2032,7 +2033,7 @@
     var todos = [];
     if (!stage2State.tradeContextConfirmed) todos.push("Choose and confirm the trade context.");
     if (!stage2State.inspectionSite) todos.push("Choose the inspection site type.");
-    if (!stage2State.siteDetail.trim()) todos.push("Add the site / leg details.");
+    if (!stage2State.siteName.trim()) todos.push("Add the site name.");
     $("#s2Todo").textContent = todos.length ? todos.join(" ") : "Required choices are complete.";
     $("#s2Hint").textContent = todos.length ? todos.join(" ") : "Stage 2 is complete. Continue to Planning documents.";
     $("#continue-stage3").disabled = todos.length > 0;
@@ -2274,12 +2275,13 @@
   });
 
   document.addEventListener("input", function (event) {
+    if (event.target.id === "s2LegDetail") stage2State.legDetail = event.target.value;
     if (event.target.id === "s2SiteName") {
-      stage2State.siteDetail = event.target.value;
+      stage2State.siteName = event.target.value;
       var todos = [];
       if (!stage2State.tradeContextConfirmed) todos.push("Choose and confirm the trade context.");
       if (!stage2State.inspectionSite) todos.push("Choose the inspection site type.");
-      if (!stage2State.siteDetail.trim()) todos.push("Enter the site name or leg.");
+      if (!stage2State.siteName.trim()) todos.push("Add the site name.");
       $("#s2Todo").textContent = todos.length ? todos.join(" ") : "Required choices are complete.";
       $("#s2Hint").textContent = todos.length ? todos.join(" ") : "Stage 2 is complete. Continue to Planning documents.";
       $("#continue-stage3").disabled = todos.length > 0;
