@@ -437,7 +437,7 @@
 
   var s1 = {
     screen: "upload", workbook: null, sheetName: "", sheetRows: [], headerRowIndex: 0,
-    columns: [], mapping: [], reviewAcknowledged: false, reviewIssuesExtra: [],
+    columns: [], mapping: [], reviewAcknowledged: false, reviewIssuesExtra: [], totalsChoice: {},
     parsing: false, parseToken: 0
   };
 
@@ -1569,26 +1569,99 @@
       return r.declared != null && r.computed != null && Math.abs(r.declared - r.computed) > Math.max(0.01, Math.abs(r.declared) * 0.001);
     });
   }
-  function renderTotals() {
-    var data = DOCS.pl.data || {}, comparisons = totalsComparison(data), mismatches = totalMismatches(data);
-    var blockers = hardBlockers(), reviews = reviewIssues();
-    var html = '<section class="s1-panel"><div class="s1-panel-head"><div><h2>Packing-list totals vs cargo rows</h2><p>Compare the declared total row with the sum of available cargo rows. Missing package dimensions do not block this check.</p></div></div><div class="s1-table-wrap"><table class="s1-data-table"><thead><tr><th>FIELD</th><th>DECLARED TOTAL</th><th>ROW TOTAL</th><th>STATUS</th></tr></thead><tbody>';
-    comparisons.forEach(function (r) {
-      var mismatch = r.declared != null && r.computed != null && Math.abs(r.declared - r.computed) > Math.max(0.01, Math.abs(r.declared) * 0.001);
-      html += '<tr><th>' + escapeHtml(r.label) + '</th><td>' + (r.declared == null ? "Not stated" : escapeHtml(fmt(r.declared, 2) + (r.unit ? " " + r.unit : ""))) + '</td><td>' + (r.computed == null ? "Not available" : escapeHtml(fmt(r.computed, 2) + (r.unit ? " " + r.unit : ""))) + '</td><td>' + (mismatch ? pill("prov", "For you to review") : (r.declared != null && r.computed != null ? pill("matched", "Matches") : pill("miss", "Not available"))) + '</td></tr>';
+  var S1T_ICON = {
+    check_circle: "m421-298 283-283-46-45-237 237-120-120-45 45 165 166Zm59 218q-82 0-155-31.5t-127.5-86Q143-252 111.5-325T80-480q0-83 31.5-156t86-127Q252-817 325-848.5T480-880q83 0 156 31.5T763-763q54 54 85.5 127T880-480q0 82-31.5 155T763-197.5q-54 54.5-127 86T480-80Zm0-60q142 0 241-99.5T820-480q0-142-99-241t-241-99q-141 0-240.5 99T140-480q0 141 99.5 240.5T480-140Zm0-340Z",
+    error: "M503.5-289.48q9.5-9.48 9.5-23.5t-9.48-23.52q-9.48-9.5-23.5-9.5t-23.52 9.48q-9.5 9.48-9.5 23.5t9.48 23.52q9.48 9.5 23.5 9.5t23.52-9.48ZM453-433h60v-253h-60v253Zm27.27 353q-82.74 0-155.5-31.5Q252-143 197.5-197.5t-86-127.34Q80-397.68 80-480.5t31.5-155.66Q143-709 197.5-763t127.34-85.5Q397.68-880 480.5-880t155.66 31.5Q709-817 763-763t85.5 127Q880-563 880-480.27q0 82.74-31.5 155.5Q817-252 763-197.68q-54 54.31-127 86Q563-80 480.27-80Zm.23-60Q622-140 721-239.5t99-241Q820-622 721.19-721T480-820q-141 0-240.5 98.81T140-480q0 141 99.5 240.5t241 99.5Zm-.5-340Z",
+    info: "M453-280h60v-240h-60v240Zm50.5-323.2q9.5-9.2 9.5-22.8 0-14.45-9.48-24.22-9.48-9.78-23.5-9.78t-23.52 9.78Q447-640.45 447-626q0 13.6 9.48 22.8 9.48 9.2 23.5 9.2t23.52-9.2ZM480.27-80q-82.74 0-155.5-31.5Q252-143 197.5-197.5t-86-127.34Q80-397.68 80-480.5t31.5-155.66Q143-709 197.5-763t127.34-85.5Q397.68-880 480.5-880t155.66 31.5Q709-817 763-763t85.5 127Q880-563 880-480.27q0 82.74-31.5 155.5Q817-252 763-197.68q-54 54.31-127 86Q563-80 480.27-80Zm.23-60Q622-140 721-239.5t99-241Q820-622 721.19-721T480-820q-141 0-240.5 98.81T140-480q0 141 99.5 240.5t241 99.5Zm-.5-340Z"
+  };
+  function s1tIcon(name, size) { return '<svg class="s1t-ic" width="' + size + '" height="' + size + '" viewBox="0 -960 960 960" aria-hidden="true"><path d="' + S1T_ICON[name] + '"/></svg>'; }
+  function s1tNum(v, unit) { return v == null ? '<span class="s1t-dash">—</span>' : escapeHtml(fmt(v, 2) + (unit ? " " + unit : "")); }
+  function totalsModel() {
+    var data = DOCS.pl.data || {}, rows = totalsComparison(data);
+    var net = data.netWeight && data.netWeight.number, gross = data.grossWeight && data.grossWeight.number;
+    var cmp = totalsComparison(data), cn = cmp[1], cg = cmp[2];
+    var netOverGross = (net != null && gross != null && net > gross) ||
+      (cn.declared != null && cg.declared != null && cn.declared > cg.declared) ||
+      (cn.computed != null && cg.computed != null && cn.computed > cg.computed) ||
+      (data.hardStops || []).some(function (h) { return /net weight is greater than gross/i.test(h); });
+    rows.forEach(function (r) {
+      var bothSides = r.declared != null && r.computed != null;
+      r.diff = bothSides ? r.computed - r.declared : null;
+      r.differs = bothSides && Math.abs(r.declared - r.computed) > Math.max(0.01, Math.abs(r.declared) * 0.001);
+      if (r.label === "Net weight" && netOverGross) { r.differs = false; r.kind = "bad"; r.result = "More than gross"; }
+      else if (r.differs) { r.kind = "bad"; r.result = "Differs"; }
+      else if (bothSides) { r.kind = "ok"; r.result = "Matches"; }
+      else if (r.declared != null) { r.kind = "none"; r.result = "Not compared"; }
+      else { r.kind = "none"; r.result = "Nothing to compare"; }
+      r.source = r.declared == null ? (r.computed != null ? "Package rows" : "—") : (data[{ "Packages": "packageCount", "Net weight": "netWeight", "Gross weight": "grossWeight", "Volume": "volume" }[r.label]] && data[{ "Packages": "packageCount", "Net weight": "netWeight", "Gross weight": "grossWeight", "Volume": "volume" }[r.label]].source === "maker" ? "Added by you" : "Packing list");
     });
-    html += '</tbody></table></div></section>';
-    if (mismatches.length || reviews.length) {
-      html += '<section class="s1-inline-alert warning"><b>For you to review</b><p>' + escapeHtml(reviews.concat(mismatches.map(function (m) { return m.label + " total differs from the imported rows."; })).join(" ")) + '</p><label class="s1-confirm-review"><input type="checkbox" id="s1ReviewTotals"' + (s1.reviewAcknowledged ? " checked" : "") + '> I have reviewed these items. Keep the original source values.</label></section>';
+    var blockers = hardBlockers();
+    var differing = rows.filter(function (r) { return r.differs; });
+    var unresolved = differing.filter(function (r) { return !s1.totalsChoice[r.label]; });
+    var matched = rows.filter(function (r) { return r.kind === "ok"; });
+    var uncompared = rows.filter(function (r) { return r.kind === "none" && r.declared != null; });
+    var anyDeclared = rows.some(function (r) { return r.declared != null; });
+    return { data: data, rows: rows, blockers: blockers, netOverGross: netOverGross, differing: differing, unresolved: unresolved, matched: matched, uncompared: uncompared, anyDeclared: anyDeclared };
+  }
+  function totalsSummary(m) {
+    var kind, head, sub;
+    var names = m.uncompared.map(function (r) { return r.label.toLowerCase(); });
+    if (m.blockers.length) {
+      kind = "bad"; head = m.netOverGross ? "Net weight is more than gross weight" : "Fix this before you continue";
+      sub = m.netOverGross ? "Net weight cannot be more than gross weight. Fix this before you continue." : "Fix the problem below, then continue.";
+    } else if (m.differing.length) {
+      kind = "bad";
+      if (m.differing.length === 1) { var d = m.differing[0]; head = d.label + " differs by " + fmt(Math.abs(d.diff), 2) + (d.unit ? " " + d.unit : ""); }
+      else head = m.differing.length + " totals differ";
+      sub = (m.matched.length ? m.matched.map(function (r) { return r.label; }).join(" and ") + " match. " : "") + "Choose which value to use. We keep both values in the record.";
+    } else if (!m.anyDeclared || !m.matched.length && !m.uncompared.length) {
+      kind = "none"; head = "Nothing to compare"; sub = "Your packing list has no total line. The package rows are kept as listed. You can add the totals if you have them.";
     } else {
-      html += '<section class="s1-inline-alert success"><b>Available totals match</b><p>The available declared totals match the values calculated from the imported rows.</p></section>';
+      kind = "ok"; head = m.matched.length + (m.matched.length === 1 ? " total matches" : " totals match");
+      sub = names.length ? names.join(" and ").replace(/^./, function (c) { return c.toUpperCase(); }) + (names.length > 1 ? " are" : " is") + " not listed for each package, so there is nothing to add up. " + (names.length > 1 ? "Both totals are" : "The total is") + " kept as stated." : "The package rows add up to the totals on your packing list.";
     }
-    if (blockers.length) {
-      html += '<section class="s1-inline-alert blocked"><b>Blocked · required data is missing or invalid</b><p>' + blockers.map(escapeHtml).join("<br>") + '</p></section>';
+    var icon = { ok: "check_circle", bad: "error", none: "info" }[kind];
+    return { kind: kind, html: '<section class="s1t-banner ' + kind + '" role="status">' + s1tIcon(icon, 24) + '<div><b>' + escapeHtml(head) + '</b><p>' + escapeHtml(sub) + '</p></div></section>' };
+  }
+  function totalsPanel(m) {
+    var perPkg = !!(m.data && m.data.perPackage), view = perPkg ? "packages" : "upload";
+    if (m.blockers.length) {
+      var nr = m.rows[1], gr = m.rows[2];
+      var nv = nr.declared != null ? nr.declared : nr.computed, gv = gr.declared != null ? gr.declared : gr.computed;
+      return '<section class="s1t-panel"><h3>Check the net weight</h3><p>' + (m.netOverGross && nv != null && gv != null ? "Net weight is " + escapeHtml(fmt(nv, 2)) + " kg and gross weight is " + escapeHtml(fmt(gv, 2)) + " kg. " : "") + 'Correct the value if it was read wrongly, or add a corrected packing list.</p><div class="s1t-actions"><button class="btn sec" type="button" data-open-view="' + view + '">Edit net weight</button><button class="btn sec" type="button" data-open-view="upload">Add corrected packing list</button></div></section>';
     }
-    html += '<section class="s1-two-notes"><div><b>Keep both values</b><p>The source total and row total remain in the audit trail. Do not overwrite either value silently.</p></div><div><b>Hard stop</b><p>Net weight greater than gross weight on any package or in the total must be fixed before continuing.</p></div></section>';
+    if (m.differing.length) {
+      return m.differing.map(function (r) {
+        var chosen = s1.totalsChoice[r.label], unit = r.unit ? " " + r.unit : "";
+        function opt(val, title, detail) {
+          return '<button type="button" class="s1t-opt' + (chosen === val ? " selected" : "") + '" data-total-choice="' + escapeHtml(r.label) + '" data-value="' + val + '" aria-pressed="' + (chosen === val) + '"><span class="s1t-radio"></span><span><b>' + title + '</b><small>' + detail + '</small></span></button>';
+        }
+        return '<section class="s1t-panel"><h3>Which ' + escapeHtml(r.label.toLowerCase()) + ' should we use?</h3><div class="s1t-opts">' +
+          opt("list", "Use the packing list total", escapeHtml(fmt(r.declared, 2) + unit) + " · from the total line") +
+          opt("rows", "Use the added-up rows", escapeHtml(fmt(r.computed, 2) + unit) + " · the package rows added together") +
+          '</div><p class="s1t-muted">Both values stay in the record. You can change this later.</p></section>';
+      }).join("");
+    }
+    if (!m.anyDeclared) {
+      return '<section class="s1t-panel"><h3>Add the totals from your packing list</h3><p>If your packing list has a total line, add it and we will compare it with the rows. If it has none, you can continue.</p><div class="s1t-actions"><button class="btn sec" type="button" data-open-view="' + view + '">Add totals</button></div></section>';
+    }
+    return "";
+  }
+  function renderTotals() {
+    var m = totalsModel(), summary = totalsSummary(m);
+    var html = '<section class="s1t-card">' + summary.html +
+      '<div class="s1t-wrap"><table class="s1t-table"><thead><tr><th>Field</th><th class="num">Packing list total</th><th class="num">Added up from rows</th><th class="num">Difference</th><th>Result</th><th>Source</th></tr></thead><tbody>';
+    m.rows.forEach(function (r) {
+      var icon = { ok: "check_circle", bad: "error", none: "info" }[r.kind];
+      var diff = r.diff == null ? '<span class="s1t-dash">—</span>' : (Math.abs(r.diff) < 0.005 ? "0" + (r.unit ? " " + r.unit : "") : escapeHtml((r.diff < 0 ? "−" : "+") + fmt(Math.abs(r.diff), 2) + (r.unit ? " " + r.unit : "")));
+      html += '<tr><th scope="row">' + escapeHtml(r.label) + '</th><td class="num">' + s1tNum(r.declared, r.unit) + '</td><td class="num">' + s1tNum(r.computed, r.unit) + '</td><td class="num' + (r.differs ? " bad" : "") + '">' + diff + '</td><td><span class="s1t-pill ' + r.kind + '">' + s1tIcon(icon, 16) + escapeHtml(r.result) + '</span></td><td class="s1t-src">' + (r.source === "—" ? '<span class="s1t-dash">—</span>' : escapeHtml(r.source)) + '</td></tr>';
+    });
+    html += '</tbody></table></div>' + totalsPanel(m);
+    var extra = reviewIssues().filter(function (t) { return !/total differs/i.test(t); });
+    if (extra.length) html += '<p class="s1t-muted"><b>Also to review:</b> ' + extra.map(escapeHtml).join(" ") + '</p>';
+    html += '<p class="s1t-foot">Each value keeps its source. This compares the packing list with its own rows. Nothing here is approved yet.</p></section>';
     $("#s1Content").innerHTML = html;
-    $("#s1Rail").innerHTML = '<section class="rc"><h3 class="mut">Invoice values</h3><p>Seller, buyer, Incoterm and cargo value are on the documents screen.</p><button class="link" type="button" data-open-view="upload">Review invoice values</button></section><section class="rc"><h3 class="mut">Before you continue</h3><p>Review any difference between the document total and the sum of its rows. If they match, continue to the next stage.</p></section><section class="rc"><h3 class="mut">Not an external check</h3><p>This compares a document total with its own rows. It does not verify values with a government or third-party source.</p></section>';
+    $("#s1Rail").innerHTML = "";
   }
 
   function findBlockers() {
@@ -1754,10 +1827,13 @@
       title = "Review package rows"; subtitle = "Check the dimensions and weights read from the packing list. If a PDF lists cargo in groups, each group stays as one line.";
       renderPackageView(); action = "totals"; label = "Continue to totals"; disabled = !isRead(DOCS.pl); hint = "Review imported rows and source totals."; backLabel = DOCS.pl.fileType === "pdf" ? "Back to documents" : "Back to column matches";
     } else if (screen === "totals") {
-      title = "Compare packing-list totals"; subtitle = "Rows are added up and compared with the declared total line. Source values stay visible.";
-      renderTotals(); var blockers2 = hardBlockers(), reviews2 = reviewIssues();
-      action = "stage2"; label = "Continue to Stage 2"; disabled = blockers2.length > 0;
-      hint = blockers2.length ? "Correct the hard-stop validation errors before continuing." : (reviews2.length ? "Review items are carried forward with their source values. You can continue." : "Stage 1 checks are complete.");
+      title = "Stage 1 · Check totals"; subtitle = "We add up the package rows and compare them with the total on your packing list.";
+      renderTotals(); var tm = totalsModel(), reviews2 = reviewIssues();
+      action = "stage2"; label = "Continue to Stage 2"; disabled = tm.blockers.length > 0 || tm.unresolved.length > 0;
+      if (tm.blockers.length) hint = "Fix the weights to continue.";
+      else if (tm.unresolved.length) hint = tm.unresolved.length === 1 ? "Choose a " + tm.unresolved[0].label.toLowerCase() + " to continue." : "Choose a value for each total that differs to continue.";
+      else if (!tm.anyDeclared) hint = "No totals to compare. You can continue.";
+      else hint = reviews2.length ? "Totals checked. Review items are carried forward with their source values." : "Totals checked. Nothing here is approved yet.";
       backLabel = DOCS.pl.fileType === "pdf" && !(DOCS.pl.data && DOCS.pl.data.perPackage) ? "Back to documents" : "Back to package rows";
     }
     $("#s1Title").textContent = title;
@@ -1815,7 +1891,7 @@
     s1.sheetRows = [];
     s1.mapping = [];
     s1.columns = [];
-    s1.reviewAcknowledged = false;
+    s1.reviewAcknowledged = false; s1.totalsChoice = {};
     s1.screen = "upload";
     renderStage1();
 
@@ -1920,7 +1996,7 @@
     s1.sheetRows = [];
     s1.mapping = [];
     s1.columns = [];
-    s1.reviewAcknowledged = false;
+    s1.reviewAcknowledged = false; s1.totalsChoice = {};
     s1.screen = "upload";
 
     if (bothFilesAttached()) {
@@ -1933,7 +2009,7 @@
   function applyWorkbookRows() {
     var result = parseExcelRows();
     DOCS.pl.data = result; DOCS.pl.status = "read"; DOCS.pl.fileType = "excel";
-    s1.screen = "packages"; s1.reviewAcknowledged = false; renderStage1();
+    s1.screen = "packages"; s1.reviewAcknowledged = false; s1.totalsChoice = {}; renderStage1();
   }
 
   function removeFile(key) {
@@ -1969,7 +2045,7 @@
     s1.sheetRows = [];
     s1.mapping = [];
     s1.columns = [];
-    s1.reviewAcknowledged = false;
+    s1.reviewAcknowledged = false; s1.totalsChoice = {};
     s1.screen = "upload";
     renderStage1();
   }
@@ -2638,6 +2714,13 @@
   $("#sourceDialog").addEventListener("click", function (event) { if (event.target === $("#sourceDialog")) $("#sourceDialog").close(); });
   window.addEventListener("beforeunload", function () {
     ["inv","pl"].forEach(function (key) { if (DOCS[key].url) URL.revokeObjectURL(DOCS[key].url); });
+  });
+
+  $("#s1Content").addEventListener("click", function (event) {
+    var opt = event.target.closest("[data-total-choice]");
+    if (!opt) return;
+    s1.totalsChoice[opt.dataset.totalChoice] = opt.dataset.value;
+    renderStage1();
   });
 
   renderStage1();
