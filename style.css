@@ -1040,3 +1040,53 @@ body:has(#stage2:not([hidden])) .s2-footer{
   body:has(#stage2:not([hidden])) .main{padding-bottom:140px}
   body:has(#stage2:not([hidden])) .s2-footer{left:0;padding:12px 18px}
 }
+
+
+/* Stage 1 · document upload cards: icon actions, status chip, drop zone */
+.s1-doc-heading{align-items:center}
+.s1-status{display:inline-flex;align-items:center;gap:6px;font-size:12px;font-weight:500;line-height:16px;padding:3px 10px;border-radius:999px;white-space:nowrap;flex:none}
+.s1-status i{width:6px;height:6px;border-radius:50%;background:currentColor}
+.s1-status.idle{background:#f1f2f5;color:#626b7b}
+.s1-status.ok{background:#e6f5ec;color:#17693a}
+.s1-status.info{background:#e8efff;color:#1239b8}
+.s1-status.wait{background:#fff4dc;color:#8a5a00}
+.s1-status.bad{background:#fdeceb;color:#a3221b}
+.s1-drop{display:grid;justify-items:center;gap:6px;min-height:0;padding:22px 16px;text-align:center;border:1.5px dashed var(--blue);background:#eeeffe;color:var(--ink)}
+.s1-drop:hover,.s1-drop.over{background:#e4e6fd}
+.s1-drop:focus-visible{outline:2px solid var(--blue);outline-offset:2px}
+.s1-drop .s1-upload-icon{width:24px;height:24px;background:none;color:var(--blue);font-size:0}
+.s1-drop .s1-upload-icon svg{width:24px;height:24px}
+.s1-drop b{font-size:14px;font-weight:500}
+.s1-drop small{font-size:12px;color:#586070}
+.s1-doc-excel-first .s1-drop{border-style:dashed}
+.s1-file-type{width:40px;height:40px;border-radius:6px;font-size:11px;font-weight:600}
+.s1-file-type.pdf{background:#fdecec;color:#c8281f}
+.s1-file-type.xls{background:#e6f5ec;color:#17693a}
+.s1-file-row{padding:12px;gap:12px}
+.s1-file-copy b{font-size:14px;font-weight:500;display:block}
+.s1-file-copy small{font-size:12px;display:flex;align-items:center;gap:6px}
+.s1-file-actions{gap:4px}
+.s1-icon-btn{position:relative;width:32px;height:32px;display:grid;place-items:center;border-radius:6px;color:#586070;background:none;border:0;cursor:pointer}
+.s1-icon-btn svg{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+.s1-icon-btn:hover{background:#f1f2f5;color:var(--ink)}
+.s1-icon-btn.accent{color:var(--blue)}
+.s1-icon-btn.danger{color:#c8281f}
+.s1-icon-btn.danger:hover{background:#fdeceb}
+.s1-icon-btn:focus-visible,.s1-text-btn:focus-visible,.s1-confirm button:focus-visible{outline:2px solid var(--blue);outline-offset:1px}
+.s1-icon-btn::after{content:attr(data-tip);position:absolute;bottom:calc(100% + 6px);right:0;white-space:nowrap;background:#202020;color:#fff;font-size:12px;line-height:16px;padding:4px 8px;border-radius:5px;opacity:0;pointer-events:none;transition:opacity .12s;z-index:5}
+.s1-icon-btn:hover::after,.s1-icon-btn:focus-visible::after{opacity:1}
+.s1-text-btn{font-size:13px;font-weight:500;color:var(--blue);background:none;border:0;padding:6px 8px;border-radius:6px;cursor:pointer}
+.s1-text-btn:hover{background:#eeeffe}
+.s1-confirm{display:flex;align-items:center;gap:6px;font-size:12px;color:var(--ink)}
+.s1-confirm button{font-size:12px;font-weight:500;border-radius:6px;padding:5px 10px;cursor:pointer;border:1px solid var(--line);background:#fff;color:var(--ink)}
+.s1-confirm .s1-confirm-yes{background:#c8281f;border-color:#c8281f;color:#fff}
+@media (prefers-reduced-motion:reduce){.s1-icon-btn::after{transition:none}}
+.s1-empty-upload .s1-doc-helper{display:block}
+.s1-empty-upload .s1-drop{min-height:0;padding:22px 16px;background:#eeeffe;border:1.5px dashed var(--blue)}
+.s1-empty-upload .s1-drop:hover,.s1-empty-upload .s1-drop.over{background:#e4e6fd}
+.s1-empty-upload .s1-drop b{font-size:14px}
+.s1-empty-upload .s1-drop small{font-size:12px}
+.s1-file-row:has(.s1-confirm){flex-wrap:wrap}
+.s1-file-row:has(.s1-confirm) .s1-file-actions{flex:1 1 100%;justify-content:flex-end;border-top:1px solid var(--line);padding-top:10px}
+.s1-file-row:has(.s1-confirm) .s1-confirm{flex:1;justify-content:flex-end}
+.s1-file-row:has(.s1-confirm) .s1-confirm>span{margin-right:auto}

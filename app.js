@@ -1101,29 +1101,55 @@
     return html + '</section>';
   }
 
+  var UP_ICON = {
+    view: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg>',
+    swap: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12a9 9 0 0 1 15-6.7L21 8"/><path d="M21 3v5h-5"/><path d="M21 12a9 9 0 0 1-15 6.7L3 16"/><path d="M8 16H3v5"/></svg>',
+    trash: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6h18"/><path d="M8 6V4h8v2"/><path d="M19 6l-1 14H6L5 6"/><path d="M10 11v6M14 11v6"/></svg>',
+    upload: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 16V4"/><path d="M7 9l5-5 5 5"/><path d="M4 16v4h16v-4"/></svg>'
+  };
+  var removeAsk = {};
+
+  function upIconBtn(kind, label, attrs, extra) {
+    return '<button type="button" class="s1-icon-btn ' + (extra || "") + '" ' + attrs + ' aria-label="' + escapeHtml(label) + '" data-tip="' + escapeHtml(label) + '">' + UP_ICON[kind] + '</button>';
+  }
+
   function renderFileCard(key) {
-    var doc = DOCS[key], title = doc.add;
-    var formats = key === "inv" ? "PDF with selectable text · browse or drop here" : "Excel works best (.xlsx, .xls, .csv) · PDF also accepted";
-    var helper = key === "inv"
-      ? "Should show: seller, buyer, Incoterm, cargo, HSN code and cargo value."
-      : "Should show: packages, size of each, net weight and gross weight.";
-    var body = "";
+    var doc = DOCS[key];
+    var isInv = key === "inv";
+    var noun = isInv ? "commercial invoice" : "packing list";
+    var dropTitle = "Drop the " + noun + " here or choose a file";
+    var dropSub = isInv ? "PDF with selectable text." : "Excel works best (.xlsx, .xls, .csv). PDF also accepted.";
+    var helper = isInv
+      ? "We read: seller, buyer, Incoterm, cargo, HSN code and cargo value."
+      : "We read: packages, size of each, net weight and gross weight.";
+    var chips = { none: ["Not added", "idle"], attached: ["Added", "wait"], reading: ["Reading…", "info"], workbook: ["Pick a sheet", "wait"], read: ["Read", "ok"], error: ["Couldn't read", "bad"] };
+    var chip = chips[doc.status] || chips.none;
+    var body = "", note = "";
     if (doc.status === "none") {
-      body = '<button class="s1-drop drop" type="button" data-pick="' + key + '" data-doc="' + key + '"><span class="s1-upload-icon">↥</span><span><b>' + escapeHtml(title) + '</b><small>' + escapeHtml(formats) + '</small></span></button>';
+      body = '<button class="s1-drop drop" type="button" data-pick="' + key + '" data-doc="' + key + '"><span class="s1-upload-icon">' + UP_ICON.upload + '</span><b>' + escapeHtml(dropTitle) + '</b><small>' + escapeHtml(dropSub) + '</small></button>';
+      note = '<p class="s1-doc-helper">' + escapeHtml(helper) + '</p>';
     } else {
-      var ext = doc.fileType === "excel" ? (doc.name.split(".").pop() || "XLSX").toUpperCase() : "PDF";
-      var detail = doc.status === "attached" ? "Added · waiting for the other document" :
-        (doc.status === "reading" ? '<span class="spin"></span>Reading both documents…' :
-        (doc.status === "workbook" ? "Workbook ready · " + doc.data.sheetNames.length + " worksheet(s)" :
-        (doc.status === "read" ? "Read · " + doc.data.fieldCount + " values extracted" : escapeHtml(doc.error))));
+      var isExcel = doc.fileType === "excel";
+      var ext = isExcel ? (doc.name.split(".").pop() || "XLSX").toUpperCase() : "PDF";
+      var kind = isExcel ? "Excel" : "PDF";
+      var sub = doc.status === "attached" ? kind + " · Added, waiting for the other document" :
+        (doc.status === "reading" ? '<span class="spin"></span>' + kind + " · Reading the file…" :
+        (doc.status === "workbook" ? kind + " · " + doc.data.sheetNames.length + " worksheet(s) found" :
+        (doc.status === "read" ? kind + " · " + doc.data.fieldCount + " values read" : kind + " · We couldn't read this file")));
       var fileState = doc.status === "error" ? "error" : (doc.status === "read" ? "success" : (doc.status === "attached" ? "attached" : "reading"));
-      body = '<div class="s1-file-row ' + fileState + '"><span class="s1-file-type">' + escapeHtml(ext) + '</span><span class="s1-file-copy"><b>' + escapeHtml(doc.name) + '</b><small>' + detail + '</small></span><span class="s1-file-actions">' +
-        (doc.status === "read" && doc.fileType === "pdf" ? '<button class="link" type="button" data-source="' + key + '" data-page="1">View</button>' : "") +
-        (doc.status === "workbook" ? '<button class="link" type="button" data-open-view="worksheet">Select sheet</button>' : "") +
-        (["attached", "read", "error"].includes(doc.status) ? '<button class="link" type="button" data-pick="' + key + '">Replace</button>' : "") +
-        '<button class="link" type="button" data-remove="' + key + '">Remove</button></span></div>';
+      var acts = "";
+      if (removeAsk[key]) {
+        acts = '<span class="s1-confirm"><span>Remove this file?</span><button type="button" class="s1-confirm-yes" data-remove="' + key + '">Remove</button><button type="button" class="s1-confirm-no" data-keep="' + key + '">Keep</button></span>';
+      } else {
+        if (doc.status === "workbook") acts += '<button class="s1-text-btn" type="button" data-open-view="worksheet">Select sheet</button>';
+        if (doc.status === "read" && !isExcel) acts += upIconBtn("view", "View " + noun, 'data-source="' + key + '" data-page="1"');
+        if (["attached", "read", "error", "workbook"].indexOf(doc.status) > -1) acts += upIconBtn("swap", "Replace " + noun, 'data-pick="' + key + '"', doc.status === "error" ? "accent" : "");
+        acts += upIconBtn("trash", "Remove " + noun, 'data-ask-remove="' + key + '"', "danger");
+      }
+      body = '<div class="s1-file-row ' + fileState + '"><span class="s1-file-type ' + (isExcel ? "xls" : "pdf") + '" aria-hidden="true">' + escapeHtml(isExcel ? "XLS" : "PDF") + '</span><span class="s1-file-copy"><b title="' + escapeHtml(doc.name) + '">' + escapeHtml(doc.name) + '</b><small>' + sub + '</small></span><span class="s1-file-actions">' + acts + '</span></div>';
+      if (doc.status === "error") note = '<p class="s1-doc-helper">' + (doc.error ? escapeHtml(doc.error) + " " : "") + 'Replace the file, or add the values yourself on the next screen.</p>';
     }
-    return '<section class="s1-doc-card' + (key === "pl" ? " s1-doc-excel-first" : "") + '"><div class="s1-doc-heading"><h3>' + escapeHtml(doc.label) + '</h3>' + (key === "pl" ? '<span class="s1-pref-badge">EXCEL</span>' : "") + '</div>' + body + '<p class="s1-doc-helper">' + helper + '</p></section>';
+    return '<section class="s1-doc-card"><div class="s1-doc-heading"><h3>' + escapeHtml(doc.label) + '</h3><span class="s1-status ' + chip[1] + '"><i></i>' + chip[0] + '</span></div>' + body + note + '</section>';
   }
 
   function renderCargoLinesTable(lines) {
@@ -2247,6 +2273,8 @@
     var target = event.target;
     var pick = target.closest("[data-pick]");
     var remove = target.closest("[data-remove]");
+    var askRemove = target.closest("[data-ask-remove]");
+    var keepFile = target.closest("[data-keep]");
     var source = target.closest("[data-source]");
     var sheet = target.closest("[data-sheet]");
     var view = target.closest("[data-open-view]");
@@ -2270,7 +2298,9 @@
     if (saveField) saveInvoiceField(saveField.dataset.saveField, saveField);
     if (cancelField) { renderStage1(); if (!$("#stage2").hidden) renderStage2(); }
     if (pick) $("#f-" + pick.dataset.pick).click();
-    if (remove) removeFile(remove.dataset.remove);
+    if (askRemove) { removeAsk[askRemove.dataset.askRemove] = true; renderStage1(); var again = document.querySelector('[data-keep="' + askRemove.dataset.askRemove + '"]'); if (again) again.focus(); }
+    if (keepFile) { delete removeAsk[keepFile.dataset.keep]; renderStage1(); }
+    if (remove) { delete removeAsk[remove.dataset.remove]; removeFile(remove.dataset.remove); }
     if (source) showSource(source.dataset.source, source.dataset.page || 1);
     if (view) { s1.screen = view.dataset.openView; renderStage1(); }
     if (sheet) { prepareWorkbookMapping(s1.workbook.SheetNames[Number(sheet.dataset.sheet)]); renderStage1(); }
