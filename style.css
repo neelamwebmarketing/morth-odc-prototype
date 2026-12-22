@@ -1096,3 +1096,7 @@ body:has(#stage2:not([hidden])) .s2-footer{
 .body:has(#s1Rail[hidden]) #s1Content{width:100%;max-width:none}
 /* Stage 1 · each upload card is as tall as its own content */
 .s1-doc-grid{align-items:start}
+
+/* Google Material Symbols (outlined, 400): filled glyphs, no stroke */
+.nav svg,.collapse svg,.s1-icon-btn svg,.s1-drop .s1-upload-icon svg{fill:currentColor;stroke:none}
+.s1-icon-btn svg{width:20px;height:20px}
