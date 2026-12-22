@@ -940,3 +940,11 @@ body:has(#stage2:not([hidden])) .s2-required.confirmed{
   flex:none;
   margin-top:2px;
 }
+
+/* Excel-first packing list card, and missing-value helpers */
+.s1-doc-heading{display:flex;align-items:center;justify-content:space-between;gap:8px}
+.s1-pref-badge{font-size:10px;font-weight:600;letter-spacing:.04em;color:var(--blue);background:#eef0ff;border:1px solid #c9cffa;border-radius:999px;padding:2px 8px}
+.s1-doc-excel-first .s1-drop{border-style:solid}
+.s1-miss-note{margin:0;padding:10px 14px;font-size:12.5px;color:var(--mut);border-top:1px solid var(--line);line-height:1.5}
+.s1-inline-edit{display:grid;gap:6px}
+.s1-inline-edit .s1-inline-input{width:100%;min-height:36px}
