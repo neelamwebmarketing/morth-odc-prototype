@@ -2552,7 +2552,7 @@
     { key: "survey", name: "Route survey", purpose: "The main route document.", short: "route survey", required: true, match: /route|survey/i },
     { key: "stowage", name: "Stowage / loading plan", purpose: "How the cargo is placed and loaded.", short: "stowage plan", required: true, match: /stow|loading/i },
     { key: "lashing", name: "Lashing / securing plan", purpose: "How the cargo is tied down.", short: "lashing plan", required: true, match: /lash|secur/i },
-    { key: "permit", name: "MoRTH permit", purpose: "Government approval to move this load. Add it now or at handoff.", short: "permit", required: false, match: /permit|morth/i }
+    { key: "permit", name: "MoRTH permit", purpose: "Government approval to move this load. Needed before the route check.", short: "permit", required: true, match: /permit|morth/i }
   ];
   var s3State = {};
   var s3PickKey = "all";
@@ -2658,15 +2658,15 @@
     });
     var count = S3_DOCS.filter(function (d) { return s3State[d.key]; }).length;
     var hint, ok = false;
-    if (!s3Any()) hint = "Add the first four documents to continue. The permit can wait until handoff.";
+    if (!s3Any()) hint = "Add all five documents to continue. The route check opens when the permit is read.";
     else if (reading) hint = "Reading your documents…";
     else if (failed) hint = "Replace the file we could not read to continue.";
     else if (missing.length) hint = "Still needed: " + missing.join(", ") + ".";
     else {
       ok = true;
       if (warn) hint = "You can continue. Combined height stays at Cannot assess until the CG is marked.";
-      else if (count === 5) hint = "All five documents are added. Nothing here is approved yet.";
-      else hint = "You can continue. The permit can wait until handoff.";
+      else if (count === 5) hint = "All five documents are added. The permit is compared with the route survey next.";
+      else hint = "You can continue.";
     }
     return { hint: hint, ok: ok };
   }
@@ -2682,9 +2682,9 @@
           '<button type="button" class="btn pri s3-upload-btn" data-s3-pick="all">' + S3_ICON.upfile + 'Upload documents</button>' +
           '<small>or drag the files into this box</small>' +
         '</div>' +
-        '<aside class="s3-what"><h2>What to add</h2><p>Four documents are needed. The permit can wait.</p>' +
+        '<aside class="s3-what"><h2>What to add</h2><p>Five documents are needed. The route check opens when the permit is read.</p>' +
           S3_DOCS.map(function (d) {
-            return '<div class="s3-what-item">' + S3_ICON.doc + '<div><b>' + escapeHtml(d.name + (d.required ? "" : " · optional")) + '</b><span>' + escapeHtml(d.purpose) + '</span></div></div>';
+            return '<div class="s3-what-item">' + S3_ICON.doc + '<div><b>' + escapeHtml(d.name) + '</b><span>' + escapeHtml(d.purpose) + '</span></div></div>';
           }).join("") +
         '</aside></div>';
     } else {
@@ -2692,6 +2692,7 @@
         '<h2>Five planning documents</h2>' +
         '<p class="s2n-desc">Standalone move. The route survey and the MoRTH permit are compared on the next screen.</p>' +
         '<div class="s3-rows">' + S3_DOCS.map(s3Row).join("") + '</div>' +
+        (s3State.permit && s3State.permit.status === "read" ? '<p class="s3-ok"><b>Permit added.</b> The route check compares the permit with the route survey. The e-way bill vehicle is compared at handoff.</p>' : "") +
         '<p class="s3-foot">Each document keeps its page as the source. Nothing here is approved yet. Sample data in this prototype.</p>' +
         '</section>';
     }
@@ -2738,17 +2739,17 @@
     return '<svg class="s4-ic ' + kind + '" style="width:' + size + 'px;height:' + size + 'px" viewBox="0 -960 960 960" aria-hidden="true"><path d="' + S4_PATH[kind] + '"/></svg>';
   }
   var S4_STEPS = {
-    A: { title: "4A · Route check", sub: "We read the route survey and place its points on the map. If the permit is added, we compare the two.", back: "Back to planning documents", next: "Continue to vehicles and crew" },
+    A: { title: "4A · Route check", sub: "We read the route survey, place its points on the map and compare it with the permit you added.", back: "Back to planning documents", next: "Continue to vehicles and crew" },
     B: { title: "4B · Vehicles and crew", sub: "Cranes, puller, trailer and crew papers. We check vehicle numbers on Vahan where we can.", back: "Back to route check", next: "Continue to weights and sizes" },
     C: { title: "4C · Weights and sizes", sub: "The values this inspection is checked against. Declared values are accepted as stated. Nothing is measured on site.", back: "Back to vehicles and crew", next: "Continue to inspection" }
   };
   var S4_HINT = {
-    A: { differ: "You can continue. The Checker sees both values.", nopermit: "You can continue. We compare the permit when it is added.", agree: "Nothing here is approved yet." },
+    A: { differ: "You can continue. The Checker sees both values.", nopermit: "Add the permit in planning documents to continue.", agree: "Nothing here is approved yet." },
     B: { bad: "You can continue. The Checker sees both items.", empty: "You can add vehicles later. They are needed before the inspection.", clean: "Nothing here is approved yet." },
     C: { nocg: "You can continue. Combined CG stays Cannot assess.", cg: "Combined CG is calculated later. Nothing here is approved yet." }
   };
   var S4_SAMPLES = {
-    A: [["differ", "Heights differ"], ["nopermit", "No permit yet"], ["agree", "Survey and permit agree"]],
+    A: [["differ", "Heights differ"], ["agree", "Survey and permit agree"]],
     B: [["empty", "Nothing added"], ["bad", "Two papers need a person"], ["clean", "All papers valid"]],
     C: [["nocg", "CG missing"], ["cg", "CG from OEM drawing"]]
   };
@@ -2813,20 +2814,17 @@
     var v = s4.A, left, right, nm = s4Names();
     var kpis = '<div class="s4-kpis"><div><b>312 km</b><span>Distance · survey</span></div><div><b>5.6 m</b><span>Lowest bridge · 2 places</span></div><div><b>Whole route</b><span>Overhead lines · lift needed</span></div><div><b>3</b><span>Toll plazas · FASTag</span></div></div>';
     var rows, sub;
-    if (v === "differ") {
-      sub = "Both documents are here, so we compared them.";
-      rows = s4Li("Route", nm.start + " to " + nm.end + " · same on both", "ok", "Matches") +
-        s4Li("Height limit", "Survey 5.6 m at the km 7.8 underpass (p.20) · permit 5.8 m", "bad", "Differs · see both") +
-        s4Li("Width", "Survey 3.4 m · permit 3.4 m", "ok", "Matches");
-    } else if (v === "agree") {
-      sub = "Both documents are here, so we compared them.";
-      rows = s4Li("Route", nm.start + " to " + nm.end + " · same on both", "ok", "Matches") +
-        s4Li("Height limit", "Survey 5.6 m · permit 5.6 m", "ok", "Matches") +
-        s4Li("Width", "Survey 3.4 m · permit 3.4 m", "ok", "Matches");
-    } else {
-      sub = "Only the survey is here. We compare it with the permit when you add one.";
+    if (v === "nopermit") {
+      sub = "The permit is needed first. Add it in planning documents.";
       rows = s4Li("Route survey", nm.start + " to " + nm.end + " · p.4", "ok", "Read") +
-        s4Li("MoRTH permit", "Not added yet. You can add it now or later.", "none", "Not added");
+        s4Li("MoRTH permit", "Needed before this check.", "none", "Not added");
+    } else {
+      var same = v === "agree";
+      sub = same ? "Added in planning documents, so we compared it with the survey. 2 match · 1 for the owner to confirm." : "Added in planning documents, so we compared it with the survey. 1 matches · 1 differs · 1 for the owner to confirm.";
+      rows = (same ? s4Li("Height", "Survey 5.6 m at the km 7.8 underpass (p.20) · permit 5.6 m (p.1)", "ok", "Matches")
+                   : s4Li("Height", "Survey 5.6 m at the km 7.8 underpass (p.20) · permit 5.8 m (p.1)", "bad", "Differs · see both")) +
+        s4Li("Overhead lines", "Survey says shutdown or lift needed, km 190 to 205 (p.4)", "warn", "Owner to confirm") +
+        s4Li("Bridges", "Within the permit conditions · survey p.12", "ok", "Matches");
     }
     var permitBtn = v === "nopermit" ? s4Act("Add the permit", 'data-s4-goto="3"') : "";
     left = kpis + '<section class="s4-block">' + s4Sec("Route survey and permit", sub) + '<div class="s4-list">' + rows + '</div>' + permitBtn + '</section>' +
@@ -3155,6 +3153,7 @@
     $("#s4Sub").textContent = cfg.sub;
     $("#s4BackLabel").textContent = cfg.back;
     $("#s4Continue").textContent = cfg.next;
+    $("#s4Continue").disabled = step === "A" && s4.A === "nopermit";
     $("#s4Hint").textContent = S4_HINT[step][s4[step]];
     var cols = step === "A" ? s4ViewA() : (step === "B" ? s4ViewB() : s4ViewC());
     $("#s4Body").innerHTML = '<div class="s4-panel"><div class="s4-tabs-row">' + s4Tabs() + '</div><div class="s4-cols"><div class="s4-left">' + cols[0] + '</div><div class="s4-right">' + cols[1] + '</div></div></div>' + s4Samples() +

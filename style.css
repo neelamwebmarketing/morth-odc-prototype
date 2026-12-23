@@ -1417,3 +1417,4 @@ button.s4-tab:hover{color:var(--ink)}
 .s2n-attr{padding:6px 10px 4px;font-size:11px;line-height:16px;color:var(--mut);text-align:right}
 .s2n-pick{min-height:18px;display:flex;align-items:center;gap:4px;font-size:12px;line-height:18px;font-weight:400;color:var(--mut)}
 .s2n-pick .s2n-check{width:16px;height:16px;fill:var(--ok);flex:none}
+.s3-ok{margin:14px 0 0;padding:12px 14px;border-radius:10px;background:#e8f5ee;color:#14532d;font-size:13px;line-height:19px}
