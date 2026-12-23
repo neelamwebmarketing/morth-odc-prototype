@@ -1421,3 +1421,12 @@ button.s4-tab:hover{color:var(--ink)}
 
 .s4-counts div b{color:var(--ink)}.s4-counts .v b{color:var(--ok)}.s4-counts .p b{color:var(--mut)}.s4-counts .c b{color:var(--warn)}.s4-counts .m b{color:var(--bad)}
 .s3-later{margin-top:16px}.s3-later-row{display:flex;justify-content:space-between;gap:16px;align-items:center;padding:12px 0;border-top:1px solid var(--line)}.s3-later-row div{display:grid;gap:2px}.s3-later-row b{font-size:14px;line-height:20px;font-weight:500}.s3-later-row span{font-size:13px;line-height:18px;color:var(--mut)}.s3-later-row em{font-style:normal;font-size:12px;line-height:16px;color:var(--mut);white-space:nowrap}
+
+.s4-assets{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;margin-bottom:20px}
+.s4-asset{border:1px solid #e1e4ec;border-radius:8px;padding:12px 14px;min-width:0}
+.s4-asset-h{display:grid;gap:2px;padding-bottom:6px;border-bottom:1px solid #e1e4ec}
+.s4-asset-h b{font-size:14px;line-height:20px;font-weight:600}
+.s4-asset-h span{font-size:12px;line-height:17px;color:var(--mut)}
+.s4-asset .s4-li{padding:8px 0;gap:10px}
+.s4-asset .s4-li-t b{font-size:13px}
+@media(max-width:1300px){.s4-assets{grid-template-columns:1fr}}

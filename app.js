@@ -2860,14 +2860,14 @@
     } else {
       var ok = v === "clean";
       var crn = s4.crane || "GJ03HE7659";
-      var asset = function (title, reg, rows) { return s4Group(title + " · " + reg, rows.length + " papers", rows.map(function (r) { return s4Li(r[0], r[1], r[2], r[3]); }).join("")); };
+      var asset = function (title, reg, rows) { return '<section class="s4-asset"><div class="s4-asset-h"><b>' + escapeHtml(title) + '</b><span>' + escapeHtml(reg) + '</span></div><div class="s4-list">' + rows.map(function (r) { return s4Li(r[0], r[1], r[2], r[3]); }).join("") + '</div></section>'; };
       var craneRows = [["RC and insurance", "Vahan", "ok", "Valid"], ["Fitness", "Vahan", "ok", "Valid"], ["Load chart", "Your upload", "ok", "Read"], ["Operator licence", "Sarathi, with consent", "ok", "Valid"]];
       var pullerRows = [["RC and insurance", "Vahan", "ok", "Valid"],
         ok ? ["Fitness", "Vahan · valid until 14 Mar 2027", "ok", "Valid"] : ["Fitness", "Vahan · expired on 06 Jul 2026", "bad", "Expired"],
         ["Driver licence", "Sarathi, with consent", "ok", "Valid"], ["FASTag", "FASTag · tag active, commercial class", "ok", "Linked"]];
       var trailerRows = [ok ? ["RC and insurance", "Vahan", "ok", "Valid"] : ["RC and insurance", "Vahan · insurance not found", "warn", "Needs source"],
         ["Fitness", "Vahan", "ok", "Valid"], ["Axle and weight declaration", "Your upload", "ok", "Read"], ["Saddles and stoppers", "Your upload", "ok", "Read"]];
-      left = asset("Loading crane (P01)", "MH04LH3544", craneRows) + asset("Unloading crane (P02)", crn, craneRows) + asset("Puller", pu, pullerRows) + asset("Trailer", trl, trailerRows) + crew;
+      left = '<div class="s4-assets">' + asset("Loading crane (P01)", "MH04LH3544", craneRows) + asset("Unloading crane (P02)", crn, craneRows) + asset("Puller", pu, pullerRows) + asset("Trailer", trl, trailerRows) + '</div>' + crew;
       right = '<section class="s4-block s4-need">' + (ok ? s4Sec("Needs a person") + s4Band("ok", "Nothing to fix here", "Nothing on this screen is approved yet.", "") :
         s4Sec("Needs a person", "2 items") + s4Band("bad", "Puller fitness expired", "The puller cannot be used for this move until renewed papers are added.", s4Act("Add renewed papers", 'data-s4-toast="Adding papers is not connected in this prototype yet."')) +
         s4Band("warn", "Trailer insurance not found", "Add the policy copy. We read the dates from it.", s4Act("Add the policy", 'data-s4-toast="Adding papers is not connected in this prototype yet."'))) + '</section>' +
