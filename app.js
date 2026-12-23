@@ -2074,8 +2074,10 @@
     $("#stage1").hidden = stage !== 1;
     $("#stage2").hidden = stage !== 2;
     $("#stage3").hidden = stage !== 3;
+    $("#stage4").hidden = stage !== 4;
     if (stage === 2) renderStage2();
     if (stage === 3) renderStage3();
+    if (stage === 4) renderStage4();
     window.scrollTo({ top: 0, behavior: "auto" });
   }
 
@@ -2697,7 +2699,237 @@
   });
   $("#back-stage2").addEventListener("click", function () { setStage(2); });
   $("#s3Draft").addEventListener("click", function () { showToast("Draft saving is not connected in this prototype yet."); });
-  $("#s3Continue").addEventListener("click", function () { if (!$("#s3Continue").disabled) showToast("Stage 4 · References is the next module."); });
+  $("#s3Continue").addEventListener("click", function () { if (!$("#s3Continue").disabled) { s4.cur = "A"; setStage(4); } });
+
+  /* ===== Stage 4 · References (standalone, sample data) ===== */
+  var S4_PATH = {
+    ok: "m421-298 283-283-46-45-237 237-120-120-45 45 165 166Zm59 218q-82 0-155-31.5t-127.5-86Q143-252 111.5-325T80-480q0-83 31.5-156t86-127Q252-817 325-848.5T480-880q83 0 156 31.5T763-763q54 54 85.5 127T880-480q0 82-31.5 155T763-197.5q-54 54.5-127 86T480-80Zm0-60q142 0 241-99.5T820-480q0-142-99-241t-241-99q-141 0-240.5 99T140-480q0 141 99.5 240.5T480-140Zm0-340Z",
+    warn: "m40-120 440-760 440 760H40Zm104-60h672L480-760 144-180Zm361.5-65.68q8.5-8.67 8.5-21.5 0-12.82-8.68-21.32-8.67-8.5-21.5-8.5-12.82 0-21.32 8.68-8.5 8.67-8.5 21.5 0 12.82 8.68 21.32 8.67 8.5 21.5 8.5 12.82 0 21.32-8.68ZM454-348h60v-224h-60v224Zm26-122Z",
+    bad: "M503.5-289.48q9.5-9.48 9.5-23.5t-9.48-23.52q-9.48-9.5-23.5-9.5t-23.52 9.48q-9.5 9.48-9.5 23.5t9.48 23.52q9.48 9.5 23.5 9.5t23.52-9.48ZM453-433h60v-253h-60v253Zm27.27 353q-82.74 0-155.5-31.5Q252-143 197.5-197.5t-86-127.34Q80-397.68 80-480.5t31.5-155.66Q143-709 197.5-763t127.34-85.5Q397.68-880 480.5-880t155.66 31.5Q709-817 763-763t85.5 127Q880-563 880-480.27q0 82.74-31.5 155.5Q817-252 763-197.68q-54 54.31-127 86Q563-80 480.27-80Zm.23-60Q622-140 721-239.5t99-241Q820-622 721.19-721T480-820q-141 0-240.5 98.81T140-480q0 141 99.5 240.5t241 99.5Zm-.5-340Z"
+  };
+  function s4Icon(kind, size) {
+    return '<svg class="s4-ic ' + kind + '" style="width:' + size + 'px;height:' + size + 'px" viewBox="0 -960 960 960" aria-hidden="true"><path d="' + S4_PATH[kind] + '"/></svg>';
+  }
+  var S4_STEPS = {
+    A: { title: "4A · Route check", sub: "We read the route survey and place its points on the map. If the permit is added, we compare the two.", back: "Back to planning documents", next: "Continue to vehicles and crew" },
+    B: { title: "4B · Vehicles and crew", sub: "Cranes, puller, trailer and crew papers. We check vehicle numbers on Vahan where we can.", back: "Back to route check", next: "Continue to weights and sizes" },
+    C: { title: "4C · Weights and sizes", sub: "The values this inspection is checked against. Declared values are accepted as stated. Nothing is measured on site.", back: "Back to vehicles and crew", next: "Continue to inspection" }
+  };
+  var S4_HINT = {
+    A: { differ: "You can continue. The Checker sees both values.", nopermit: "You can continue. We compare the permit when it is added.", agree: "Nothing here is approved yet." },
+    B: { bad: "You can continue. The Checker sees both items.", empty: "You can add vehicles later. They are needed before the inspection.", clean: "Nothing here is approved yet." },
+    C: { nocg: "You can continue. Combined CG stays Cannot assess.", cg: "Combined CG is calculated later. Nothing here is approved yet." }
+  };
+  var S4_SAMPLES = {
+    A: [["differ", "Heights differ"], ["nopermit", "No permit yet"], ["agree", "Survey and permit agree"]],
+    B: [["empty", "Nothing added"], ["bad", "Two papers need a person"], ["clean", "All papers valid"]],
+    C: [["nocg", "CG missing"], ["cg", "CG from OEM drawing"]]
+  };
+  var s4 = { cur: "A", A: "nopermit", B: "empty", C: "nocg", touched: {}, puller: "MH46H1063", trailer: "MH06AQ7352", crane: "", err: {}, notes: {}, noteOpen: "" };
+
+  function s4Defaults() {
+    if (!s4.touched.A) s4.A = s3State.permit ? "differ" : "nopermit";
+    if (!s4.touched.C) { var o = s3State.oem; s4.C = (o && o.status === "read") ? "cg" : "nocg"; }
+  }
+  function s4Tone(step) {
+    var v = s4[step];
+    return { differ: "warn", nopermit: "none", agree: "ok", bad: "warn", empty: "none", clean: "ok", nocg: "bad", cg: "warn" }[v];
+  }
+  function s4St(kind, label) { return '<span class="s4-st ' + kind + '"><i></i>' + escapeHtml(label) + '</span>'; }
+  function s4Li(name, detail, kind, label) {
+    return '<div class="s4-li"><div class="s4-li-t"><b>' + escapeHtml(name) + '</b>' + (detail ? '<span>' + escapeHtml(detail) + '</span>' : "") + '</div>' + (kind ? s4St(kind, label) : "") + '</div>';
+  }
+  function s4Sec(title, sub) { return '<div class="s4-sec-h"><h2>' + escapeHtml(title) + '</h2>' + (sub ? '<p>' + escapeHtml(sub) + '</p>' : "") + '</div>'; }
+  function s4Block(title, sub, rowsHtml) { return '<section class="s4-block">' + s4Sec(title, sub) + '<div class="s4-list">' + rowsHtml + '</div></section>'; }
+
+  function s4Band(kind, title, text, action) {
+    var ic = kind === "ok" ? "ok" : (kind === "bad" ? "bad" : "warn");
+    return '<div class="s4-band ' + kind + '"><div class="s4-band-h">' + s4Icon(ic, 18) + '<b>' + escapeHtml(title) + '</b></div>' +
+      (text ? '<p>' + escapeHtml(text) + '</p>' : "") + (action || "") + '</div>';
+  }
+  function s4NoteBand(key, kind, title, text) {
+    var saved = s4.notes[key], open = s4.noteOpen === key, body;
+    if (open) {
+      body = '<label class="s4-note-l" for="s4n-' + key + '">Note for the Checker</label>' +
+        '<textarea id="s4n-' + key + '" class="s4-note" rows="3" placeholder="Say what you know about this difference.">' + escapeHtml(saved || "") + '</textarea>' +
+        '<div class="s4-band-act"><button type="button" class="btn pri s4-small" data-s4-save="' + key + '">Save note</button><button type="button" class="btn sec s4-small" data-s4-cancel="1">Cancel</button></div>';
+    } else if (saved) {
+      body = '<p class="s4-saved"><b>Note saved for the Checker.</b> ' + escapeHtml(saved) + '</p><div class="s4-band-act"><button type="button" class="btn sec s4-small" data-s4-note="' + key + '">Edit note</button></div>';
+    } else {
+      body = '<div class="s4-band-act"><button type="button" class="btn sec s4-small" data-s4-note="' + key + '">Add a note for the Checker</button></div>';
+    }
+    return s4Band(kind, title, text, body);
+  }
+  function s4Act(label, attr) { return '<div class="s4-band-act"><button type="button" class="btn sec s4-small" ' + attr + '>' + escapeHtml(label) + '</button></div>'; }
+
+  function s4Tabs() {
+    var h = '<div class="s4-seg" role="tablist" aria-label="Stage 4 steps">';
+    [["A", "Route check"], ["B", "Vehicles and crew"], ["C", "Weights and sizes"]].forEach(function (t) {
+      var tone = s4Tone(t[0]), ic = tone === "none" ? "" : s4Icon(tone, 16);
+      h += '<button type="button" role="tab" class="s4-tab" aria-selected="' + (s4.cur === t[0]) + '" data-s4-tab="' + t[0] + '">' + t[1] + ic + '</button>';
+    });
+    h += '<span class="s4-tab dis" role="tab" aria-disabled="true" aria-selected="false">Tendered only<small>Not used</small></span></div>';
+    return h;
+  }
+
+  function s4Samples() {
+    var step = s4.cur;
+    return '<div class="s4-sample"><span>Sample data. Preview a state:</span>' + S4_SAMPLES[step].map(function (o) {
+      return '<button type="button" data-s4-sample="' + o[0] + '" aria-pressed="' + (s4[step] === o[0]) + '">' + escapeHtml(o[1]) + '</button>';
+    }).join("") + '</div>';
+  }
+
+  function s4ViewA() {
+    var v = s4.A, left, right;
+    var kpis = '<div class="s4-kpis"><div><b>312 km</b><span>Distance · survey</span></div><div><b>5.6 m</b><span>Lowest bridge · 2 places</span></div><div><b>Whole route</b><span>Overhead lines · lift needed</span></div><div><b>3</b><span>Toll plazas · FASTag</span></div></div>';
+    var rows, sub;
+    if (v === "differ") {
+      sub = "Both documents are here, so we compared them.";
+      rows = s4Li("Route", "Vadodara depot to Jamnagar port · NH48 and NH47 · same on both", "ok", "Matches") +
+        s4Li("Height limit", "Survey 5.6 m at the km 7.8 underpass (p.20) · permit 5.8 m", "bad", "Differs · see both") +
+        s4Li("Width", "Survey 3.4 m · permit 3.4 m", "ok", "Matches");
+    } else if (v === "agree") {
+      sub = "Both documents are here, so we compared them.";
+      rows = s4Li("Route", "Vadodara depot to Jamnagar port · NH48 and NH47 · same on both", "ok", "Matches") +
+        s4Li("Height limit", "Survey 5.6 m · permit 5.6 m", "ok", "Matches") +
+        s4Li("Width", "Survey 3.4 m · permit 3.4 m", "ok", "Matches");
+    } else {
+      sub = "Only the survey is here. We compare it with the permit when you add one.";
+      rows = s4Li("Route survey", "Vadodara depot to Jamnagar port · NH48 and NH47 · p.4", "ok", "Read") +
+        s4Li("MoRTH permit", "Not added yet. You can add it now or later.", "none", "Not added");
+    }
+    var permitBtn = v === "nopermit" ? s4Act("Add the permit", 'data-s4-goto="3"') : "";
+    left = kpis + '<section class="s4-block">' + s4Sec("Route survey and permit", sub) + '<div class="s4-list">' + rows + '</div>' + permitBtn + '</section>' +
+      '<section class="s4-block">' + s4Sec("Route map", "Sample route. The real screen shows the Google Maps view.") +
+      '<div class="s4-map" role="img" aria-label="Sample route map placeholder"><svg viewBox="0 0 500 200" preserveAspectRatio="none" aria-hidden="true"><path d="M30 160 C120 150 150 60 250 90 S400 40 470 36" fill="none" stroke="#1026e5" stroke-width="3" stroke-linecap="round" stroke-dasharray="1 8"/><circle cx="30" cy="160" r="6" fill="#17693a"/><circle cx="470" cy="36" r="6" fill="#a3221b"/></svg><span>Map · sample route</span></div></section>';
+    var need;
+    if (v === "differ") need = s4Sec("Needs a person", "1 item") + s4NoteBand("height", "bad", "Height limit differs", "The survey says 5.6 m (p.20). The permit says 5.8 m. We show both and do not pick one.");
+    else if (v === "agree") need = s4Sec("Needs a person") + s4Band("ok", "Nothing to fix here", "Nothing on this screen is approved yet.", "");
+    else need = s4Sec("Needs a person") + '<p class="s4-quiet">Nothing to fix. There is no permit to compare yet.</p>';
+    var stops = s4Block("Stops along the route", "31 points read · 2 need attention",
+      s4Li("km 0 · Start · Vadodara depot", "Loading point · Route survey p.9", "", "") +
+      s4Li("km 7.8 · Underpass · Karelibaug", "Height 5.6 m · traffic to be regulated · p.20", "warn", "Check") +
+      s4Li("km 112 · Toll plaza · Bharuch", "Toll permission needed · p.36", "", "") +
+      s4Li("km 190 · Overhead lines", "Shutdown or lift needed · km 190 to 205 · p.4", "warn", "Check") +
+      s4Li("km 312 · End · Jamnagar port", "Unloading point · p.39", "", ""));
+    right = '<section class="s4-block s4-need">' + need + '</section>' + stops;
+    return [left, right];
+  }
+
+  function s4ViewB() {
+    var v = s4.B, left, right, pu = s4.puller || "MH46H1063", trl = s4.trailer || "MH06AQ7352";
+    var crew = s4Block("Crew", "", s4Li("Driver and crane operator licences", "Checked on Sarathi when each driver is added. Copies are not stored.", "none", "Before dispatch"));
+    if (v === "empty") {
+      var e = s4.err;
+      var f = function (id, label, ph, val) {
+        return '<div class="s4-field"><label for="' + id + '">' + label + '</label><input id="' + id + '" type="text" autocomplete="off" spellcheck="false" placeholder="' + ph + '" value="' + escapeHtml(val) + '"' + (e[id] ? ' aria-invalid="true" aria-describedby="' + id + 'E"' : "") + '>' + (e[id] ? '<small class="s4-err" id="' + id + 'E">' + escapeHtml(e[id]) + '</small>' : "") + '</div>';
+      };
+      left = '<section class="s4-block">' + s4Sec("Add vehicle numbers", "We read the papers from Vahan. You do not need to upload RC or fitness copies.") +
+        f("s4Puller", "Puller registration number", "e.g. MH46H1063", s4.puller === "MH46H1063" && !s4.entered ? "" : s4.puller) +
+        f("s4Trailer", "Trailer registration number", "e.g. MH06AQ7352", s4.trailer === "MH06AQ7352" && !s4.entered ? "" : s4.trailer) +
+        f("s4Crane", "Crane registration number · optional", "e.g. GJ03HE7659", s4.crane) +
+        '<div class="s4-band-act"><button type="button" class="btn pri s4-small" data-s4-vahan="1">Check on Vahan</button></div></section>' + crew;
+      right = s4Block("What we check", "", s4Li("Vahan", "Registration, fitness, insurance and permit dates for each vehicle.", "", "") +
+        s4Li("Sarathi", "Driver licence validity, before dispatch.", "", "") +
+        s4Li("Your documents", "Crane load test certificate and Form 11, if you add them.", "", ""));
+    } else {
+      var ok = v === "clean";
+      var lift = s4Block("Lifting equipment", "", s4Li("Unloading crane · ZAT5500H", "RC, insurance, PUC and load test certificate", "ok", "On file") + s4Li("Loading crane · ZAT2000", "RC, insurance, PUC, tax and Form 11", "ok", "On file"));
+      var pt = s4Block("Puller and trailer", "Fitness, insurance and permit dates read from Vahan.", ok ?
+        s4Li("Puller · " + pu, "Fitness valid until 14 Mar 2027 · Vahan", "ok", "Valid") + s4Li("Trailer · " + trl, "Insurance valid until 30 Nov 2027 · Vahan", "ok", "Valid") :
+        s4Li("Puller · " + pu, "Fitness expired on 06 Jul 2026 · Vahan", "bad", "Expired") + s4Li("Trailer · " + trl, "Insurance not found on Vahan", "warn", "Needs source"));
+      left = lift + pt + crew;
+      right = '<section class="s4-block s4-need">' + (ok ? s4Sec("Needs a person") + s4Band("ok", "Nothing to fix here", "Nothing on this screen is approved yet.", "") :
+        s4Sec("Needs a person", "2 items") + s4Band("bad", "Puller fitness expired", "The puller cannot be used for this move until renewed papers are added.", s4Act("Add renewed papers", 'data-s4-toast="Adding papers is not connected in this prototype yet."')) +
+        s4Band("warn", "Trailer insurance not found", "Add the policy copy. We read the dates from it.", s4Act("Add the policy", 'data-s4-toast="Adding papers is not connected in this prototype yet."'))) + '</section>';
+    }
+    right += '<div class="s4-aside"><b>Not decided here</b><p>Release is decided in Stage 5. This step only records what each paper says.</p></div>';
+    return [left, right];
+  }
+
+  function s4VRow(name, detail, vals, srcs, kind, label, missing) {
+    var v = vals.map(escapeHtml).join("<br>"), s = srcs.map(escapeHtml).join("<br>");
+    return '<div class="s4-vr"><div class="s4-li-t"><b>' + escapeHtml(name) + '</b>' + (detail ? '<span>' + escapeHtml(detail) + '</span>' : "") + '</div>' +
+      '<div class="s4-vr-v' + (missing ? " miss" : "") + '">' + v + '</div><div class="s4-vr-s">' + s + '</div>' + s4St(kind, label) + '</div>';
+  }
+  function s4Group(title, summary, rows) { return '<section class="s4-block"><div class="s4-grp-h"><b>' + escapeHtml(title) + '</b><span>' + escapeHtml(summary) + '</span></div><div class="s4-list">' + rows + '</div></section>'; }
+
+  function s4ViewC() {
+    var nocg = s4.C === "nocg";
+    var head = '<div>' + s4Sec("Values this inspection is checked against", "10 values. The stowage plan is still 'For approval', so its values stay Provisional until it is approved.") + '</div>';
+    var cargo = s4Group("Cargo", "4 values · 1 conflict",
+      s4VRow("Cargo weight", "Declared at setup", ["62,000 kg"], ["Stowage plan p.2 and OEM drawing p.1 agree"], "ok", "Verified") +
+      s4VRow("Length", "", ["7.2 m"], ["OEM drawing p.1"], "ok", "Verified") +
+      s4VRow("Width", "Two pages disagree", ["3.4 m", "3.2 m"], ["OEM drawing p.1", "Lashing plan p.2"], "bad", "Conflict") +
+      s4VRow("Height", "", ["3.9 m"], ["OEM drawing p.1"], "ok", "Verified"));
+    var trailer = s4Group("Trailer", "4 values · 1 conflict",
+      s4VRow("Trailer", "Hydraulic axles", ["Goldhofer THP/SL"], ["Stowage plan p.2"], "warn", "Provisional") +
+      s4VRow("Axle lines", "", ["8 lines"], ["Stowage plan p.2"], "warn", "Provisional") +
+      s4VRow("Trailer bed height", "", ["1,175 mm"], ["Stowage plan p.3"], "warn", "Provisional") +
+      s4VRow("Trailer weight", "Two pages disagree", ["26 t", "26.4 t"], ["Stowage plan p.2", "Lashing plan p.2"], "bad", "Conflict"));
+    var cg = nocg ? s4Group("Centre of gravity (CG)", "2 values · 1 missing",
+      s4VRow("Cargo CG height", "From the OEM drawing only", ["Needs source"], ["No OEM drawing with a CG marked"], "warn", "Needs source", true) +
+      s4VRow("Combined CG height", "Cargo and trailer together", ["—"], ["Needs the cargo CG first"], "neutral", "Cannot assess", true)) :
+      s4Group("Centre of gravity (CG)", "2 values",
+      s4VRow("Cargo CG height", "From the OEM drawing only", ["1.85 m"], ["OEM drawing p.1"], "ok", "Verified") +
+      s4VRow("Combined CG height", "Cargo and trailer together", ["—"], ["Calculated later from the cargo CG and trailer"], "info", "Calculated later", true));
+    var need = s4Sec("Needs a person", nocg ? "3 items" : "2 items") +
+      s4NoteBand("width", "bad", "Width differs", "OEM drawing says 3.4 m (p.1). Lashing plan says 3.2 m (p.2). We show both and do not pick one.") +
+      s4NoteBand("tweight", "bad", "Trailer weight differs", "Stowage plan says 26 t (p.2). Lashing plan says 26.4 t (p.2). We show both and do not pick one.") +
+      (nocg ? s4Band("warn", "Cargo CG needs a source", "No OEM drawing with a CG marked. Add the drawing so the combined CG can be calculated.", s4Act("Add the OEM drawing", 'data-s4-goto="3"')) : "");
+    var safety = s4Block("Safety checks", "Run on the platform once their inputs are complete.",
+      s4Li("Sideways stability", "Needs the combined CG height", nocg ? "neutral" : "info", nocg ? "Cannot assess" : "Calculated later") +
+      s4Li("Forward and braking", "Needs the lashing plan and trailer weight", "info", "Calculated later") +
+      s4Li("Hold-down", "Needs the lashing plan", "info", "Calculated later"));
+    return [head + cargo + trailer + cg, '<section class="s4-block s4-need">' + need + '</section>' + safety +
+      '<div class="s4-aside"><b>Conflicts are shown, not averaged</b><p>Where two pages give different values, we keep both and show where each came from.</p></div>'];
+  }
+
+  function renderStage4() {
+    s4Defaults();
+    var step = s4.cur, cfg = S4_STEPS[step];
+    $("#s4Title").textContent = cfg.title;
+    $("#s4Sub").textContent = cfg.sub;
+    $("#s4BackLabel").textContent = cfg.back;
+    $("#s4Continue").textContent = cfg.next;
+    $("#s4Hint").textContent = S4_HINT[step][s4[step]];
+    var cols = step === "A" ? s4ViewA() : (step === "B" ? s4ViewB() : s4ViewC());
+    $("#s4Body").innerHTML = '<div class="s4-panel"><div class="s4-tabs-row">' + s4Tabs() + '</div><div class="s4-cols"><div class="s4-left">' + cols[0] + '</div><div class="s4-right">' + cols[1] + '</div></div></div>' + s4Samples() +
+      '<p class="s4-foot">Sample data in this prototype. Vahan, Sarathi and the route survey are not connected.</p>';
+  }
+  function s4Go(step) { s4.cur = step; s4.noteOpen = ""; renderStage4(); window.scrollTo({ top: 0, behavior: "auto" }); }
+
+  $("#s4Body").addEventListener("click", function (event) {
+    var t = event.target.closest("[data-s4-tab],[data-s4-sample],[data-s4-note],[data-s4-save],[data-s4-cancel],[data-s4-goto],[data-s4-toast],[data-s4-vahan]");
+    if (!t) return;
+    if (t.dataset.s4Tab) { s4Go(t.dataset.s4Tab); return; }
+    if (t.dataset.s4Sample) { s4[s4.cur] = t.dataset.s4Sample; s4.touched[s4.cur] = true; s4.noteOpen = ""; s4.err = {}; renderStage4(); return; }
+    if (t.dataset.s4Note) { s4.noteOpen = t.dataset.s4Note; renderStage4(); var ta = document.getElementById("s4n-" + t.dataset.s4Note); if (ta) ta.focus(); return; }
+    if (t.dataset.s4Save) {
+      var box = document.getElementById("s4n-" + t.dataset.s4Save), txt = box ? box.value.trim() : "";
+      if (txt) s4.notes[t.dataset.s4Save] = txt; else delete s4.notes[t.dataset.s4Save];
+      s4.noteOpen = ""; renderStage4(); if (txt) showToast("Note saved for the Checker."); return;
+    }
+    if (t.dataset.s4Cancel) { s4.noteOpen = ""; renderStage4(); return; }
+    if (t.dataset.s4Goto) { setStage(Number(t.dataset.s4Goto)); return; }
+    if (t.dataset.s4Toast) { showToast(t.dataset.s4Toast); return; }
+    if (t.dataset.s4Vahan) {
+      var norm = function (id) { return ($("#" + id).value || "").toUpperCase().replace(/[\s-]/g, ""); };
+      var p = norm("s4Puller"), tr = norm("s4Trailer"), cr = norm("s4Crane"), re = /^[A-Z]{2}\d{1,2}[A-Z]{0,3}\d{4}$/, err = {};
+      if (!p) err.s4Puller = "Enter the puller number."; else if (!re.test(p)) err.s4Puller = "Check the number. Example: MH46H1063.";
+      if (!tr) err.s4Trailer = "Enter the trailer number."; else if (!re.test(tr)) err.s4Trailer = "Check the number. Example: MH06AQ7352.";
+      if (cr && !re.test(cr)) err.s4Crane = "Check the number. Example: GJ03HE7659.";
+      s4.puller = p || s4.puller; s4.trailer = tr || s4.trailer; s4.crane = cr; s4.entered = true;
+      if (Object.keys(err).length) { s4.err = err; s4.puller = p; s4.trailer = tr; renderStage4(); var first = document.getElementById(Object.keys(err)[0]); if (first) first.focus(); return; }
+      s4.err = {}; s4.B = "bad"; s4.touched.B = true; renderStage4(); showToast("Sample result. Vahan is not connected in this prototype.");
+    }
+  });
+  $("#s4Back").addEventListener("click", function () { if (s4.cur === "A") setStage(3); else s4Go(s4.cur === "B" ? "A" : "B"); });
+  $("#s4Continue").addEventListener("click", function () {
+    if (s4.cur === "A") s4Go("B"); else if (s4.cur === "B") s4Go("C");
+    else showToast("Stage 5 · Inspection and release is the next module.");
+  });
+  $("#s4Draft").addEventListener("click", function () { showToast("Draft saving is not connected in this prototype yet."); });
 
   var contentEl = $("#s1Content");
   ["dragenter","dragover"].forEach(function (name) {

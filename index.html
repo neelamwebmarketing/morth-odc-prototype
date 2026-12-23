@@ -201,6 +201,41 @@
       <button class="btn pri" id="s3Continue" type="button" disabled>Continue to references</button>
     </footer>
   </div>
+
+  <div id="stage4" class="stage-view s2-page s4-page" hidden>
+    <header class="s2-page-header">
+      <p class="crumb">MoRTH ODC · New inspection · References</p>
+      <div class="s2-title-row">
+        <div>
+          <h1 id="s4Title">4A · Route check</h1>
+          <p class="s2-subtitle" id="s4Sub"></p>
+        </div>
+      </div>
+    </header>
+
+    <div class="s2-track-row">
+      <span class="s2-track-badge"><i></i>Standalone movement</span>
+      <span class="s2-track-caption">One cargo · one permit · one journey</span>
+    </div>
+
+    <ol class="s2-milestones" aria-label="Inspection stages">
+      <li class="done"><span class="s2-bar"></span><b>1 · Cargo scope</b><span>What is being moved</span></li>
+      <li class="done"><span class="s2-bar"></span><b>2 · Commerce &amp; movement</b><span>Trade · site · movement type</span></li>
+      <li class="done"><span class="s2-bar"></span><b>3 · Planning documents</b><span>Five core documents</span></li>
+      <li class="current" aria-current="step"><span class="s2-bar"></span><b>4 · References</b><span>4A · 4B · 4C · 4D</span></li>
+      <li><span class="s2-bar"></span><b>5 · Inspection &amp; release</b><span>Check · sign-off · decision</span></li>
+      <li><span class="s2-bar"></span><b>6 · Handoff</b><span>Papers to the transporter</span></li>
+    </ol>
+
+    <div id="s4Body"></div>
+
+    <footer class="s2n-bar">
+      <button class="s2n-back" id="s4Back" type="button"><svg class="s2n-back-ic" viewBox="0 -960 960 960" aria-hidden="true"><path d="m297.18-440.39 238.95 238.96L480-145.87 145.87-480 480-814.7l56.13 56.13-238.95 238.96H814.7v79.22H297.18Z"/></svg><span id="s4BackLabel">Back to planning documents</span></button>
+      <p id="s4Hint" class="s2n-hint" aria-live="polite"></p>
+      <button class="btn sec" id="s4Draft" type="button">Save draft</button>
+      <button class="btn pri" id="s4Continue" type="button">Continue to vehicles and crew</button>
+    </footer>
+  </div>
   </main>
 </div>
 <dialog class="source-dialog" id="sourceDialog" aria-labelledby="sourceTitle">
