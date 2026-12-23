@@ -10,7 +10,7 @@
   var draftGrossSource = null;
   var draftReason = "";
   var toastTimer = null;
-  var stage2State = { tradeContext: null, tradeContextConfirmed: false, suggestedTradeContext: null, tradeManual: false, inspectionSite: null, siteName: "", legDetail: "", movementType: "standalone" };
+  var stage2State = { tradeContext: null, tradeContextConfirmed: false, suggestedTradeContext: null, tradeManual: false, inspectionSite: null, siteName: "", sitePlace: null, destination: "", destPlace: null, movementType: "standalone" };
 
   function escapeHtml(value) {
     return String(value == null ? "" : value).replace(/[&<>"']/g, function (char) {
@@ -2148,7 +2148,7 @@
     var todos = [];
     if (!stage2State.tradeContextConfirmed) todos.push("choose the trade context");
     if (!stage2State.inspectionSite) todos.push("choose the inspection site");
-    if (!(stage2State.siteName || "").trim()) todos.push("add the site name");
+    if (!(stage2State.siteName || "").trim()) todos.push("add the start site name");
     return todos;
   }
   function updateStage2Hint() {
@@ -2195,9 +2195,9 @@
       button.classList.toggle("selected", selected);
       button.setAttribute("aria-pressed", selected ? "true" : "false");
     });
-    $("#s2SiteFields").hidden = !stage2State.inspectionSite;
     if (document.activeElement !== $("#s2SiteName")) $("#s2SiteName").value = stage2State.siteName || "";
-    if (document.activeElement !== $("#s2LegDetail")) $("#s2LegDetail").value = stage2State.legDetail || "";
+    if (document.activeElement !== $("#s2Destination")) $("#s2Destination").value = stage2State.destination || "";
+    s2PlaceNotes();
 
     document.querySelectorAll("[data-movement]").forEach(function (button) {
       var selected = button.dataset.movement === stage2State.movementType;
@@ -2485,10 +2485,18 @@
   });
 
   document.addEventListener("input", function (event) {
-    if (event.target.id === "s2LegDetail") stage2State.legDetail = event.target.value;
     if (event.target.id === "s2SiteName") {
       stage2State.siteName = event.target.value;
+      stage2State.sitePlace = null;
       updateStage2Hint();
+      s2PlaceNotes();
+      s2Suggest("start", event.target.value);
+    }
+    if (event.target.id === "s2Destination") {
+      stage2State.destination = event.target.value;
+      stage2State.destPlace = null;
+      s2PlaceNotes();
+      s2Suggest("dest", event.target.value);
     }
   });
 
@@ -2885,17 +2893,114 @@
       '<div class="s4-aside"><b>Conflicts are shown, not averaged</b><p>Where two pages give different values, we keep both and show where each came from.</p></div>'];
   }
 
+  /* Stage 2 · Leg details: pick an address from Google Maps (Places API New).
+     If the key or the Places API is not available, the fields stay plain text boxes. */
+  var S2_PLACE = {
+    start: { input: "#s2SiteName", list: "#s2StartList", note: "#s2StartNote", state: "sitePlace", text: "siteName" },
+    dest: { input: "#s2Destination", list: "#s2DestList", note: "#s2DestNote", state: "destPlace", text: "destination" }
+  };
+  var s2p = { token: null, timer: null, seq: 0, items: [], active: -1, which: null, down: false };
+  var S2_CHECK = '<svg class="s2n-check" viewBox="0 -960 960 960" aria-hidden="true"><path d="M378-246 154-470l43-43 181 181 384-384 43 43-427 427Z"/></svg>';
+  function s2PlaceNotes() {
+    Object.keys(S2_PLACE).forEach(function (k) {
+      var c = S2_PLACE[k], el = $(c.note);
+      if (!el) return;
+      if (stage2State[c.state]) el.innerHTML = S2_CHECK + "Address picked from Google Maps";
+      else if (s2p.down) el.textContent = "Address search is not available in this preview. Type the address instead.";
+      else el.textContent = "";
+    });
+  }
+  function s2CloseList() {
+    Object.keys(S2_PLACE).forEach(function (k) {
+      var c = S2_PLACE[k], list = $(c.list), inp = $(c.input);
+      if (list) { list.hidden = true; list.innerHTML = ""; }
+      if (inp) { inp.setAttribute("aria-expanded", "false"); inp.removeAttribute("aria-activedescendant"); }
+    });
+    s2p.items = []; s2p.active = -1;
+  }
+  function s2Highlight(i) {
+    var c = S2_PLACE[s2p.which]; if (!c) return;
+    var opts = $(c.list).querySelectorAll("[role=option]");
+    s2p.active = i;
+    opts.forEach(function (o, n) { o.setAttribute("aria-selected", n === i ? "true" : "false"); });
+    if (i >= 0 && opts[i]) { $(c.input).setAttribute("aria-activedescendant", opts[i].id); opts[i].scrollIntoView({ block: "nearest" }); }
+    else $(c.input).removeAttribute("aria-activedescendant");
+  }
+  function s2Suggest(which, text) {
+    clearTimeout(s2p.timer);
+    var q = (text || "").trim();
+    if (q.length < 3) { s2CloseList(); return; }
+    var mine = ++s2p.seq;
+    s2p.timer = setTimeout(function () {
+      gmScript().then(function () { return google.maps.importLibrary("places"); }).then(function (lib) {
+        if (!s2p.token) s2p.token = new lib.AutocompleteSessionToken();
+        return lib.AutocompleteSuggestion.fetchAutocompleteSuggestions({ input: q, sessionToken: s2p.token, includedRegionCodes: ["in"] });
+      }).then(function (res) {
+        if (mine !== s2p.seq) return;
+        s2p.down = false;
+        var c = S2_PLACE[which], list = $(c.list);
+        s2p.items = (res.suggestions || []).filter(function (x) { return x.placePrediction; }).slice(0, 5);
+        s2p.which = which; s2p.active = -1;
+        if (!s2p.items.length) { s2CloseList(); return; }
+        list.innerHTML = s2p.items.map(function (x, n) {
+          var pp = x.placePrediction;
+          var main = pp.mainText ? pp.mainText.text : pp.text.text;
+          var sec = pp.secondaryText ? pp.secondaryText.text : "";
+          return '<li role="option" id="' + c.list.slice(1) + "Opt" + n + '" data-s2-opt="' + n + '" aria-selected="false"><b>' + escapeHtml(main) + "</b>" + (sec ? "<span>" + escapeHtml(sec) + "</span>" : "") + "</li>";
+        }).join("") + '<li class="s2n-attr" role="presentation" aria-hidden="true">Powered by Google</li>';
+        list.hidden = false;
+        $(c.input).setAttribute("aria-expanded", "true");
+      }).catch(function () {
+        if (mine !== s2p.seq) return;
+        s2p.down = true; s2CloseList(); s2PlaceNotes();
+      });
+    }, 250);
+  }
+  function s2Pick(which, n) {
+    var c = S2_PLACE[which], x = s2p.items[n];
+    if (!x) return;
+    var pp = x.placePrediction, label = pp.text.text;
+    $(c.input).value = label;
+    stage2State[c.text] = label;
+    stage2State[c.state] = { text: label, placeId: pp.placeId || null, lat: null, lng: null };
+    s2p.seq++; s2CloseList();
+    s2p.token = null;
+    updateStage2Hint(); s2PlaceNotes();
+    try {
+      var place = pp.toPlace();
+      place.fetchFields({ fields: ["location"] }).then(function () {
+        var cur = stage2State[c.state];
+        if (cur && cur.text === label && place.location) { cur.lat = place.location.lat(); cur.lng = place.location.lng(); }
+      }).catch(function () {});
+    } catch (e) {}
+  }
+  document.addEventListener("mousedown", function (event) {
+    var o = event.target.closest && event.target.closest("[data-s2-opt]");
+    if (o) { event.preventDefault(); s2Pick(s2p.which, Number(o.dataset.s2Opt)); }
+  });
+  document.addEventListener("keydown", function (event) {
+    var which = event.target.id === "s2SiteName" ? "start" : (event.target.id === "s2Destination" ? "dest" : null);
+    if (!which || !s2p.items.length || s2p.which !== which) return;
+    if (event.key === "ArrowDown") { event.preventDefault(); s2Highlight((s2p.active + 1) % s2p.items.length); }
+    else if (event.key === "ArrowUp") { event.preventDefault(); s2Highlight((s2p.active - 1 + s2p.items.length) % s2p.items.length); }
+    else if (event.key === "Enter" && s2p.active >= 0) { event.preventDefault(); s2Pick(which, s2p.active); }
+    else if (event.key === "Escape") { s2CloseList(); }
+  });
+  document.addEventListener("focusout", function (event) {
+    if (event.target.id === "s2SiteName" || event.target.id === "s2Destination") setTimeout(s2CloseList, 120);
+  });
+
   /* Google Maps for 4A. The key comes from /api/maps-config (Vercel environment), never from the repo. */
-  var gm = { promise: null, failed: false, el: null, map: null, drawn: false };
+  var gm = { script: null, promise: null, failed: false, el: null, map: null };
   var S4_ROUTE = {
     start: { lat: 22.3072, lng: 73.1812, title: "Start · Vadodara depot", color: "#17693a" },
     check: { lat: 22.3195, lng: 73.2000, title: "Underpass · Karelibaug (check)", color: "#b26a00" },
     end: { lat: 22.4707, lng: 70.0577, title: "End · Jamnagar port", color: "#a3221b" }
   };
   window.gm_authFailure = function () { gm.failed = true; s4MapFallback(); };
-  function s4LoadMaps() {
-    if (gm.promise) return gm.promise;
-    gm.promise = fetch("/api/maps-config", { cache: "no-store" }).then(function (r) {
+  function gmScript() {
+    if (gm.script) return gm.script;
+    gm.script = fetch("/api/maps-config", { cache: "no-store" }).then(function (r) {
       if (!r.ok) throw new Error("no key");
       return r.json();
     }).then(function (d) {
@@ -2907,7 +3012,12 @@
         sc.onerror = function () { reject(new Error("script")); };
         document.head.appendChild(sc);
       });
-    }).then(function () {
+    });
+    return gm.script;
+  }
+  function s4LoadMaps() {
+    if (gm.promise) return gm.promise;
+    gm.promise = gmScript().then(function () {
       return Promise.all([google.maps.importLibrary("maps"), google.maps.importLibrary("routes")]);
     });
     gm.promise.catch(function () { gm.failed = true; s4MapFallback(); });

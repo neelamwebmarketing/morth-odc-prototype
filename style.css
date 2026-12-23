@@ -1402,3 +1402,18 @@ button.s4-tab:hover{color:var(--ink)}
 
 .s4-map .gm{position:absolute;inset:0}
 .s4-map [hidden]{display:none}
+
+/* ===== Stage 2 · Leg details (address picker) ===== */
+.s2n-field label{font-size:13px;line-height:20px;font-weight:500}
+.s2n-combo{position:relative}
+.s2n-combo .s2n-pin{position:absolute;left:12px;top:12px;width:20px;height:20px;fill:var(--mut);pointer-events:none}
+.s2n-combo input{width:100%;padding-left:40px}
+.s2n-list{position:absolute;z-index:30;left:0;right:0;top:48px;margin:0;padding:4px;list-style:none;background:#fff;border:1px solid #cfd4de;border-radius:8px;box-shadow:0 8px 24px rgba(16,24,40,.14);max-height:300px;overflow:auto}
+.s2n-list[hidden]{display:none}
+.s2n-list li[role=option]{display:grid;padding:8px 10px;border-radius:6px;cursor:pointer}
+.s2n-list li[role=option] b{font-size:14px;line-height:20px;font-weight:600}
+.s2n-list li[role=option] span{font-size:12px;line-height:18px;color:var(--mut)}
+.s2n-list li[aria-selected=true],.s2n-list li[role=option]:hover{background:#eef1ff}
+.s2n-attr{padding:6px 10px 4px;font-size:11px;line-height:16px;color:var(--mut);text-align:right}
+.s2n-pick{min-height:18px;display:flex;align-items:center;gap:4px;font-size:12px;line-height:18px;font-weight:400;color:var(--mut)}
+.s2n-pick .s2n-check{width:16px;height:16px;fill:var(--ok);flex:none}

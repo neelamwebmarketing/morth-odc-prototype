@@ -124,9 +124,22 @@
           <button type="button" class="s2n-choice" data-site="depot" aria-pressed="false"><span class="s2n-radio"></span><span class="s2n-choice-copy"><b>Depot / dispatch point</b><small>Cargo is at a depot or warehouse.</small></span></button>
           <button type="button" class="s2n-choice" data-site="project" aria-pressed="false"><span class="s2n-radio"></span><span class="s2n-choice-copy"><b>Project site</b><small>Cargo is at the project or delivery site.</small></span></button>
         </div>
-        <div class="s2n-fields" id="s2SiteFields" hidden>
-          <label class="s2n-field" for="s2SiteName"><span>Site name</span><input id="s2SiteName" type="text" autocomplete="off" placeholder="e.g. Princess Dock, Mumbai"></label>
-          <label class="s2n-field" for="s2LegDetail"><span>Leg details <em>(optional)</em></span><input id="s2LegDetail" type="text" autocomplete="off" placeholder="e.g. Leg 1 to Shahapur"></label>
+      </section>
+
+      <section class="s2n-card s2n-leg">
+        <h2>Leg details</h2>
+        <p class="s2n-desc">Where this move starts and where it ends. Start typing and pick each address from Google Maps.</p>
+        <div class="s2n-fields">
+          <div class="s2n-field">
+            <label for="s2SiteName">Site name (Start)</label>
+            <div class="s2n-combo"><svg class="s2n-pin" viewBox="0 -960 960 960" aria-hidden="true"><path d="M480-480q33 0 56.5-23.5T560-560q0-33-23.5-56.5T480-640q-33 0-56.5 23.5T400-560q0 33 23.5 56.5T480-480Zm0 294q122-112 181-203.5T720-552q0-109-69.5-178.5T480-800q-101 0-170.5 69.5T240-552q0 71 59 162.5T480-186Zm0 106Q319-217 239.5-334.5T160-552q0-150 96.5-239T480-880q127 0 223.5 89T800-552q0 100-79.5 217.5T480-80Zm0-480Z"/></svg><input id="s2SiteName" type="text" role="combobox" aria-expanded="false" aria-autocomplete="list" aria-controls="s2StartList" autocomplete="off" placeholder="e.g. Princess Dock, Mumbai"><ul class="s2n-list" id="s2StartList" role="listbox" aria-label="Start address suggestions" hidden></ul></div>
+            <small class="s2n-pick" id="s2StartNote" aria-live="polite"></small>
+          </div>
+          <div class="s2n-field">
+            <label for="s2Destination">Destination <em>(optional)</em></label>
+            <div class="s2n-combo"><svg class="s2n-pin" viewBox="0 -960 960 960" aria-hidden="true"><path d="M480-480q33 0 56.5-23.5T560-560q0-33-23.5-56.5T480-640q-33 0-56.5 23.5T400-560q0 33 23.5 56.5T480-480Zm0 294q122-112 181-203.5T720-552q0-109-69.5-178.5T480-800q-101 0-170.5 69.5T240-552q0 71 59 162.5T480-186Zm0 106Q319-217 239.5-334.5T160-552q0-150 96.5-239T480-880q127 0 223.5 89T800-552q0 100-79.5 217.5T480-80Zm0-480Z"/></svg><input id="s2Destination" type="text" role="combobox" aria-expanded="false" aria-autocomplete="list" aria-controls="s2DestList" autocomplete="off" placeholder="e.g. Shahapur, Maharashtra"><ul class="s2n-list" id="s2DestList" role="listbox" aria-label="Destination address suggestions" hidden></ul></div>
+            <small class="s2n-pick" id="s2DestNote" aria-live="polite"></small>
+          </div>
         </div>
       </section>
 
