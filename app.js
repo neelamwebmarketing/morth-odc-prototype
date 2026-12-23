@@ -1014,10 +1014,10 @@
     var trade = f.tradeType ? f.tradeType.value.toLowerCase() : "";
     var incStatus = !f.incoterm
       ? (trade === "inland" ? { kind: "notstated", label: "Not stated on invoice" } : { kind: "miss", label: "Not found" })
-      : (/^(C&F|DAT)$/i.test(f.incoterm.value) ? { kind: "prov", label: "For you to review" } : { kind: "extracted", label: "Extracted" });
+      : (f.incoterm.source === "maker" ? { kind: "manual", label: "Added by Maker" } : (/^(C&F|DAT)$/i.test(f.incoterm.value) ? { kind: "prov", label: "For you to review" } : { kind: "extracted", label: "Extracted" }));
     var placeStatus = !f.namedPlace
       ? (trade === "inland" ? { kind: "notstated", label: "Not stated on invoice" } : { kind: "miss", label: "Not found" })
-      : { kind: "extracted", label: "Extracted" };
+      : (f.namedPlace.source === "maker" ? { kind: "manual", label: "Added by Maker" } : { kind: "extracted", label: "Extracted" });
     return [
       { label: "Seller", helper: "Name and address as printed", field: f.seller, required: true },
       { label: "Buyer", helper: "Name and address as printed", field: f.buyer, required: true },
@@ -1096,9 +1096,10 @@
         ? { kind: "manual", label: "Added by Maker" }
         : (value ? { kind: "extracted", label: "Extracted" } : { kind: "miss", label: row.required ? "Not found" : "Not stated" }));
       var slug = row.label.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
-      var canUpdate = !value && st.kind !== "notstated" && !row.sizeRow && !!FIELD_DEFS[slug] && FIELD_DEFS[slug].doc === key;
+      // Every empty value can be added by hand, including ones an inland invoice does not state.
+      var canUpdate = !value && !row.sizeRow && !!FIELD_DEFS[slug] && FIELD_DEFS[slug].doc === key;
       if (!value && !canUpdate && !row.sizeRow && st.kind === "miss") missing++;
-      if (canUpdate) missing++;
+      if (canUpdate && st.kind !== "notstated") missing++;
       var sizeLink = !value && row.sizeRow && isRead(DOCS.pl) ? '<button type="button" class="link s1-update-field" data-open-view="packages">Update dimensions</button>' : "";
       var makerValue = !!(value && row.field && row.field.source === "maker");
       var editAttrs = "";
