@@ -1809,7 +1809,7 @@
     if (screen === "upload") {
       renderUpload();
       var blockers = hardBlockers(), reviews = reviewIssues();
-      var pdfReviewReady = bothRead() && DOCS.pl.fileType === "pdf";
+      var pdfReviewReady = bothRead();
       if (!bothFilesAttached()) {
         disabled = true;
         var remainingDoc = hasFile(DOCS.inv) ? "packing list" : (hasFile(DOCS.pl) ? "commercial invoice" : "both documents");
@@ -1823,7 +1823,7 @@
         hint = "Reading both documents. Values will appear when the paired read is complete.";
       } else if (pdfReviewReady) {
         subtitle = "Both documents have been read. Review the values, where each one came from, and any package rows. Add any missing value now or later.";
-        var perPkg = !!(DOCS.pl.data && DOCS.pl.data.perPackage);
+        var perPkg = DOCS.pl.fileType !== "pdf" || !!(DOCS.pl.data && DOCS.pl.data.perPackage);
         action = perPkg ? "packages" : "totals";
         label = perPkg ? "Continue to package rows" : "Continue to totals";
         disabled = blockers.length > 0;
@@ -1842,7 +1842,7 @@
       renderMapping(); action = "confirm-mapping"; label = "Confirm matches"; disabled = !mappingValid(); hint = disabled ? "Map at least one column and confirm units for any measurement fields you matched." : "Confirm the suggested field and unit matches. Missing columns can be added later."; backLabel = "Back to worksheet";
     } else if (screen === "packages") {
       title = "Review package rows"; subtitle = "Check the dimensions and weights read from the packing list. If a PDF lists cargo in groups, each group stays as one line.";
-      renderPackageView(); action = "totals"; label = "Continue to totals"; disabled = !isRead(DOCS.pl); hint = "Review imported rows and source totals."; backLabel = DOCS.pl.fileType === "pdf" ? "Back to documents" : "Back to column matches";
+      renderPackageView(); action = "totals"; label = "Continue to totals"; disabled = !isRead(DOCS.pl); hint = "Review imported rows and source totals."; backLabel = "Back to documents";
     } else if (screen === "totals") {
       title = "Stage 1 · Check totals"; subtitle = "We add up the package rows and compare them with the total on your packing list.";
       renderTotals(); var tm = totalsModel(), reviews2 = reviewIssues();
@@ -2028,7 +2028,7 @@
   function applyWorkbookRows() {
     var result = parseExcelRows();
     DOCS.pl.data = result; DOCS.pl.status = "read"; DOCS.pl.fileType = "excel";
-    s1.screen = "packages"; s1.reviewAcknowledged = false; s1.totalsChoice = {}; renderStage1();
+    s1.screen = "upload"; s1.reviewAcknowledged = false; s1.totalsChoice = {}; renderStage1();
   }
 
   function removeFile(key) {
@@ -2239,7 +2239,7 @@
   function goBack() {
     if (s1.screen === "worksheet") s1.screen = "upload";
     else if (s1.screen === "mapping") s1.screen = s1.workbook && s1.workbook.SheetNames.length > 1 ? "worksheet" : "upload";
-    else if (s1.screen === "packages") s1.screen = DOCS.pl.fileType === "pdf" ? "upload" : (s1.mappingSkipped ? (s1.workbook && s1.workbook.SheetNames.length > 1 ? "worksheet" : "upload") : "mapping");
+    else if (s1.screen === "packages") s1.screen = DOCS.pl.fileType === "pdf" ? "upload" : "upload";
     else if (s1.screen === "totals") s1.screen = DOCS.pl.fileType === "pdf" && !(DOCS.pl.data && DOCS.pl.data.perPackage) ? "upload" : "packages";
     renderStage1();
   }
