@@ -2852,11 +2852,16 @@
         f("s4Puller", "Puller registration number", "e.g. MH46H1063", s4.puller === "MH46H1063" && !s4.entered ? "" : s4.puller) +
         f("s4Trailer", "Trailer registration number", "e.g. MH06AQ7352", s4.trailer === "MH06AQ7352" && !s4.entered ? "" : s4.trailer) +
         f("s4Crane", "Crane registration number · optional", "e.g. GJ03HE7659", s4.crane) +
-        '<div class="s4-band-act"><button type="button" class="btn pri s4-small" data-s4-vahan="1">Check on Vahan</button></div></section>' + crew;
+        '<div class="s4-band-act"><button type="button" class="btn pri s4-small" data-s4-vahan="1">Check on Vahan</button></div></section>' +
+        s4Block("Documents to add", "Vahan does not hold these, so add them here. You can add them later.",
+          ["Crane load chart|Shows what each crane can lift at each radius. One per crane.", "Crane operator certificate|One per crane operator.", "Trailer configuration|Axle lines, axle load declaration, saddles and stoppers."].map(function (d) {
+            var a = d.split("|");
+            return '<div class="s4-li"><div class="s4-li-t"><b>' + a[0] + '</b><span>' + a[1] + '</span></div><button type="button" class="btn sec s4-small" data-s4-toast="Adding documents is not connected in this prototype yet.">Add document</button></div>';
+          }).join("")) + crew;
       right = s4Block("What we check", "", s4Li("Vahan", "Registration, fitness, insurance, road tax, pollution certificate and weights for each vehicle.", "", "") +
         s4Li("FASTag", "Tag status and vehicle class for the puller.", "", "") +
         s4Li("Sarathi", "Driver and crane operator licence, with the driver\u2019s consent.", "", "") +
-        s4Li("Your documents", "Crane load chart, operator certificate and trailer axle declaration.", "", ""));
+        s4Li("Your documents", "Crane load chart, operator certificate and trailer configuration. These are the only papers you add.", "", ""));
     } else {
       var ok = v === "clean";
       var crn = s4.crane || "GJ03HE7659";
