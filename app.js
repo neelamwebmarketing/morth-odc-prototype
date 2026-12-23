@@ -1350,6 +1350,19 @@
     // Missing columns are allowed. Any field that is mapped still needs an explicit unit.
     return s1.mapping.length > 0 && hasRecognisedField && unique && unitsConfirmed;
   }
+  // The matching screen is only worth showing when we are not sure. If every mapped
+  // measurement already has its unit from the header, read the rows straight away.
+  function mappingIsClear() {
+    if (!mappingValid()) return false;
+    var f = s1.mapping.map(function (m) { return m.field; });
+    var hasSize = f.indexOf("dimensions") >= 0 || (f.indexOf("length") >= 0 && f.indexOf("width") >= 0 && f.indexOf("height") >= 0);
+    var hasWeight = f.indexOf("grossWeight") >= 0 || f.indexOf("netWeight") >= 0;
+    return hasSize && hasWeight;
+  }
+  function openMappingOrRead() {
+    if (mappingIsClear()) { s1.mappingSkipped = true; applyWorkbookRows(); }
+    else { s1.mappingSkipped = false; s1.screen = "mapping"; renderStage1(); }
+  }
   function renderWorksheet() {
     var names = s1.workbook.SheetNames;
     var html = '<section class="s1-panel"><div class="s1-panel-head"><div><h2>Select the worksheet</h2><p>This workbook has ' + names.length + ' worksheets. Choose the one that contains the cargo package rows.</p></div></div><div class="s1-sheet-list">';
@@ -1922,6 +1935,8 @@
         s1.screen = "worksheet";
       } else {
         prepareWorkbookMapping(s1.workbook.SheetNames[0]);
+        s1.mappingSkipped = false;
+        if (mappingIsClear()) { s1.mappingSkipped = true; applyWorkbookRows(); return; }
         s1.screen = "mapping";
       }
     } else if (results[1].ok) {
@@ -2223,7 +2238,7 @@
   function goBack() {
     if (s1.screen === "worksheet") s1.screen = "upload";
     else if (s1.screen === "mapping") s1.screen = s1.workbook && s1.workbook.SheetNames.length > 1 ? "worksheet" : "upload";
-    else if (s1.screen === "packages") s1.screen = DOCS.pl.fileType === "pdf" ? "upload" : "mapping";
+    else if (s1.screen === "packages") s1.screen = DOCS.pl.fileType === "pdf" ? "upload" : (s1.mappingSkipped ? (s1.workbook && s1.workbook.SheetNames.length > 1 ? "worksheet" : "upload") : "mapping");
     else if (s1.screen === "totals") s1.screen = DOCS.pl.fileType === "pdf" && !(DOCS.pl.data && DOCS.pl.data.perPackage) ? "upload" : "packages";
     renderStage1();
   }
@@ -2507,7 +2522,7 @@
     if ($("#go").disabled) return;
     var action = $("#go").dataset.action;
     if (action === "mapping") {
-      s1.screen = "mapping";
+      openMappingOrRead(); return;
     } else if (action === "confirm-mapping") {
       if (!mappingValid()) return;
       applyWorkbookRows();
