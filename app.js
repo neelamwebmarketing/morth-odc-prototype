@@ -1490,7 +1490,7 @@
     var html = renderSummaryStrip(data);
     if (data.type === "excel" || data.perPackage) {
       var pkgSourceName = data.perPackage ? "PDF" : s1.sheetName;
-      html += '<section class="s1-panel"><div class="s1-panel-head"><div><h2>Review package rows</h2><p>Packages with the same size and weight share one row. Check them against your packing list.</p></div><span class="s1-sample-chip">' + escapeHtml(pkgSourceName) + ' · ' + (data.packages || []).length + ' packages</span></div>';
+      html += '<section class="s1-panel"><div class="s1-panel-head"><div><h2>Review package rows</h2><p>Each package has its own row. Check them against your packing list.</p></div><span class="s1-sample-chip">' + escapeHtml(pkgSourceName) + ' · ' + (data.packages || []).length + ' packages</span></div>';
       html += renderPackageTable(data, pkgSourceName);
     } else {
       html += '<section class="s1-panel"><div class="s1-panel-head"><div><h2>Review packing-list cargo lines</h2><p>This PDF groups quantities by cargo line. It does not identify each package separately.</p></div><span class="s1-sample-chip">PDF · ' + (data.cargoLines || []).length + ' cargo lines</span></div>';
@@ -1520,28 +1520,20 @@
     ];
     var shown = cols.filter(function (c) { return pk.some(function (p) { return c.g(p) != null; }); });
     var hidden = cols.filter(function (c) { return shown.indexOf(c) < 0; });
-    var groups = [];
-    pk.forEach(function (p) {
-      var key = shown.map(function (c) { return c.g(p); }).join("|") + "|" + (p.page || 1);
-      var last = groups[groups.length - 1];
-      if (last && last.key === key) { last.items.push(p); } else { groups.push({ key: key, items: [p] }); }
-    });
     var html = '';
     var hiddenWeights = hidden.filter(function (c) { return c.weight; });
     if (hiddenWeights.length === 3) html += '<p class="s1-table-note">Weight per package is not on this packing list. The total weights are in the summary above.</p>';
     else if (hidden.length) html += '<p class="s1-table-note">' + escapeHtml(hidden.map(function (c) { return c.h.replace(/ \(.*\)/, ""); }).join(", ")) + ' not on this packing list.</p>';
     html += '<div class="s1-table-wrap s1-package-wrap"><table class="s1-data-table s1-package-table"><thead><tr><th>Package</th>' +
-      shown.map(function (c) { return '<th class="num">' + escapeHtml(c.h) + '</th>'; }).join("") + '<th class="num">Qty</th><th>Source</th></tr></thead><tbody>';
-    groups.forEach(function (gr) {
-      var first = gr.items[0], last = gr.items[gr.items.length - 1];
-      var label = gr.items.length > 1 ? escapeHtml(first.packageNo) + ' to ' + escapeHtml(last.packageNo) : escapeHtml(first.packageNo);
-      var src = data.perPackage ? "Page " + (first.page || 1) : (gr.items.length > 1 ? sheetLabel + " \u00b7 rows " + first.sourceRow + "\u2013" + last.sourceRow : sheetLabel + " \u00b7 row " + first.sourceRow);
-      html += '<tr><td><b>' + label + '</b></td>' + shown.map(function (c) {
-        var v = c.g(first);
+      shown.map(function (c) { return '<th class="num">' + escapeHtml(c.h) + '</th>'; }).join("") + '<th>Source</th></tr></thead><tbody>';
+    pk.forEach(function (p) {
+      var src = data.perPackage ? "Page " + (p.page || 1) : sheetLabel + " \u00b7 row " + p.sourceRow;
+      html += '<tr><td><b>' + escapeHtml(p.packageNo) + '</b></td>' + shown.map(function (c) {
+        var v = c.g(p);
         return '<td class="num">' + escapeHtml(v == null ? "Not found" : c.f(v)) + '</td>';
-      }).join("") + '<td class="num">' + gr.items.length + '</td><td>' + escapeHtml(src) + '</td></tr>';
+      }).join("") + '<td>' + escapeHtml(src) + '</td></tr>';
     });
-    html += '</tbody></table></div><p class="s1-muted s1-table-foot">Packages with the same size and weight are grouped. ' + (data.perPackage ? 'The original PDF remains unchanged.' : 'The original worksheet remains unchanged.') + '</p>';
+    html += '</tbody></table></div><p class="s1-muted s1-table-foot">' + (data.perPackage ? 'The original PDF remains unchanged.' : 'The original worksheet remains unchanged.') + '</p>';
     return html;
   }
   function renderCargoLines(lines) {
