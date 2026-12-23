@@ -212,6 +212,7 @@
       var total = null;
 
       clusters.slice(headerIndex + 1).forEach(function (cluster) {
+        if (total) return; // nothing after the TOTAL row belongs to a cargo line
         var descParts = cluster.items.filter(function (item) { return item.x < qtyX - 3; });
         var qtyParts = cluster.items.filter(function (item) { return item.x >= qtyX - 3 && item.x < nextX - 3; });
         var numericParts = cluster.items.filter(function (item) { return item.x >= nextX - 3; })
@@ -508,6 +509,7 @@
       if (mSeller) seller = { value: mSeller.match[1], page: mSeller.page };
     }
     var buyerMatch = firstMatch(raw.pages, /^(?:Buyer|Importer|Purchaser|Bill\s*to|Sold\s*to)\s*[:\-]?\s*([A-Z0-9][^\n]+)/im);
+    if (!buyerMatch) buyerMatch = firstMatch(raw.pages, /(?:^|\s)(?:Buyer|Importer|Purchaser|Bill\s*to|Sold\s*to)\s*:\s*([A-Z0-9][^\n]+)/i);
     var buyer = buyerMatch ? { value: cleanText(buyerMatch.match[1]), page: buyerMatch.page } : null;
     // A party name must stop where the next printed label starts, so it never swallows the lines after it.
     var NEXT_LABEL = /\s+(?:Buyer|Importer|Purchaser|Consignee|Notify|Nature\s+of\s+transaction|Trade\s+type|Terms\s+of\s+(?:delivery|sale)|Delivery\s+terms?|Incoterms?|HSN|HS\s*CODE|Invoice\s*(?:No|Number|#)|Date|Description\s+of\s+Goods|TOTAL)\b[\s\S]*$/i;
@@ -563,9 +565,10 @@
     }
     var currencyMatch = text.match(/\b(?:AMOUNT|UNIT PRICE)\s*\(([A-Z]{3})\)/i);
     var currency = currencyMatch ? currencyMatch[1].toUpperCase() : null;
-    var cargoValue = parsed.cargoValue ? {
-      value: (currency ? currency + " " : "") + fmt(parsed.cargoValue.number, 2),
-      number: parsed.cargoValue.number, currency: currency, page: parsed.cargoValue.page || 1
+    var cvSource = parsed.cargoValue || (table.total && table.total.cargoValue) || null;
+    var cargoValue = cvSource ? {
+      value: (currency ? currency + " " : "") + fmt(cvSource.number, 2),
+      number: cvSource.number, currency: currency, page: cvSource.page || 1
     } : null;
     var weightMatch = text.match(/\b(?:GROSS\s+WEIGHT|G\.?W\.?T\.?)\s*[:\-]?\s*([\d,]+(?:\.\d+)?)\s*(KG|KGS|T|TONNES?)\b/i);
     var invoiceWeightReference = weightMatch ? {
