@@ -1,5 +1,14 @@
 # MoRTH ODC prototype · Stage 1 · Cargo scope
 
+## Current state (24 Dec 2026)
+
+Stages 1 to 4 (standalone) follow the latest Figma frames. Later sections of this file describe earlier builds.
+
+- One document row, value row, row menu (Replace, Remove with Undo) and Check values dialog are shared by every stage.
+- Stage 1 reads uploaded files. Stage 3 and Stage 4 show sample values and do not read them from the uploaded files.
+- The "Prototype only" chips under each screen load sample states.
+- Vahan, Sarathi, FASTag, draft saving, Stage 5 and Stage 6 are not connected or built.
+
 Browser-based Stage 1 prototype for testing Commercial Invoice and Packing List extraction.
 
 ## Current behaviour

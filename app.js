@@ -467,19 +467,6 @@
       : '<span class="s1-source-text">' + escapeHtml(label) + '</span>';
   }
   function pill(kind, label) { return '<span class="pill ' + kind + '"><i></i>' + escapeHtml(label) + '</span>'; }
-  function valueRow(label, helper, value, src, status, statusLabel, updateField, extraAction, editAttrs) {
-    var update = updateField
-      ? '<button type="button" class="link s1-update-field" data-update-field="' + escapeHtml(updateField) + '" aria-label="Update field: ' + escapeHtml(label) + '">Update field</button>'
-      : (extraAction || "");
-    var editBtn = value && editAttrs
-      ? '<button type="button" class="s1-icon-btn s1-edit-btn" ' + editAttrs + ' aria-label="Edit ' + escapeHtml(label.toLowerCase()) + '" data-tip="Edit">' + UP_ICON.edit + '</button>'
-      : "";
-    var valueHtml = value ? '<span class="s1-value-text">' + escapeHtml(value) + '</span>' + editBtn : '<span>Not found in uploaded document</span>' + update;
-    return '<div class="s1-value-row"><div class="s1-field-name"><b>' + escapeHtml(label) + '</b><small>' + escapeHtml(helper || "") + '</small></div>' +
-      '<div class="s1-field-value' + (value ? "" : " missing") + (editBtn ? " has-edit" : "") + '">' + valueHtml + '</div>' +
-      '<div class="s1-field-source">' + (src || '<span class="s1-source-dash">—</span>') + '</div>' +
-      '<div class="s1-field-status">' + pill(status || "miss", statusLabel || (value ? "Extracted" : "Not found")) + '</div></div>';
-  }
 
   function getPosBlock(raw, startRegex, endRegex, maxX) {
     var page = raw.pages && raw.pages[0];
@@ -942,9 +929,9 @@
     var data = {
       type: "pdf", perPackage: true, pages: raw.pages, pageCount: raw.pageCount, items: [], packages: pk, cargoLines: [],
       dimensions: null,
-      packageCount: { value: fmt(pk.length, 0) + " packages", number: pk.length, page: page },
-      netWeight: net != null ? { value: fmt(net, 2) + " kg", number: net, page: page } : null,
-      grossWeight: gross != null ? { value: fmt(gross, 2) + " kg", number: gross, page: page } : null,
+      packageCount: { value: fmt(pk.length, 0) + " packages", number: pk.length, page: page, derived: true },
+      netWeight: t.netWeight != null ? { value: fmt(t.netWeight, 2) + " kg", number: t.netWeight, page: t.page || page } : (net != null ? { value: fmt(net, 2) + " kg", number: net, page: page, derived: true } : null),
+      grossWeight: t.grossWeight != null ? { value: fmt(t.grossWeight, 2) + " kg", number: t.grossWeight, page: t.page || page } : (gross != null ? { value: fmt(gross, 2) + " kg", number: gross, page: page, derived: true } : null),
       volume: null,
       declaredTotals: declared, computedTotals: computed, groupedQuantityReview: false,
       hardStops: pk.filter(function (x) { return x.netKg != null && x.grossKg != null && x.netKg > x.grossKg; }).map(function (x) { return x.packageNo + ": net weight is greater than gross weight."; })
@@ -1000,7 +987,7 @@
     "trade-type": { doc: "inv", key: "tradeType", label: "Trade type", type: "select", options: ["Import", "Export", "Inland"] },
     "incoterm": { doc: "inv", key: "incoterm", label: "Incoterm", type: "incoterm" },
     "named-place": { doc: "inv", key: "namedPlace", label: "Named place", type: "text", placeholder: "e.g. Mundra Port" },
-    "cargo-commodity": { doc: "inv", key: "cargoDescription", label: "Cargo / commodity", type: "text", placeholder: "Describe the cargo" },
+    "cargo-commodity": { doc: "inv", key: "cargoDescription", label: "Cargo", type: "text", placeholder: "Describe the cargo" },
     "hsn-code": { doc: "inv", key: "hsnCode", label: "HSN code", type: "hsn", placeholder: "4 to 8 digits" },
     "cargo-value": { doc: "inv", key: "cargoValue", label: "Cargo value", type: "money" },
     "invoice-no-date": { doc: "inv", key: "invoiceReference", label: "Invoice no. & date", type: "text", placeholder: "Invoice number and date as printed" },
@@ -1009,27 +996,6 @@
     "gross-weight": { doc: "pl", key: "grossWeight", label: "Gross weight", type: "weight" },
     "volume": { doc: "pl", key: "volume", label: "Volume", type: "volume" }
   };
-  function invoiceFieldList() {
-    var f = isRead(DOCS.inv) ? DOCS.inv.data.fields || {} : {};
-    var trade = f.tradeType ? f.tradeType.value.toLowerCase() : "";
-    var incStatus = !f.incoterm
-      ? (trade === "inland" ? { kind: "notstated", label: "Not stated on invoice" } : { kind: "miss", label: "Not found" })
-      : (f.incoterm.source === "maker" ? { kind: "manual", label: "Added by Maker" } : (/^(C&F|DAT)$/i.test(f.incoterm.value) ? { kind: "prov", label: "For you to review" } : { kind: "extracted", label: "Extracted" }));
-    var placeStatus = !f.namedPlace
-      ? (trade === "inland" ? { kind: "notstated", label: "Not stated on invoice" } : { kind: "miss", label: "Not found" })
-      : (f.namedPlace.source === "maker" ? { kind: "manual", label: "Added by Maker" } : { kind: "extracted", label: "Extracted" });
-    return [
-      { label: "Seller", helper: "Name and address as printed", field: f.seller, required: true },
-      { label: "Buyer", helper: "Name and address as printed", field: f.buyer, required: true },
-      { label: "Trade type", helper: "Import / Export / Inland", field: f.tradeType, required: true },
-      { label: "Incoterm", helper: "Incoterms code", field: f.incoterm, required: trade === "import" || trade === "export", status: incStatus },
-      { label: "Named place", helper: "Place written with the Incoterm", field: f.namedPlace, required: !!f.incoterm, status: placeStatus },
-      { label: "Cargo / commodity", helper: "Description of goods", field: f.cargoDescription, required: true },
-      { label: "HSN code", helper: "Customs classification code", field: f.hsnCode, required: true },
-      { label: "Cargo value", helper: "Amount + currency", field: f.cargoValue, required: true },
-      { label: "Invoice no. & date", helper: "Source reference as printed", field: f.invoiceReference, required: true }
-    ];
-  }
 
   function getDimensionRows(data) {
     var d = data || (isRead(DOCS.pl) ? DOCS.pl.data : {});
@@ -1072,190 +1038,15 @@
     };
   }
 
-  function packingFieldList() {
-    var d = isRead(DOCS.pl) ? DOCS.pl.data : {};
-    var dimensions = dimensionSummary(d);
-    return [
-      { label: "Packages", helper: "Count of pieces", field: d.packageCount, required: true },
-      { label: "Size per package", helper: "Length × breadth × height · stored in metres", field: dimensions.field, required: true, status: dimensions.status, sizeRow: true },
-      { label: "Volume", helper: "Per package and total · m³ · if on the sheet", field: d.volume, required: false, status: d.volume ? (d.volume.source === "maker" ? { kind: "manual", label: "Added by Maker" } : { kind: "declared", label: "Declared" }) : { kind: "miss", label: "Not stated" } },
-      { label: "Net weight", helper: "Per package and total · kg", field: d.netWeight, required: true },
-      { label: "Gross weight", helper: "Per package and total · kg · declared, not measured", field: d.grossWeight, required: true }
-    ];
-  }
 
-  function renderSourceTable(title, helper, rows, key) {
-    var html = '<section class="card s1-source-card"><div class="s1-source-head"><div><h2>' + escapeHtml(title) + '</h2><p>' + escapeHtml(helper) + '</p></div></div><div class="s1-table-wrap"><div class="s1-table-head"><span>ITEM</span><span>VALUE</span><span>SOURCE</span><span>STATUS</span></div>';
-    var missing = 0;
-    rows.forEach(function (row) {
-      var value = row.field && row.field.value ? row.field.value : null;
-      var src = row.field
-        ? (row.field.source === "maker" ? "" : sourceHTML(key, row.field.page || 1, row.field.row, row.field.sheet))
-        : "";
-      var st = row.status || (row.field && row.field.source === "maker"
-        ? { kind: "manual", label: "Added by Maker" }
-        : (value ? { kind: "extracted", label: "Extracted" } : { kind: "miss", label: row.required ? "Not found" : "Not stated" }));
-      var slug = row.label.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
-      // Every empty value can be added by hand, including ones an inland invoice does not state.
-      var canUpdate = !value && !row.sizeRow && !!FIELD_DEFS[slug] && FIELD_DEFS[slug].doc === key;
-      if (!value && !canUpdate && !row.sizeRow && st.kind === "miss") missing++;
-      if (canUpdate && st.kind !== "notstated") missing++;
-      var sizeLink = !value && row.sizeRow && isRead(DOCS.pl) ? '<button type="button" class="link s1-update-field" data-open-view="packages">Update dimensions</button>' : "";
-      var makerValue = !!(value && row.field && row.field.source === "maker");
-      var editAttrs = "";
-      if (makerValue && !row.sizeRow && FIELD_DEFS[slug] && FIELD_DEFS[slug].doc === key) editAttrs = 'data-update-field="' + slug + '"';
-      else if (makerValue && row.sizeRow) editAttrs = 'data-open-view="packages"';
-      html += valueRow(row.label, row.helper, value, src, st.kind, st.label, canUpdate ? slug : "", sizeLink, editAttrs);
-    });
-    html += '</div>';
-    if (missing) html += '<p class="s1-miss-note">' + (missing === 1 ? "One value was" : missing + " values were") + ' not found. Add ' + (missing === 1 ? "it" : "them") + ' with Update field, or <button type="button" class="link" data-pick="' + key + '">upload the right document</button>. You can continue without ' + (missing === 1 ? "it" : "them") + '.</p>';
-    return html + '</section>';
-  }
 
-  var UP_ICON = {
-    view: '<svg viewBox="0 -960 960 960" aria-hidden="true"><path d="M600.5-379.5Q650-429 650-500t-49.5-120.5Q551-670 480-670t-120.5 49.5Q310-571 310-500t49.5 120.5Q409-330 480-330t120.5-49.5Zm-200-41Q368-453 368-500t32.5-79.5Q433-612 480-612t79.5 32.5Q592-547 592-500t-32.5 79.5Q527-388 480-388t-79.5-32.5ZM216-283Q98-366 40-500q58-134 176-217t264-83q146 0 264 83t176 217q-58 134-176 217t-264 83q-146 0-264-83Zm264-217Zm222.5 174.5Q804-391 857-500q-53-109-154.5-174.5T480-740q-121 0-222.5 65.5T102-500q54 109 155.5 174.5T480-260q121 0 222.5-65.5Z"/></svg>',
-    swap: '<svg viewBox="0 -960 960 960" aria-hidden="true"><path d="M273-160 80-353l193-193 42 42-121 121h316v60H194l121 121-42 42Zm414-254-42-42 121-121H450v-60h316L645-758l42-42 193 193-193 193Z"/></svg>',
-    trash: '<svg viewBox="0 -960 960 960" aria-hidden="true"><path d="M261-120q-24.75 0-42.37-17.63Q201-155.25 201-180v-570h-41v-60h188v-30h264v30h188v60h-41v570q0 24-18 42t-42 18H261Zm438-630H261v570h438v-570ZM367-266h60v-399h-60v399Zm166 0h60v-399h-60v399ZM261-750v570-570Z"/></svg>',
-    edit: '<svg viewBox="0 -960 960 960" aria-hidden="true"><path d="M180-180h44l472-471-44-44-472 471v44Zm-60 60v-128l575-574q8-8 19-12.5t23-4.5q11 0 22 4.5t20 12.5l44 44q9 9 13 20t4 22q0 11-4.5 22.5T823-694L248-120H120Zm659-617-41-41 41 41Zm-105 64-22-22 44 44-22-22Z"/></svg>',
-    upload: '<svg viewBox="0 -960 960 960" aria-hidden="true"><path d="M450-313v-371L330-564l-43-43 193-193 193 193-43 43-120-120v371h-60ZM220-160q-24 0-42-18t-18-42v-143h60v143h520v-143h60v143q0 24-18 42t-42 18H220Z"/></svg>'
-  };
-  var removeAsk = {};
 
-  function upIconBtn(kind, label, attrs, extra) {
-    return '<button type="button" class="s1-icon-btn ' + (extra || "") + '" ' + attrs + ' aria-label="' + escapeHtml(label) + '" data-tip="' + escapeHtml(label) + '">' + UP_ICON[kind] + '</button>';
-  }
 
-  function renderFileCard(key) {
-    var doc = DOCS[key];
-    var isInv = key === "inv";
-    var noun = isInv ? "commercial invoice" : "packing list";
-    var dropTitle = "Drop the " + noun + " here or choose a file";
-    var dropSub = isInv ? "PDF with selectable text." : "Excel works best (.xlsx, .xls, .csv). PDF also accepted.";
-    var helper = isInv
-      ? "We read: seller, buyer, Incoterm, cargo, HSN code and cargo value."
-      : "We read: packages, size of each, net weight and gross weight.";
-    var chips = { none: ["Not added", "idle"], attached: ["Added", "wait"], reading: ["Reading…", "info"], workbook: ["Pick a sheet", "wait"], read: ["Read", "ok"], error: ["Couldn't read", "bad"] };
-    var chip = chips[doc.status] || chips.none;
-    var body = "", note = "";
-    if (doc.status === "none") {
-      body = '<button class="s1-drop drop" type="button" data-pick="' + key + '" data-doc="' + key + '"><span class="s1-upload-icon">' + UP_ICON.upload + '</span><b>' + escapeHtml(dropTitle) + '</b><small>' + escapeHtml(dropSub) + '</small></button>';
-      note = '<p class="s1-doc-helper">' + escapeHtml(helper) + '</p>';
-    } else {
-      var isExcel = doc.fileType === "excel";
-      var ext = isExcel ? (doc.name.split(".").pop() || "XLSX").toUpperCase() : "PDF";
-      var kind = isExcel ? "Excel" : "PDF";
-      var sub = doc.status === "attached" ? kind + " · Added, waiting for the other document" :
-        (doc.status === "reading" ? '<span class="spin"></span>' + kind + " · Reading the file…" :
-        (doc.status === "workbook" ? kind + " · " + doc.data.sheetNames.length + " worksheet(s) found" :
-        (doc.status === "read" ? kind + " · " + doc.data.fieldCount + " values read" : kind + " · We couldn't read this file")));
-      var fileState = doc.status === "error" ? "error" : (doc.status === "read" ? "success" : (doc.status === "attached" ? "attached" : "reading"));
-      var acts = "";
-      if (removeAsk[key]) {
-        acts = '<span class="s1-confirm"><span>Remove this file?</span><button type="button" class="s1-confirm-yes" data-remove="' + key + '">Remove</button><button type="button" class="s1-confirm-no" data-keep="' + key + '">Keep</button></span>';
-      } else {
-        if (doc.status === "workbook") acts += '<button class="s1-text-btn" type="button" data-open-view="worksheet">Select sheet</button>';
-        if (doc.status === "read" && !isExcel) acts += upIconBtn("view", "View " + noun, 'data-source="' + key + '" data-page="1"');
-        if (["attached", "read", "error", "workbook"].indexOf(doc.status) > -1) acts += upIconBtn("swap", "Replace " + noun, 'data-pick="' + key + '"', doc.status === "error" ? "accent" : "");
-        acts += upIconBtn("trash", "Remove " + noun, 'data-ask-remove="' + key + '"', "danger");
-      }
-      body = '<div class="s1-file-row ' + fileState + '"><span class="s1-file-type ' + (isExcel ? "xls" : "pdf") + '" aria-hidden="true">' + escapeHtml(isExcel ? "XLS" : "PDF") + '</span><span class="s1-file-copy"><b title="' + escapeHtml(doc.name) + '">' + escapeHtml(doc.name) + '</b><small>' + sub + '</small></span><span class="s1-file-actions">' + acts + '</span></div>';
-      if (doc.status === "error") note = '<p class="s1-doc-helper">' + (doc.error ? escapeHtml(doc.error) + " " : "") + 'Replace the file, or add the values yourself on the next screen.</p>';
-    }
-    return '<section class="s1-doc-card"><div class="s1-doc-heading"><h3>' + escapeHtml(doc.label) + '</h3><span class="s1-status ' + chip[1] + '"><i></i>' + chip[0] + '</span></div>' + body + note + '</section>';
-  }
 
-  function renderCargoLinesTable(lines) {
-    var html = '<div class="s1-table-wrap"><table class="s1-data-table"><thead><tr><th>CARGO LINE</th><th>QTY</th><th>UNIT NET WT</th><th>TOTAL NET WT</th><th>TOTAL GROSS WT</th><th>VOLUME</th><th>SOURCE</th></tr></thead><tbody>';
-    lines.forEach(function (line, i) {
-      html += '<tr><td><b>' + escapeHtml(line.name || "Cargo line " + (i + 1)) + '</b></td><td>' + escapeHtml(line.quantity == null ? "—" : fmt(line.quantity, 0) + " " + (line.unit || "")) + '</td><td>' + escapeHtml(line.unitNetWeight == null ? "—" : fmt(line.unitNetWeight, 2) + " kg") + '</td><td>' + escapeHtml(line.netWeight == null ? "—" : fmt(line.netWeight, 2) + " kg") + '</td><td>' + escapeHtml(line.grossWeight == null ? "—" : fmt(line.grossWeight, 2) + " kg") + '</td><td>' + escapeHtml(line.volume == null ? "—" : fmt(line.volume, 2) + " m³") + '</td><td>' + sourceHTML("pl", line.page || 1, line.row, s1.sheetName) + '</td></tr>';
-    });
-    return html + '</tbody></table></div>';
-  }
 
-  function renderUploadRail() {
-    var todo = [];
-    if (DOCS.inv.status === "none" || DOCS.inv.status === "error") todo.push(DOCS.inv.status === "error" ? "Replace the commercial invoice" : "Add the commercial invoice");
-    if (DOCS.pl.status === "none" || DOCS.pl.status === "error") todo.push(DOCS.pl.status === "error" ? "Replace the packing list" : "Add the packing list (Excel preferred)");
-    if (isWorkbookReady()) todo.push("Select the worksheet and match its columns");
-    var reviews = reviewIssues();
-    todo = todo.concat(reviews);
-    var html = '<section class="rc"><h3 class="blue">Start here</h3><p>Add the commercial invoice. We read the seller, the buyer, the Incoterm, the cargo and its value from it. Then add the packing list, as an Excel sheet if you have one. We read the packages, their size and both weights from it.</p></section>';
-    html += '<section class="rc"><h3 class="amber"><i></i>To do · ' + todo.length + '</h3>' + (todo.length ? todo.map(function (t) { return '<p class="todo">' + escapeHtml(t) + '</p>'; }).join("") : '<p>Both documents have been read. Check the source values before continuing.</p>') + '</section>';
-    html += '<section class="rc"><h3 class="mut">Rules for this step</h3><p>Invoice and packing-list values stay separate. Ignore price or value columns in the packing list. Do not guess missing units or package dimensions.</p></section>';
-    html += '<section class="rc"><h3 class="mut">Next stage</h3><p class="strong">Stage 2 · Commerce &amp; movement</p></section>';
-    $("#s1Rail").innerHTML = html;
-  }
 
-  function renderUploadView() {
-    var html = '<div class="s1-doc-grid">' + renderFileCard("inv") + renderFileCard("pl") + '</div>';
-    html += '<p class="s1-source-note">Each value has one source: cargo value from the invoice, package size and weight from the packing list.</p>';
-    var invoice = isRead(DOCS.inv) ? DOCS.inv.data : null;
-    if (invoice && invoice.fields && !invoice.fields.buyer) {
-      html += '<div class="s1-inline-alert warning"><b>Buyer not found in invoice</b><p>The document shows a consignee and a notify party. Neither is automatically treated as the buyer.</p></div>';
-    }
-    html += renderSourceTable("From the invoice", "Who is trading, on what terms, and what the cargo is worth.", invoiceFieldList(), "inv");
-    html += renderSourceTable("From the packing list", "How many pieces, how big each one is, and how heavy.", packingFieldList(), "pl");
-    if (isRead(DOCS.pl) && DOCS.pl.data.cargoLines && DOCS.pl.data.cargoLines.length) {
-      html += '<section class="card s1-source-card"><div class="s1-source-head"><div><h2>Packing-list cargo lines</h2><p>Grouped rows are kept as printed; quantity is not expanded into separate package records.</p></div><button class="link" type="button" data-open-view="packages">Review lines</button></div>' + renderCargoLinesTable(DOCS.pl.data.cargoLines) + '</section>';
-    }
-    $("#s1Content").innerHTML = html;
-    renderUploadRail();
-  }
 
-  function fieldCount() {
-    var n = 0;
-    if (isRead(DOCS.inv)) n += DOCS.inv.data.fieldCount || 0;
-    if (isRead(DOCS.pl)) n += DOCS.pl.data.fieldCount || 0;
-    return n;
-  }
-  function reviewIssues() {
-    var issues = [];
-    if (!isRead(DOCS.inv)) return issues;
-    var fields = DOCS.inv.data.fields || {};
-    if (fields.incoterm && /^(C&F|DAT)$/i.test(fields.incoterm.value)) issues.push("Older Incoterm " + fields.incoterm.value + " needs review. Keep its original wording.");
-    var pl = isRead(DOCS.pl) ? DOCS.pl.data : null;
-    if (pl && pl.groupedQuantityReview) issues.push("The packing list groups quantity by cargo line. It has not been expanded into individual package records.");
-    if (pl && pl.declaredTotals && pl.computedTotals) {
-      ["netWeight", "grossWeight", "volume"].forEach(function (key) {
-        var a = pl.declaredTotals[key], b = pl.computedTotals[key];
-        if (a != null && b != null && Math.abs(a - b) > Math.max(0.01, Math.abs(a) * 0.001)) issues.push("Packing-list " + key + " total differs from the sum of the rows.");
-      });
-    }
-    if (pl && fields.invoiceWeightReference && pl.grossWeight && Math.abs(fields.invoiceWeightReference.number - pl.grossWeight.number) > 0.001) {
-      issues.push("Invoice weight reference differs from packing-list gross weight.");
-    }
-    return issues;
-  }
-  function hardBlockers() {
-    var blockers = [];
-    // Documents are required for this stage; missing extracted fields are not.
-    if (!isRead(DOCS.inv)) blockers.push("Upload and read the commercial invoice.");
-    if (!isRead(DOCS.pl)) blockers.push("Upload and read the packing list.");
-    if (isRead(DOCS.pl)) {
-      (DOCS.pl.data.hardStops || []).forEach(function (x) { blockers.push(x); });
-    }
-    return blockers;
-  }
 
-  function updateAutoChecks() {
-    var reviews = reviewIssues();
-    var waiting = ["inv", "pl"].filter(function (k) {
-      return DOCS[k].status === "none" || DOCS[k].status === "error" || DOCS[k].status === "attached" || DOCS[k].status === "reading" || DOCS[k].status === "workbook";
-    }).length;
-    var adobeUsed = ["inv", "pl"].some(function (k) {
-      return DOCS[k].fileType === "pdf" && (DOCS[k].status === "reading" || DOCS[k].status === "read");
-    });
-    var adobeUsed = ["inv", "pl"].some(function (k) {
-      return DOCS[k].fileType === "pdf" && (DOCS[k].status === "reading" || DOCS[k].status === "read");
-    });
-  }
-
-  function renderRawPreview(rows) {
-    if (!rows || !rows.length) return '<p class="s1-muted">No rows found in this worksheet.</p>';
-    return '<div class="s1-preview-wrap"><table class="s1-preview-table"><tbody>' + rows.map(function (r) {
-      return '<tr>' + r.slice(0, 8).map(function (v) { return '<td>' + escapeHtml(cleanText(v)) + '</td>'; }).join("") + '</tr>';
-    }).join("") + '</tbody></table></div>';
-  }
   function dataRowCount() {
     var n = 0;
     for (var r = s1.headerRowIndex + 1; r < s1.sheetRows.length; r++) {
@@ -1360,37 +1151,6 @@
     var hasWeight = f.indexOf("grossWeight") >= 0 || f.indexOf("netWeight") >= 0;
     return hasSize && hasWeight;
   }
-  function openMappingOrRead() {
-    if (mappingIsClear()) { s1.mappingSkipped = true; applyWorkbookRows(); }
-    else { s1.mappingSkipped = false; s1.screen = "mapping"; renderStage1(); }
-  }
-  function renderWorksheet() {
-    var names = s1.workbook.SheetNames;
-    var html = '<section class="s1-panel"><div class="s1-panel-head"><div><h2>Select the worksheet</h2><p>This workbook has ' + names.length + ' worksheets. Choose the one that contains the cargo package rows.</p></div></div><div class="s1-sheet-list">';
-    names.forEach(function (name, index) {
-      var rows = window.XLSX.utils.sheet_to_json(s1.workbook.Sheets[name], { header: 1, defval: "", blankrows: false });
-      html += '<button class="s1-sheet-option' + (s1.sheetName === name ? " selected" : "") + '" data-sheet="' + index + '" type="button"><span class="s1-radio"></span><span><b>' + escapeHtml(name) + '</b><small>' + rows.length + ' populated rows</small></span></button>';
-    });
-    html += '</div></section>';
-    var preview = s1.sheetName ? window.XLSX.utils.sheet_to_json(s1.workbook.Sheets[s1.sheetName], { header: 1, defval: "", blankrows: false }).slice(0, 6) : [];
-    $("#s1Content").innerHTML = html + '<section class="s1-panel"><h2>Preview</h2><p class="sub">First rows from the selected worksheet.</p>' + renderRawPreview(preview) + '</section>';
-    $("#s1Rail").innerHTML = '<section class="rc"><h3 class="blue">Choose the package sheet</h3><p>Pick the worksheet with one row per package or cargo line. The app will not use price or value columns as cargo value.</p></section><section class="rc"><h3 class="mut">Next</h3><p>We suggest the column matches. You confirm each field and unit.</p></section>';
-  }
-  function renderMapping() {
-    var html = '<section class="s1-panel"><div class="s1-panel-head"><div><h2>Match the columns</h2><p>These matches are suggested from the header names. Confirm each field and unit before the package rows are read.</p></div></div>' +
-      '<div class="s1-sheet-meta"><b>' + escapeHtml(s1.sheetName) + '</b><span>' + escapeHtml(DOCS.pl.name) + ' · ' + dataRowCount() + ' data rows</span></div>' +
-      '<div class="s1-mapping-table"><div class="s1-mapping-head"><span>SHEET COLUMN</span><span>OUR FIELD</span><span>UNIT</span><span>STATUS</span></div>';
-    s1.mapping.forEach(function (m, index) {
-      var unit = ["length", "width", "height", "dimensions", "netWeight", "unitNetWeight", "grossWeight", "volume"].includes(m.field)
-        ? '<select class="s1-map-select unit" data-map-unit="' + index + '">' + unitOptions(m.field, m.unit) + '</select>' : '<span class="s1-map-dash">—</span>';
-      html += '<div class="s1-map-row' + (m.field === "ignore" ? " ignored" : "") + '"><div class="s1-map-source"><b>' + escapeHtml(m.label) + '</b><small>Column ' + (m.index + 1) + '</small></div>' +
-        '<div><select class="s1-map-select" data-map-field="' + index + '"' + (m.locked ? " disabled" : "") + '>' + mappingOptions(m.field) + '</select></div><div>' + unit + '</div><div>' +
-        (m.locked ? pill("miss", "Ignored") : pill(m.suggested ? "prov" : "miss", m.suggested ? "Suggested" : "Unmatched")) + '</div></div>';
-    });
-    html += '</div><div class="s1-note info"><b>Confirm the matches once</b><p>Lengths are stored in metres; net and gross weights in kilograms. A column we cannot match stays ignored. We never guess a missing unit. Value and price columns are ignored.</p></div></section>';
-    $("#s1Content").innerHTML = html;
-    $("#s1Rail").innerHTML = '<section class="rc"><h3 class="mut">Before you continue</h3><p>Compare the original sheet heading with the field it maps to. Correct any suggested match that is wrong.</p></section><section class="rc"><h3 class="mut">Unit rules</h3><p>Confirm mm, cm or m for dimensions and kg or tonnes for weights. Do not infer missing units.</p></section><section class="rc"><h3 class="mut">Ignored from packing list</h3><p>Any value, price or amount column is ignored. Cargo value comes from the commercial invoice.</p></section>';
-  }
 
   function getMapped(field) { return s1.mapping.find(function (m) { return m.field === field; }) || null; }
   function convertM(v, unit) { var n = num(v); return n == null ? null : (unit === "mm" ? n / 1000 : unit === "cm" ? n / 100 : unit === "m" ? n : null); }
@@ -1402,11 +1162,6 @@
     if (!m) return null;
     var d = { lengthM: convertM(m[1].replace(",", "."), unit), widthM: convertM(m[2].replace(",", "."), unit), heightM: convertM(m[3].replace(",", "."), unit) };
     return d.lengthM == null || d.widthM == null || d.heightM == null ? null : d;
-  }
-  function sourceRowsLabel(declared, first, last) {
-    if (declared.sourceRow) return "row " + declared.sourceRow + " (total line)";
-    if (first == null) return null;
-    return first === last ? "row " + first : "rows " + first + "\u2013" + last;
   }
   function parseExcelRows() {
     var packages = [], cargoLines = [], declared = {};
@@ -1425,7 +1180,8 @@
         declared.grossWeight = convertKg(totalValue("grossWeight"), map.grossWeight && map.grossWeight.unit);
         var volumeUnit = map.volume && map.volume.unit;
         declared.volume = num(totalValue("volume"));
-        declared.packageCount = map.quantity ? num(totalValue("quantity")) : null;
+        var countInLabel = leading.join(" ").match(/(\d[\d,]*)\s*(packages|pkgs|pcs|pieces)/i);
+        declared.packageCount = map.quantity ? num(totalValue("quantity")) : (countInLabel ? num(countInLabel[1]) : null);
         continue;
       }
       function value(field) { return map[field] ? row[map[field].index] : null; }
@@ -1462,7 +1218,14 @@
     packages.forEach(function (p) {
       cargoLines.push({ name: p.description || p.packageNo, quantity: p.quantity || 1, unit: "packages", unitNetWeight: p.unitNetKg, netWeight: p.netKg, grossWeight: p.grossKg, volume: p.volumeM3, page: 1, row: p.sourceRow });
     });
+    // Use the total line when the sheet has one. Otherwise use the added-up rows, and say so.
+    function sheetTotal(stated, added, unit, digits) {
+      if (stated != null) return { value: fmt(stated, digits) + unit, number: stated, sheet: s1.sheetName, row: "row " + declared.sourceRow };
+      if (added == null) return null;
+      return { value: fmt(added, digits) + unit, number: added, sheet: s1.sheetName, row: firstDataRow == null ? null : "rows " + firstDataRow + " to " + lastDataRow + ", added up", derived: true };
+    }
     var declaredTotals = {
+      sourceRow: declared.sourceRow || null,
       packageCount: declared.packageCount != null ? declared.packageCount : null,
       netWeight: declared.netWeight != null ? declared.netWeight : (Object.keys(declared).length ? null : null),
       grossWeight: declared.grossWeight != null ? declared.grossWeight : null,
@@ -1471,10 +1234,10 @@
     return {
       type: "excel", packages: packages, cargoLines: cargoLines,
       declaredTotals: declaredTotals, computedTotals: computed,
-      packageCount: { value: fmt(computed.packageCount, 0) + " packages", number: computed.packageCount, sheet: s1.sheetName },
-      netWeight: computed.netWeight != null && map.netWeight ? { value: fmt(computed.netWeight, 2) + " kg", number: computed.netWeight, sheet: s1.sheetName, row: sourceRowsLabel(declared, firstDataRow, lastDataRow) } : null,
-      grossWeight: computed.grossWeight != null && map.grossWeight ? { value: fmt(computed.grossWeight, 2) + " kg", number: computed.grossWeight, sheet: s1.sheetName, row: sourceRowsLabel(declared, firstDataRow, lastDataRow) } : null,
-      volume: computed.volume != null ? { value: fmt(computed.volume, 2) + " m³", number: computed.volume, sheet: s1.sheetName } : null,
+      packageCount: sheetTotal(declared.packageCount, computed.packageCount, " packages", 0),
+      netWeight: map.netWeight ? sheetTotal(declared.netWeight, computed.netWeight, " kg", 2) : null,
+      grossWeight: map.grossWeight ? sheetTotal(declared.grossWeight, computed.grossWeight, " kg", 2) : null,
+      volume: sheetTotal(declared.volume, computed.volume, " m³", 2),
       dimensions: packages.length && packages.every(function (p) { return p.lengthM != null && p.widthM != null && p.heightM != null; }) ? { value: "Dimensions present for " + packages.length + " package rows", sheet: s1.sheetName } : null,
       fieldCount: [computed.packageCount, computed.netWeight, computed.grossWeight, computed.volume].filter(function (v) { return v != null; }).length,
       groupedQuantityReview: packages.some(function (p) { return p.groupedQuantity; }),
@@ -1485,57 +1248,6 @@
     };
   }
 
-  function renderPackageView() {
-    var data = isRead(DOCS.pl) ? DOCS.pl.data : {};
-    var html = renderSummaryStrip(data);
-    if (data.type === "excel" || data.perPackage) {
-      var pkgSourceName = data.perPackage ? "PDF" : s1.sheetName;
-      html += '<section class="s1-panel"><div class="s1-panel-head"><div><h2>Review package rows</h2><p>Each package has its own row. Check them against your packing list.</p></div><span class="s1-sample-chip">' + escapeHtml(pkgSourceName) + ' · ' + (data.packages || []).length + ' packages</span></div>';
-      html += renderPackageTable(data, pkgSourceName);
-    } else {
-      html += '<section class="s1-panel"><div class="s1-panel-head"><div><h2>Review packing-list cargo lines</h2><p>This PDF groups quantities by cargo line. It does not identify each package separately.</p></div><span class="s1-sample-chip">PDF · ' + (data.cargoLines || []).length + ' cargo lines</span></div>';
-      html += renderCargoLines(data.cargoLines || []);
-      html += '<div class="s1-inline-alert warning"><b>Grouped quantities stay as listed</b><p>This PDF provides weights and volume by cargo line, but no individual package dimensions. You can add dimensions to a selected line when the same size applies to every package in that group.</p></div></section>';
-    }
-    var dimensionsState = dimensionSummary(data);
-    if (!dimensionsState.complete) {
-      var dimensionCopy = dimensionsState.present
-        ? "Dimensions are available for " + dimensionsState.present + " of " + dimensionsState.total + " package rows. Add the remaining values when available."
-        : "Some or all package dimensions were not found. You can add them now or leave them missing and continue.";
-      html += '<section class="s1-inline-alert warning s1-dimension-update"><b>Package dimensions are not available in full</b><p>' + escapeHtml(dimensionCopy) + ' Missing dimensions do not block Stage 1.</p><button class="link" type="button" data-update-dimensions>Update dimensions</button><div class="s1-dimension-editor-host"></div></section>';
-    }
-    $("#s1Content").innerHTML = html;
-    $("#s1Rail").innerHTML = '<section class="rc"><h3 class="mut">Invoice values</h3><p>Seller, buyer, Incoterm and cargo value are on the documents screen.</p><button class="link" type="button" data-open-view="upload">Review invoice values</button></section><section class="rc"><h3 class="mut">Check the package rows</h3><p>Compare the count, sizes and weights with your packing list.</p></section>';
-  }
-  function renderPackageTable(data, sheetLabel) {
-    var pk = data.packages || [];
-    var cols = [
-      { h: "Length (m)", g: function (p) { return p.lengthM; }, f: function (v) { return fmt(v, 3); } },
-      { h: "Breadth (m)", g: function (p) { return p.widthM; }, f: function (v) { return fmt(v, 3); } },
-      { h: "Height (m)", g: function (p) { return p.heightM; }, f: function (v) { return fmt(v, 3); } },
-      { h: "Unit net wt (kg)", g: function (p) { return p.unitNetKg; }, f: function (v) { return fmt(v, 2); }, weight: true },
-      { h: "Net wt (kg)", g: function (p) { return p.netKg; }, f: function (v) { return fmt(v, 2); }, weight: true },
-      { h: "Gross wt (kg)", g: function (p) { return p.grossKg; }, f: function (v) { return fmt(v, 2); }, weight: true },
-      { h: "Volume (m\u00b3)", g: function (p) { return p.volumeM3; }, f: function (v) { return fmt(v, 2); } }
-    ];
-    var shown = cols.filter(function (c) { return pk.some(function (p) { return c.g(p) != null; }); });
-    var hidden = cols.filter(function (c) { return shown.indexOf(c) < 0; });
-    var html = '';
-    var hiddenWeights = hidden.filter(function (c) { return c.weight; });
-    if (hiddenWeights.length === 3) html += '<p class="s1-table-note">Weight per package is not on this packing list. The total weights are in the summary above.</p>';
-    else if (hidden.length) html += '<p class="s1-table-note">' + escapeHtml(hidden.map(function (c) { return c.h.replace(/ \(.*\)/, ""); }).join(", ")) + ' not on this packing list.</p>';
-    html += '<div class="s1-table-wrap s1-package-wrap"><table class="s1-data-table s1-package-table"><thead><tr><th>Package</th>' +
-      shown.map(function (c) { return '<th class="num">' + escapeHtml(c.h) + '</th>'; }).join("") + '<th>Source</th></tr></thead><tbody>';
-    pk.forEach(function (p) {
-      var src = data.perPackage ? "Page " + (p.page || 1) : sheetLabel + " \u00b7 row " + p.sourceRow;
-      html += '<tr><td><b>' + escapeHtml(p.packageNo) + '</b></td>' + shown.map(function (c) {
-        var v = c.g(p);
-        return '<td class="num">' + escapeHtml(v == null ? "Not found" : c.f(v)) + '</td>';
-      }).join("") + '<td>' + escapeHtml(src) + '</td></tr>';
-    });
-    html += '</tbody></table></div><p class="s1-muted s1-table-foot">' + (data.perPackage ? 'The original PDF remains unchanged.' : 'The original worksheet remains unchanged.') + '</p>';
-    return html;
-  }
   function renderCargoLines(lines) {
     var html = '<div class="s1-table-wrap"><table class="s1-data-table"><thead><tr><th>CARGO LINE</th><th>QTY</th><th>UNIT NET WT</th><th>TOTAL NET WT</th><th>TOTAL GROSS WT</th><th>VOLUME</th><th>SOURCE</th></tr></thead><tbody>';
     lines.forEach(function (line, i) {
@@ -1548,14 +1260,6 @@
     return html + '</tbody></table></div>';
   }
   var STRIP_ICON = {"inventory_2": "M180-80q-24.75 0-42.37-17.63Q120-115.25 120-140v-483q-17-6-28.5-21.39T80-680v-140q0-24.75 17.63-42.38Q115.25-880 140-880h680q24.75 0 42.38 17.62Q880-844.75 880-820v140q0 20.22-11.5 35.61T840-623v483q0 24.75-17.62 42.37Q804.75-80 780-80H180Zm0-540v480h600v-480H180Zm-40-60h680v-140H140v140Zm220 260h240v-60H360v60Zm120 40Z", "scale": "M80-80q0-107 31-185t79-129.5q48-51.5 106.5-80T410-511v-139q-137-17-233.5-79.5T80-880h800q0 88-96.5 150.5T550-650v139q55 8 113.5 36.5t106.5 80Q818-343 849-265t31 185H640v-60h177q-18-152-111-234.5T480-457q-133 0-226 82.5T143-140h177v60H80Zm596-661.5Q766-778 795-820H165q29 42 119 78.5T480-705q106 0 196-36.5ZM480-80q-33 0-56.5-23.5T400-160q0-17 6.5-31t17.5-25q24-24 82.5-50T640-320q-29 75-54.5 133.5T536-104q-11 11-25 17.5T480-80Zm0-625Z", "weight": "M217-180h526l-63-440H280l-63 440Zm263-500q25.5 0 42.75-17.25T540-740q0-25.5-17.25-42.75T480-800q-25.5 0-42.75 17.25T420-740q0 25.5 17.25 42.75T480-680Zm104 0h96q23.11 0 40.05 14.5Q737-651 740-628l62 440q4 27-13.62 47.5Q770.75-120 743-120H217q-27.75 0-45.37-20.5Q154-161 158-188l62-440q3-23 19.95-37.5Q256.89-680 280-680h96q-8-14-12-28.57-4-14.56-4-31.43 0-50 35-85t85-35q50 0 85 35t35 85q0 17-4 31.5T584-680ZM217-180h526-526Z", "deployed_code": "M450-154v-309L180-619v309l270 156Zm60 0 270-156v-310L510-463.16V-154Zm-30-360 266-155-266-154-267 154 267 155ZM150-258q-14.25-8.43-22.12-22.21Q120-294 120-310v-340q0-16 7.88-29.79Q135.75-693.57 150-702l300-173q14.33-8 30.16-8 15.84 0 29.84 8l300 173q14.25 8.43 22.13 22.21Q840-666 840-650v340q0 16-7.87 29.79Q824.25-266.43 810-258L510-85q-14.33 8-30.16 8Q464-77 450-85L150-258Zm330-222Z"};
-  function stripCell(label, icon, slug, field, emptyText) {
-    var has = field && field.value;
-    var maker = has && field.source === "maker";
-    var value = has
-      ? '<b>' + escapeHtml(field.value) + '</b>' + (maker ? '<button type="button" class="s1-icon-btn s1-edit-btn" data-update-field="' + slug + '" aria-label="Edit ' + escapeHtml(label.toLowerCase()) + '" data-tip="Edit">' + UP_ICON.edit + '</button>' : '')
-      : '<span class="s1-strip-empty">' + escapeHtml(emptyText) + '</span><button type="button" class="link" data-update-field="' + slug + '" aria-label="Add ' + escapeHtml(label.toLowerCase()) + '">Add</button>';
-    return '<section class="s1-strip-cell s1-value-row"><div class="s1-strip-label"><span class="s1-strip-ico"><svg viewBox="0 -960 960 960" aria-hidden="true"><path d="' + STRIP_ICON[icon] + '"/></svg></span><span>' + escapeHtml(label) + '</span></div><div class="s1-field-value s1-strip-value">' + value + '</div>' + (maker ? '<small>Added by you</small>' : '') + '</section>';
-  }
   function renderSummaryStrip(data) {
     return '<div class="s1-strip">' +
       stripCell("Packages", "inventory_2", "packages", data.packageCount, "Not found") +
@@ -1566,17 +1270,14 @@
 
   function totalsComparison(data) {
     var d = data.declaredTotals || {}, c = data.computedTotals || {};
+    // The list total is what the packing list states, or what the Maker typed. A sum of the rows is never compared with itself.
+    var pick = function (dk, k) { var f = data[k]; if (f && f.source === "maker") return f.number; if (d[dk] != null) return d[dk]; return f && !f.derived ? f.number : null; };
     return [
-      { label: "Packages", unit: "", declared: d.packageCount != null ? d.packageCount : (data.packageCount && data.packageCount.number), computed: c.packageCount },
-      { label: "Net weight", unit: "kg", declared: d.netWeight != null ? d.netWeight : (data.netWeight && data.netWeight.number), computed: c.netWeight },
-      { label: "Gross weight", unit: "kg", declared: d.grossWeight != null ? d.grossWeight : (data.grossWeight && data.grossWeight.number), computed: c.grossWeight },
-      { label: "Volume", unit: "m³", declared: d.volume != null ? d.volume : (data.volume && data.volume.number), computed: c.volume }
+      { key: "packageCount", label: "Packages", unit: "", declared: pick("packageCount", "packageCount"), computed: c.packageCount },
+      { key: "netWeight", label: "Net weight", unit: "kg", declared: pick("netWeight", "netWeight"), computed: c.netWeight },
+      { key: "grossWeight", label: "Gross weight", unit: "kg", declared: pick("grossWeight", "grossWeight"), computed: c.grossWeight },
+      { key: "volume", label: "Volume", unit: "m³", declared: pick("volume", "volume"), computed: c.volume }
     ];
-  }
-  function totalMismatches(data) {
-    return totalsComparison(data).filter(function (r) {
-      return r.declared != null && r.computed != null && Math.abs(r.declared - r.computed) > Math.max(0.01, Math.abs(r.declared) * 0.001);
-    });
   }
   var S1T_ICON = {
     check_circle: "m421-298 283-283-46-45-237 237-120-120-45 45 165 166Zm59 218q-82 0-155-31.5t-127.5-86Q143-252 111.5-325T80-480q0-83 31.5-156t86-127Q252-817 325-848.5T480-880q83 0 156 31.5T763-763q54 54 85.5 127T880-480q0 82-31.5 155T763-197.5q-54 54.5-127 86T480-80Zm0-60q142 0 241-99.5T820-480q0-142-99-241t-241-99q-141 0-240.5 99T140-480q0 141 99.5 240.5T480-140Zm0-340Z",
@@ -1586,275 +1287,461 @@
   function s1tIcon(name, size) { return '<svg class="s1t-ic" width="' + size + '" height="' + size + '" viewBox="0 -960 960 960" aria-hidden="true"><path d="' + S1T_ICON[name] + '"/></svg>'; }
   function s1tNum(v, unit) { return v == null ? '<span class="s1t-dash">—</span>' : escapeHtml(fmt(v, 2) + (unit ? " " + unit : "")); }
   function totalsModel() {
-    var data = DOCS.pl.data || {}, rows = totalsComparison(data);
-    var net = data.netWeight && data.netWeight.number, gross = data.grossWeight && data.grossWeight.number;
-    var cmp = totalsComparison(data), cn = cmp[1], cg = cmp[2];
-    var netOverGross = (net != null && gross != null && net > gross) ||
-      (cn.declared != null && cg.declared != null && cn.declared > cg.declared) ||
-      (cn.computed != null && cg.computed != null && cn.computed > cg.computed) ||
-      (data.hardStops || []).some(function (h) { return /net weight is greater than gross/i.test(h); });
+    var data = DOCS.pl.data || {}, rows = totalsComparison(data), over = overWeight(data), blockers = findBlockers();
+    var totalOver = blockers.some(function (b) { return /^Total:/.test(b); }), rowsTotalOver = rows[1].declared != null && rows[2].declared != null && rows[1].declared > rows[2].declared;
+    if (rowsTotalOver && !totalOver) { blockers.push("Total: net weight is more than gross weight."); totalOver = true; }
     rows.forEach(function (r) {
-      var bothSides = r.declared != null && r.computed != null;
-      r.diff = bothSides ? r.computed - r.declared : null;
-      r.differs = bothSides && Math.abs(r.declared - r.computed) > Math.max(0.01, Math.abs(r.declared) * 0.001);
-      if (r.label === "Net weight" && netOverGross) { r.differs = false; r.kind = "bad"; r.result = "More than gross"; }
-      else if (r.differs) { r.kind = "bad"; r.result = "Differs"; }
-      else if (bothSides) { r.kind = "ok"; r.result = "Matches"; }
-      else if (r.declared != null) { r.kind = "none"; r.result = "Not compared"; }
-      else { r.kind = "none"; r.result = "Nothing to compare"; }
-      r.source = r.declared == null ? (r.computed != null ? "Package rows" : "—") : (data[{ "Packages": "packageCount", "Net weight": "netWeight", "Gross weight": "grossWeight", "Volume": "volume" }[r.label]] && data[{ "Packages": "packageCount", "Net weight": "netWeight", "Gross weight": "grossWeight", "Volume": "volume" }[r.label]].source === "maker" ? "Added by you" : "Packing list");
+      var both = r.declared != null && r.computed != null, f = data[r.key];
+      r.diff = both ? r.computed - r.declared : null;
+      r.differs = both && Math.abs(r.diff) > Math.max(0.01, Math.abs(r.declared) * 0.001);
+      if (r.key === "netWeight" && (over.length || totalOver)) { r.kind = "bad"; r.result = over.length ? over.length + (over.length === 1 ? " package to fix" : " packages to fix") : "More than gross"; }
+      else if (r.differs) { r.kind = "warn"; r.result = "For you to review"; }
+      else if (both) { r.kind = "ok"; r.result = "Matches"; }
+      else { r.kind = "none"; r.result = "Not compared"; }
+      r.source = r.declared == null ? "" : (f && f.source === "maker" ? "maker" : "list");
     });
-    var blockers = hardBlockers();
     var differing = rows.filter(function (r) { return r.differs; });
-    var unresolved = differing.filter(function (r) { return !s1.totalsChoice[r.label]; });
-    var matched = rows.filter(function (r) { return r.kind === "ok"; });
-    var uncompared = rows.filter(function (r) { return r.kind === "none" && r.declared != null; });
-    var anyDeclared = rows.some(function (r) { return r.declared != null; });
-    return { data: data, rows: rows, blockers: blockers, netOverGross: netOverGross, differing: differing, unresolved: unresolved, matched: matched, uncompared: uncompared, anyDeclared: anyDeclared };
+    return { data: data, rows: rows, blockers: blockers, over: over, totalOver: totalOver, differing: differing,
+      unresolved: differing.filter(function (r) { return !s1.totalsChoice[r.label]; }), matched: rows.filter(function (r) { return r.kind === "ok"; }),
+      anyDeclared: rows.some(function (r) { return r.declared != null; }) };
   }
+  function overWhere(p) { return p.row ? "Row " + p.row : "Page " + (p.page || 1); }
   function totalsSummary(m) {
-    var kind, head, sub;
-    var names = m.uncompared.map(function (r) { return r.label.toLowerCase(); });
-    if (m.blockers.length) {
-      kind = "bad"; head = m.netOverGross ? "Net weight is more than gross weight" : "Fix this before you continue";
-      sub = m.netOverGross ? "Net weight cannot be more than gross weight. Fix this before you continue." : "Fix the problem below, then continue.";
-    } else if (m.differing.length) {
-      kind = "bad";
-      if (m.differing.length === 1) { var d = m.differing[0]; head = d.label + " differs by " + fmt(Math.abs(d.diff), 2) + (d.unit ? " " + d.unit : ""); }
-      else head = m.differing.length + " totals differ";
-      sub = (m.matched.length ? m.matched.map(function (r) { return r.label; }).join(" and ") + " match. " : "") + "Choose which value to use. We keep both values in the record.";
-    } else if (!m.anyDeclared || !m.matched.length && !m.uncompared.length) {
-      kind = "none"; head = "Nothing to compare"; sub = "Your packing list has no total line. The package rows are kept as listed. You can add the totals if you have them.";
-    } else {
-      kind = "ok"; head = m.matched.length + (m.matched.length === 1 ? " total matches" : " totals match");
-      sub = names.length ? names.join(" and ").replace(/^./, function (c) { return c.toUpperCase(); }) + (names.length > 1 ? " are" : " is") + " not listed for each package, so there is nothing to add up. " + (names.length > 1 ? "Both totals are" : "The total is") + " kept as stated." : "The package rows add up to the totals on your packing list.";
-    }
-    var icon = { ok: "check_circle", bad: "error", none: "info" }[kind];
-    return { kind: kind, html: '<section class="s1t-banner ' + kind + '" role="status">' + s1tIcon(icon, 24) + '<div><b>' + escapeHtml(head) + '</b><p>' + escapeHtml(sub) + '</p></div></section>' };
+    var kind, head, sub, d;
+    if (m.over.length) {
+      kind = "bad"; d = m.over[0];
+      head = m.over.length === 1 ? d.name + ": net weight is more than gross weight" : m.over.length + " packages: net weight is more than gross weight";
+      sub = m.over.slice(0, 3).map(function (p) { return overWhere(p) + (m.over.length > 1 ? " (" + p.name + ")" : "") + " says net " + fmt(p.net, 2) + " kg and gross " + fmt(p.gross, 2) + " kg."; }).join(" ") + " Fix this before you continue.";
+    } else if (m.totalOver) { kind = "bad"; head = "Total net weight is more than gross weight"; sub = "Net " + fmt(m.rows[1].declared, 2) + " kg, gross " + fmt(m.rows[2].declared, 2) + " kg. Fix this before you continue."; }
+    else if (m.differing.length) {
+      kind = "warn"; d = m.differing[0];
+      head = m.differing.length === 1 ? d.label + " differs by " + fmt(Math.abs(d.diff), 2) + (d.unit ? " " + d.unit : "") : m.differing.length + " totals differ";
+      sub = (m.matched.length ? m.matched.map(function (r, i) { return i ? r.label.toLowerCase() : r.label; }).join(" and ") + (m.matched.length === 1 && m.matched[0].key !== "packageCount" ? " matches. " : " match. ") : "") + "Choose which " + (m.differing.length === 1 ? d.label.toLowerCase() : "value") + " to use. We keep both values in the record.";
+    } else if (!m.matched.length) { kind = "none"; head = "Nothing to compare"; sub = m.anyDeclared ? "The packing list has totals but no weight for each package, so there is nothing to add up. The totals are kept as stated." : "Your packing list has no total line. The package rows are kept as listed."; }
+    else { kind = "ok"; head = m.matched.length + (m.matched.length === 1 ? " total matches" : " totals match"); sub = "The package rows add up to the totals on your packing list."; }
+    return { html: '<section class="s1t-banner ' + kind + '" role="status">' + s1tIcon(kind === "ok" ? "check_circle" : (kind === "none" ? "info" : "error"), 24) + '<div><b>' + escapeHtml(head) + '</b><p>' + escapeHtml(sub) + '</p></div></section>' };
   }
   function totalsPanel(m) {
-    var perPkg = !!(m.data && m.data.perPackage), view = perPkg ? "packages" : "upload";
-    if (m.blockers.length) {
-      var nr = m.rows[1], gr = m.rows[2];
-      var nv = nr.declared != null ? nr.declared : nr.computed, gv = gr.declared != null ? gr.declared : gr.computed;
-      return '<section class="s1t-panel"><h3>Check the net weight</h3><p>' + (m.netOverGross && nv != null && gv != null ? "Net weight is " + escapeHtml(fmt(nv, 2)) + " kg and gross weight is " + escapeHtml(fmt(gv, 2)) + " kg. " : "") + 'Correct the value if it was read wrongly, or add a corrected packing list.</p><div class="s1t-actions"><button class="btn sec" type="button" data-open-view="' + view + '">Edit net weight</button><button class="btn sec" type="button" data-open-view="upload">Add corrected packing list</button></div></section>';
+    if (m.over.length) {
+      var p = m.over[0];
+      return '<section class="s1t-panel"><h3>Fix ' + escapeHtml(p.name) + '</h3><p>Correct the value if we read it wrongly, or add a corrected packing list.</p><div class="s1t-actions">' + (p.index != null ? secBtn("Edit " + p.name, 'data-pk-fix="' + p.index + '"') : "") + secBtn("Add corrected packing list", 'data-pick="pl"') + '</div></section>';
     }
-    if (m.differing.length) {
-      return m.differing.map(function (r) {
-        var chosen = s1.totalsChoice[r.label], unit = r.unit ? " " + r.unit : "";
-        function opt(val, title, detail) {
-          return '<button type="button" class="s1t-opt' + (chosen === val ? " selected" : "") + '" data-total-choice="' + escapeHtml(r.label) + '" data-value="' + val + '" aria-pressed="' + (chosen === val) + '"><span class="s1t-radio"></span><span><b>' + title + '</b><small>' + detail + '</small></span></button>';
-        }
-        return '<section class="s1t-panel"><h3>Which ' + escapeHtml(r.label.toLowerCase()) + ' should we use?</h3><div class="s1t-opts">' +
-          opt("list", "Use the packing list total", escapeHtml(fmt(r.declared, 2) + unit) + " · from the total line") +
-          opt("rows", "Use the added-up rows", escapeHtml(fmt(r.computed, 2) + unit) + " · the package rows added together") +
-          '</div><p class="s1t-muted">Both values stay in the record. You can change this later.</p></section>';
-      }).join("");
-    }
-    if (!m.anyDeclared) {
-      return '<section class="s1t-panel"><h3>Add the totals from your packing list</h3><p>If your packing list has a total line, add it and we will compare it with the rows. If it has none, you can continue.</p><div class="s1t-actions"><button class="btn sec" type="button" data-open-view="' + view + '">Add totals</button></div></section>';
-    }
-    return "";
+    if (m.totalOver) return '<section class="s1t-panel"><h3>Fix the total weights</h3><p>Correct the value if we read it wrongly, or add a corrected packing list.</p><div class="s1t-actions">' + secBtn("Edit the totals", 'data-open-view="upload"') + secBtn("Add corrected packing list", 'data-pick="pl"') + '</div></section>';
+    return m.differing.map(function (r) {
+      var chosen = s1.totalsChoice[r.label], unit = r.unit ? " " + r.unit : "", decl = m.data.declaredTotals || {};
+      var opt = function (val, title, detail) {
+        return '<button type="button" class="s1t-opt' + (chosen === val ? " selected" : "") + '" data-total-choice="' + escapeHtml(r.label) + '" data-value="' + val + '" aria-pressed="' + (chosen === val) + '"><span class="s1t-radio"></span><span><b>' + title + '</b><small>' + escapeHtml(detail) + '</small></span></button>';
+      };
+      var n = (m.data.packages || []).length;
+      return '<section class="s1t-panel"><h3>Which ' + escapeHtml(r.label.toLowerCase()) + ' should we use?</h3><div class="s1t-opts">' +
+        opt("list", r.source === "maker" ? "Use the total you added" : "Use the packing list total", fmt(r.declared, 2) + unit + (r.source === "maker" ? "" : " · from the total line" + (decl.sourceRow ? " on row " + decl.sourceRow : ""))) +
+        opt("rows", "Use the added-up rows", fmt(r.computed, 2) + unit + " · the " + (n ? n + " package" : "cargo line") + " rows added together") +
+        '</div><p class="s1t-muted">Both values stay in the record. You can change this later.</p></section>';
+    }).join("");
   }
   function renderTotals() {
-    var m = totalsModel(), summary = totalsSummary(m);
-    var html = '<section class="s1t-card">' + summary.html +
+    var m = totalsModel(), decl = m.data.declaredTotals || {};
+    var html = '<section class="s1t-card">' + totalsSummary(m).html +
       '<div class="s1t-wrap"><table class="s1t-table"><thead><tr><th>Field</th><th class="num">Packing list total</th><th class="num">Added up from rows</th><th class="num">Difference</th><th>Result</th><th>Source</th></tr></thead><tbody>';
     m.rows.forEach(function (r) {
-      var icon = { ok: "check_circle", bad: "error", none: "info" }[r.kind];
       var diff = r.diff == null ? '<span class="s1t-dash">—</span>' : (Math.abs(r.diff) < 0.005 ? "0" + (r.unit ? " " + r.unit : "") : escapeHtml((r.diff < 0 ? "−" : "+") + fmt(Math.abs(r.diff), 2) + (r.unit ? " " + r.unit : "")));
-      html += '<tr><th scope="row">' + escapeHtml(r.label) + '</th><td class="num">' + s1tNum(r.declared, r.unit) + '</td><td class="num">' + s1tNum(r.computed, r.unit) + '</td><td class="num' + (r.differs ? " bad" : "") + '">' + diff + '</td><td><span class="s1t-pill ' + r.kind + '">' + s1tIcon(icon, 16) + escapeHtml(r.result) + '</span></td><td class="s1t-src">' + (r.source === "—" ? '<span class="s1t-dash">—</span>' : escapeHtml(r.source)) + '</td></tr>';
+      var src = !r.source ? '<span class="s1t-dash">—</span>' : (r.source === "maker" ? "Added by you" : '<button type="button" class="src-lk" data-source="pl" data-page="' + ((m.data[r.key] && m.data[r.key].page) || 1) + '">' + escapeHtml((DOCS.pl.name || "Packing list") + (DOCS.pl.fileType === "excel" ? (decl.sourceRow ? " · row " + decl.sourceRow : "") : " · p." + ((m.data[r.key] && m.data[r.key].page) || 1))) + '</button>');
+      html += '<tr><th scope="row">' + escapeHtml(r.label) + '</th><td class="num">' + (r.declared == null ? "Not stated" : escapeHtml(fmt(r.declared, 2) + (r.unit ? " " + r.unit : ""))) + '</td><td class="num">' + s1tNum(r.computed, r.unit) + '</td><td class="num' + (r.differs ? " warn" : "") + '">' + diff + '</td><td><span class="s1t-pill ' + r.kind + '">' + s1tIcon(r.kind === "ok" ? "check_circle" : (r.kind === "none" ? "info" : "error"), 16) + escapeHtml(r.result) + '</span></td><td class="s1t-src">' + src + '</td></tr>';
     });
-    html += '</tbody></table></div>' + totalsPanel(m);
-    var extra = reviewIssues().filter(function (t) { return !/total differs/i.test(t); });
-    if (extra.length) html += '<p class="s1t-muted"><b>Also to review:</b> ' + extra.map(escapeHtml).join(" ") + '</p>';
-    html += '<p class="s1t-foot">Each value keeps its source. This compares the packing list with its own rows. Nothing here is approved yet.</p></section>';
-    $("#s1Content").innerHTML = html;
-    $("#s1Rail").innerHTML = "";
+    html += '</tbody></table></div>' + totalsPanel(m) + '<p class="s1t-foot">Each value keeps its source. This compares the packing list with its own rows. Nothing here is approved yet.</p></section>';
+    $("#s1Content").innerHTML = html + sampleChips("data-s1-sample", S1_SAMPLES);
   }
 
+
+  /* ===== Shared pattern: document row, value row, status, row menu, Undo, Check values ===== */
+  var IC = {
+    doc: "M319-250h322v-60H319v60Zm0-170h322v-60H319v60ZM220-80q-24 0-42-18t-18-42v-680q0-24 18-42t42-18h361l219 219v521q0 24-18 42t-42 18H220Zm331-554v-186H220v680h520v-494H551ZM220-820v186-186 680-680Z",
+    upfile: "M452-202h60v-201l82 82 42-42-156-152-154 154 42 42 84-84v201ZM220-80q-24 0-42-18t-18-42v-680q0-24 18-42t42-18h361l219 219v521q0 24-18 42t-42 18H220Zm331-554v-186H220v680h520v-494H551ZM220-820v186-186 680-680Z",
+    check: "M378-246 154-470l43-43 181 181 384-384 43 43-427 427Z",
+    warning: "m40-120 440-760 440 760H40Zm104-60h672L480-760 144-180Zm361.5-65.68q8.5-8.67 8.5-21.5 0-12.82-8.68-21.32-8.67-8.5-21.5-8.5-12.82 0-21.32 8.68-8.5 8.67-8.5 21.5 0 12.82 8.68 21.32 8.67 8.5 21.5 8.5 12.82 0 21.32-8.68ZM454-348h60v-224h-60v224Zm26-122Z",
+    more: "M480-160q-33 0-56.5-23.5T400-240q0-33 23.5-56.5T480-320q33 0 56.5 23.5T560-240q0 33-23.5 56.5T480-160Zm0-240q-33 0-56.5-23.5T400-480q0-33 23.5-56.5T480-560q33 0 56.5 23.5T560-480q0 33-23.5 56.5T480-400Zm0-240q-33 0-56.5-23.5T400-720q0-33 23.5-56.5T480-800q33 0 56.5 23.5T560-720q0 33-23.5 56.5T480-640Z",
+    swap: "M273-160 80-353l193-193 42 42-121 121h316v60H194l121 121-42 42Zm414-254-42-42 121-121H450v-60h316L645-758l42-42 193 193-193 193Z",
+    trash: "M261-120q-24.75 0-42.37-17.63Q201-155.25 201-180v-570h-41v-60h188v-30h264v30h188v60h-41v570q0 24-18 42t-42 18H261Zm438-630H261v570h438v-570ZM367-266h60v-399h-60v399Zm166 0h60v-399h-60v399ZM261-750v570-570Z",
+    chev: "M480-344 240-584l43-43 197 197 197-197 43 43-240 240Z"
+  };
+  function icon(name, cls) { return '<svg class="ic ' + (cls || "") + '" viewBox="0 -960 960 960" aria-hidden="true"><path d="' + IC[name] + '"/></svg>'; }
+  // kind: ok, warn, bad, info, none. Status is always an icon or dot plus words.
+  function st(kind, label, quiet) {
+    var mark = kind === "ok" ? icon("check") : (kind === "warn" || kind === "bad" ? icon("warning") : "<i></i>");
+    return '<span class="st ' + kind + (quiet ? " quiet" : "") + '">' + mark + escapeHtml(label) + '</span>';
+  }
+  function linkBtn(label, attrs, aria) { return '<button type="button" class="lk" ' + attrs + (aria ? ' aria-label="' + escapeHtml(aria) + '"' : "") + '>' + escapeHtml(label) + '</button>'; }
+  function secBtn(label, attrs, ic) { return '<button type="button" class="btn sec b44" ' + attrs + '>' + (ic ? icon(ic) : "") + escapeHtml(label) + '</button>'; }
+
+  /* o: id, name, values, muted, source, status [kind, label], action html, menu "ns:key", extra html, drop attrs */
+  function docRow(o) {
+    return '<div class="dr" data-dr="' + escapeHtml(o.id) + '"' + (o.drop ? " " + o.drop : "") + '><span class="dr-ico">' + icon("doc") + '</span>' +
+      '<div class="dr-t"><b>' + escapeHtml(o.name) + '</b><span class="' + (o.muted ? "mut" : "") + '">' + escapeHtml(o.values) + '</span><small>' + escapeHtml(o.source) + '</small></div>' +
+      '<div class="dr-s">' + st(o.status[0], o.status[1]) + '</div>' +
+      '<div class="dr-a">' + (o.action || "") + (o.menu ? '<button type="button" class="dots" data-menu="' + escapeHtml(o.menu) + '" aria-haspopup="menu" aria-expanded="false" aria-label="More options for ' + escapeHtml(o.name) + '">' + icon("more") + '</button>' : "") + '</div>' +
+      (o.extra ? '<div class="dr-x">' + o.extra + '</div>' : "") + '</div>';
+  }
+  function valRow(o) {
+    return '<div class="vr s1-value-row" data-row="' + escapeHtml(o.id || "") + '"><span class="vr-n">' + escapeHtml(o.name) + '</span>' +
+      '<div class="vr-v"><b class="' + (o.value ? "" : "mut") + '">' + escapeHtml(o.value || "No value") + '</b><small>' + (o.sourceHtml || escapeHtml(o.source || "")) + '</small></div>' +
+      '<div class="vr-s">' + st(o.status[0], o.status[1], o.status[0] === "ok") + '</div><div class="vr-a">' + (o.action || "") + '</div>' +
+      '<div class="vr-x s1-field-value">' + (o.extra || "") + '</div></div>';
+  }
+
+  /* Row menu: Replace and Remove, the same on every screen. */
+  var MENU = {}, menuOpen = null;
+  function closeMenu(focusBack) {
+    var m = $("#rowMenu");
+    if (m) m.remove();
+    if (menuOpen) { menuOpen.setAttribute("aria-expanded", "false"); if (focusBack) menuOpen.focus(); }
+    menuOpen = null;
+  }
+  function openMenu(btn) {
+    closeMenu();
+    var parts = btn.dataset.menu.split(":"), h = MENU[parts[0]];
+    var m = document.createElement("div");
+    m.id = "rowMenu"; m.className = "row-menu"; m.setAttribute("role", "menu");
+    m.innerHTML = '<button type="button" role="menuitem" data-menu-do="replace">' + icon("swap") + 'Replace</button>' +
+      (h.canRemove && !h.canRemove(parts[1]) ? "" : '<button type="button" role="menuitem" class="danger" data-menu-do="remove">' + icon("trash") + 'Remove</button>');
+    document.body.appendChild(m);
+    var r = btn.getBoundingClientRect(), top = r.bottom + 4;
+    if (top + m.offsetHeight > window.innerHeight - 84) top = r.top - m.offsetHeight - 4;
+    m.style.top = top + "px"; m.style.left = Math.max(8, r.right - m.offsetWidth) + "px";
+    btn.setAttribute("aria-expanded", "true"); menuOpen = btn;
+    m.querySelector("button").focus();
+  }
+  document.addEventListener("click", function (event) {
+    var act = event.target.closest("[data-menu-do]"), btn = event.target.closest("[data-menu]");
+    if (act && menuOpen) {
+      var p = menuOpen.dataset.menu.split(":"), what = act.dataset.menuDo;
+      closeMenu(); MENU[p[0]][what](p[1]); return;
+    }
+    if (btn) { if (btn === menuOpen) closeMenu(); else openMenu(btn); return; }
+    if (menuOpen) closeMenu();
+  });
+  document.addEventListener("keydown", function (event) {
+    if (!menuOpen) return;
+    var items = Array.prototype.slice.call(document.querySelectorAll("#rowMenu button")), i = items.indexOf(document.activeElement);
+    if (event.key === "Escape") { event.preventDefault(); closeMenu(true); }
+    else if (event.key === "Tab") closeMenu(true);
+    else if (event.key === "ArrowDown" || event.key === "ArrowUp") { event.preventDefault(); items[(i + (event.key === "ArrowDown" ? 1 : items.length - 1)) % items.length].focus(); }
+  });
+  window.addEventListener("scroll", function () { if (menuOpen) closeMenu(); }, { passive: true });
+
+  var undoFn = null;
+  function showUndo(message, fn) {
+    var toast = $("#toast");
+    showToast(message);
+    undoFn = fn;
+    toast.innerHTML = s1tIcon("info", 20) + '<span>' + escapeHtml(message) + '</span><button type="button" id="toastUndo">Undo</button>';
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(function () { toast.hidden = true; undoFn = null; }, 10000);
+  }
+  $("#toast").addEventListener("click", function (event) {
+    if (event.target.id !== "toastUndo" || !undoFn) return;
+    var fn = undoFn; undoFn = null; $("#toast").hidden = true; fn();
+  });
+
+  /* Check values. o: title, file {name, url, sample}, values [{ l, v, p }], readOnly, confirm(), replace() */
+  var chk = null;
+  function chkPages() { return chk.values.map(function (v) { return v.p; }).filter(function (p, i, a) { return p && a.indexOf(p) === i; }).sort(function (a, b) { return a - b; }); }
+  function chkRender() {
+    var o = chk, pages = chkPages(), pi = pages.indexOf(o.page), real = o.file && o.file.url;
+    $("#checkTitle").textContent = o.title;
+    $("#checkSub").textContent = real ? "The values are samples. They are not read from your file in this prototype." : "Compare each value with the document. Select a page number to see the value in the document.";
+    $("#checkFile").textContent = (o.file && o.file.name || "Document") + (real ? "" : " · sample");
+    $("#checkPage").textContent = "Page " + o.page;
+    $("#checkPrev").disabled = pi <= 0; $("#checkNext").disabled = pi < 0 || pi >= pages.length - 1;
+    $("#checkDoc").innerHTML = real
+      ? (o.file.image ? '<img src="' + o.file.url + '" alt="Uploaded document">' : '<iframe src="' + o.file.url + '#page=' + o.page + '" title="' + escapeHtml(o.file.name) + '"></iframe>')
+      : '<div class="ck-paper"><b>' + escapeHtml(o.paper) + ' · SAMPLE</b>' + o.values.filter(function (v) { return v.p === o.page; }).map(function (v) { return '<p class="' + (v.l === o.on ? "on" : "") + '">' + escapeHtml(v.l + ": " + (v.v || "not given")) + '</p>'; }).join("") + '</div>';
+    $("#checkVals").innerHTML = o.values.map(function (v, i) {
+      return '<div class="ck-v' + (v.l === o.on ? " on" : "") + '"><div><span>' + escapeHtml(v.l) + '</span><b class="' + (v.v ? "" : "miss") + '">' + escapeHtml(v.v || "Not given") + '</b></div>' + (v.p ? linkBtn("p." + v.p, 'data-ck-page="' + i + '"', "Show " + v.l + " on page " + v.p) : "") + '</div>';
+    }).join("");
+    $("#checkConfirm").hidden = !!o.readOnly;
+    $("#checkCancel").textContent = o.readOnly ? "Close" : "Cancel";
+    $("#checkReplace").hidden = !o.replace;
+    $("#checkNote").textContent = o.readOnly ? "" : "Replace it if this is the wrong file. Confirming is not an approval.";
+  }
+  function openCheck(o) {
+    chk = o; o.page = o.page || chkPages()[0] || 1;
+    chkRender(); $("#checkDialog").showModal();
+  }
+  $("#checkDialog").addEventListener("click", function (event) {
+    var t = event.target, pages = chkPages();
+    if (t === $("#checkDialog") || t.closest("#checkClose") || t.closest("#checkCancel")) { $("#checkDialog").close(); return; }
+    var pg = t.closest("[data-ck-page]");
+    if (pg) { var v = chk.values[Number(pg.dataset.ckPage)]; chk.on = v.l; chk.page = v.p; chkRender(); var again = document.querySelector('[data-ck-page="' + pg.dataset.ckPage + '"]'); if (again) again.focus(); return; }
+    if (t.closest("#checkPrev")) { chk.page = pages[pages.indexOf(chk.page) - 1]; chk.on = null; chkRender(); return; }
+    if (t.closest("#checkNext")) { chk.page = pages[pages.indexOf(chk.page) + 1]; chk.on = null; chkRender(); return; }
+    if (t.closest("#checkConfirm")) { $("#checkDialog").close(); chk.confirm(); return; }
+    if (t.closest("#checkReplace")) { $("#checkDialog").close(); chk.replace(); }
+  });
+  $("#checkDialog").addEventListener("close", function () { $("#checkDoc").innerHTML = ""; });
+  // Preview states. These chips are part of the prototype, not of the product.
+  function sampleChips(attr, list, cur) {
+    return '<div class="s4-sample"><span>Prototype only. Preview a state with sample data:</span>' + list.map(function (o) {
+      return '<button type="button" ' + attr + '="' + o[0] + '"' + (cur != null ? ' aria-pressed="' + (cur === o[0]) + '"' : "") + '>' + escapeHtml(o[1]) + '</button>';
+    }).join("") + '</div>';
+  }
+
+  /* ===== Stage 1 · Cargo scope ===== */
+  function overWeight(data) {
+    var list = (data && data.packages && data.packages.length) ? data.packages.map(function (p, i) { return { name: p.packageNo, net: p.netKg, gross: p.grossKg, row: p.sourceRow, page: p.page, index: i }; })
+      : ((data && data.cargoLines) || []).map(function (l, i) { return { name: l.name || "Cargo line " + (i + 1), net: l.netWeight, gross: l.grossWeight, row: l.row, page: l.page, index: null }; });
+    return list.filter(function (p) { return p.net != null && p.gross != null && p.net > p.gross; });
+  }
+  function recomputePackages(d) {
+    var pk = d.packages || [];
+    var sum = function (k) { return pk.some(function (p) { return p[k] != null; }) ? pk.reduce(function (a, p) { return a + (p[k] || 0); }, 0) : null; };
+    d.computedTotals.netWeight = sum("netKg"); d.computedTotals.grossWeight = sum("grossKg");
+    ["netWeight", "grossWeight"].forEach(function (k) {
+      var n = d.computedTotals[k];
+      if (n != null && (!d[k] || d[k].derived)) d[k] = { value: fmt(n, 2) + " kg", number: n, sheet: s1.sheetName, page: 1, derived: true };
+    });
+  }
   function findBlockers() {
     var errors = [];
-    if (!isRead(DOCS.inv)) errors.push("Upload and read the commercial invoice.");
-    if (!isRead(DOCS.pl)) errors.push("Upload and read the packing list.");
-    // Missing extracted fields are visible and editable, but do not block Cargo Scope.
-    // Only an actual validation hard stop, such as net weight above gross weight, blocks continuation.
+    if (!isRead(DOCS.inv)) errors.push("Add the commercial invoice.");
+    if (!isRead(DOCS.pl)) errors.push("Add the packing list.");
     if (isRead(DOCS.pl)) {
-      (DOCS.pl.data.hardStops || []).forEach(function (e) { errors.push(e); });
-      var pd = DOCS.pl.data, totalMsg = "Packing-list total: net weight is greater than gross weight.";
-      if (pd.netWeight && pd.grossWeight && pd.netWeight.number > pd.grossWeight.number && errors.indexOf(totalMsg) < 0) errors.push(totalMsg);
+      overWeight(DOCS.pl.data).forEach(function (p) { errors.push(p.name + ": net weight is more than gross weight."); });
+      var pd = DOCS.pl.data;
+      if (pd.netWeight && pd.grossWeight && pd.netWeight.number > pd.grossWeight.number) errors.push("Total: net weight is more than gross weight.");
     }
     return errors;
   }
+  function hardBlockers() { return findBlockers(); }
   function reviewIssues() {
     var issues = [];
     if (!isRead(DOCS.inv)) return issues;
-    var f = DOCS.inv.data.fields || {};
-    if (f.incoterm && /^(C&F|DAT)$/i.test(f.incoterm.value)) issues.push("Older Incoterm " + f.incoterm.value + " needs review. Keep its original wording; do not auto-convert it.");
-    var pl = isRead(DOCS.pl) ? DOCS.pl.data : null;
-    if (pl && pl.groupedQuantityReview) issues.push("The packing list groups quantities by cargo line. It has not been expanded into individual package records.");
-    if (pl && pl.invoiceWeightReference && pl.grossWeight && Math.abs(pl.invoiceWeightReference.number - pl.grossWeight.number) > 0.001) issues.push("Invoice weight reference differs from packing-list gross weight.");
+    var f = DOCS.inv.data.fields || {}, pl = isRead(DOCS.pl) ? DOCS.pl.data : null;
+    if (f.incoterm && !f.incoterm.kept && OLD_TERMS[f.incoterm.value.toUpperCase()]) issues.push("Incoterm " + f.incoterm.value + " is an old term.");
+    if (pl && pl.groupedQuantityReview) issues.push("The packing list groups packages by cargo line. Each group stays as one line.");
     return issues;
   }
-  function hardBlockers() { return findBlockers(); }
+  var OLD_TERMS = { "C&F": "CFR", "DAT": "DPU" };
+
+  function fieldSource(key, f) {
+    if (f.source === "maker") return f.orig ? "Was " + f.orig.value + " · " + sourceText(key, f.orig.page, f.orig.row, f.orig.sheet) : "Added by you";
+    return sourceText(key, f.page || 1, f.row, f.sheet);
+  }
+  function fieldRow(key, slug, name, f, o) {
+    o = o || {};
+    var has = !!(f && f.value), value = o.value || (has ? f.value : ""), status, source;
+    if (o.old) status = ["warn", "For you to review"];
+    else if (has) status = f.source === "maker" ? ["info", f.orig ? "Edited by you" : "Added by you"] : ["ok", "Extracted"];
+    else status = o.notStated ? ["none", "Not stated"] : ["warn", "Not found"];
+    if (has) source = fieldSource(key, f);
+    else source = key === "inv" ? "Not on the invoice" : "Not on the packing list";
+    var sourceHtml = has && f.source !== "maker" ? '<button type="button" class="src-lk" data-source="' + key + '" data-page="' + (f.page || 1) + '">' + escapeHtml(source) + '</button>' : "";
+    return valRow({ id: slug, name: name, value: value, source: source, sourceHtml: sourceHtml, status: status, extra: o.extra,
+      action: o.action || linkBtn(has ? "Edit" : "Add", 'data-update-field="' + slug + '"', (has ? "Edit " : "Add ") + name.toLowerCase()) });
+  }
+  function incotermRow() {
+    var f = isRead(DOCS.inv) ? DOCS.inv.data.fields || {} : {}, inc = f.incoterm, place = f.namedPlace && f.namedPlace.value ? " " + f.namedPlace.value : "";
+    var inland = f.tradeType && /inland/i.test(f.tradeType.value || "");
+    if (!inc || !inc.value) return fieldRow("inv", "incoterm", "Incoterm and place", null, { notStated: inland });
+    var now = OLD_TERMS[inc.value.toUpperCase()], old = now && inc.source !== "maker" && !inc.kept;
+    return fieldRow("inv", "incoterm", "Incoterm and place", inc, { value: inc.value + place, old: old,
+      extra: old ? '<p>' + escapeHtml(inc.value) + ' is an old term. The current term is ' + now + '. We keep the original in the record.</p><div class="vr-btns">' + secBtn("Use " + now + place, 'data-inc-use="' + now + '"') + linkBtn("Keep " + inc.value + " as written", 'data-inc-keep="1"') + '</div>' : "" });
+  }
+  function invoiceRows() {
+    var f = DOCS.inv.data.fields || {};
+    return [fieldRow("inv", "seller", "Seller", f.seller), fieldRow("inv", "buyer", "Buyer", f.buyer), fieldRow("inv", "trade-type", "Trade type", f.tradeType), incotermRow(),
+      fieldRow("inv", "cargo-commodity", "Cargo", f.cargoDescription), fieldRow("inv", "hsn-code", "HSN code", f.hsnCode), fieldRow("inv", "cargo-value", "Cargo value", f.cargoValue),
+      fieldRow("inv", "invoice-no-date", "Invoice no. and date", f.invoiceReference)];
+  }
+  function sizeRow(d) {
+    var s = dimensionSummary(d), rows = getDimensionRows(d), lines = d.type === "pdf" && !d.perPackage;
+    var maker = rows.some(function (r) { return r.dimensionSource === "maker" || (r.dimensions && r.dimensions.source === "maker"); });
+    var src = s.present && d.type === "excel" && rows.length ? DOCS.pl.name + " · rows " + rows[0].sourceRow + " to " + rows[rows.length - 1].sourceRow : (s.present ? (maker ? "Added by you" : sourceText("pl", rows[0] && rows[0].page)) : "Not on the packing list");
+    return valRow({ id: "size", name: "Size per package", value: s.present ? s.present + " of " + s.total + (lines ? " lines" : "") + " have a size" : "", source: src,
+      status: !s.present ? ["warn", "Not found"] : (!s.complete ? ["warn", "Some missing"] : (maker ? ["info", "Edited by you"] : ["ok", "Extracted"])),
+      action: linkBtn(s.present ? "Edit" : "Add", 'data-open-view="packages"', "Edit size per package") });
+  }
+  function packingRows() {
+    var d = DOCS.pl.data;
+    return [fieldRow("pl", "packages", "Packages", d.packageCount), sizeRow(d), fieldRow("pl", "volume", "Volume", d.volume, { notStated: true }), fieldRow("pl", "net-weight", "Net weight", d.netWeight), fieldRow("pl", "gross-weight", "Gross weight", d.grossWeight)];
+  }
+  function openCount(rows) { return rows.filter(function (h) { return h.indexOf('class="st warn') > -1; }).length; }
+  function missCount(rows) { return rows.filter(function (h) { return h.indexOf("</svg>Not found") > -1; }).length; }
+
+  function s1DocRow(key) {
+    var doc = DOCS[key], inv = key === "inv", noun = inv ? "commercial invoice" : "packing list";
+    var o = { id: key, name: doc.label, drop: 'data-doc="' + key + '"' };
+    if (doc.status === "none") {
+      o.values = inv ? "Seller, buyer, Incoterm, cargo, HSN code and cargo value." : "Packages, size of each, net weight and gross weight. Excel works best.";
+      o.muted = true; o.source = "No file added"; o.status = ["none", "Not added"]; o.action = secBtn("Upload", 'data-pick="' + key + '" aria-label="Upload ' + noun + '"', "upfile");
+      return docRow(o);
+    }
+    o.source = doc.name || "File";
+    if (doc.status === "reading") { o.values = "Reading the file"; o.muted = true; o.status = ["info", "Reading"]; return docRow(o); }
+    o.menu = "s1:" + key;
+    if (doc.status === "error") { o.values = doc.error || "We could not read this file. Add a clearer copy."; o.muted = true; o.status = ["bad", "Could not read"]; o.action = linkBtn("Replace", 'data-pick="' + key + '"', "Replace " + noun); return docRow(o); }
+    if (doc.status === "workbook" || (key === "pl" && s1.changeSheet && s1.workbook)) {
+      var names = s1.workbook.SheetNames;
+      o.values = names.length + (names.length === 1 ? " worksheet found." : " worksheets found.") + " Pick the one with the packages.";
+      o.status = ["warn", "Pick a sheet"]; o.action = linkBtn("Replace", 'data-pick="pl"', "Replace packing list");
+      o.extra = '<div class="sheet-pick"><select id="s1Sheet" aria-label="Worksheet"><option value="">Choose a worksheet</option>' + names.map(function (n, i) {
+        var rows = window.XLSX.utils.sheet_to_json(s1.workbook.Sheets[n], { header: 1, defval: "", blankrows: false }).length;
+        return '<option value="' + i + '"' + (s1.sheetPick === String(i) ? " selected" : "") + '>' + escapeHtml(n) + ' · ' + rows + ' filled rows</option>';
+      }).join("") + '</select>' + secBtn("Use this sheet", 'id="s1UseSheet"' + (s1.sheetPick ? "" : " disabled")) + (doc.status === "read" ? linkBtn("Cancel", 'id="s1SheetCancel"') : "") + '</div>';
+      return docRow(o);
+    }
+    if (inv) {
+      var rows = invoiceRows(), miss = missCount(rows), open = openCount(rows);
+      o.values = (rows.length - miss) + " values read" + (miss ? " · " + miss + " not found" : "");
+      o.status = open ? ["warn", open + " to check"] : ["ok", "Read"];
+      o.action = linkBtn("View", 'data-source="inv" data-page="1"', "View commercial invoice");
+    } else {
+      var d = doc.data, n = (d.packages || []).length, prow = packingRows(), popen = openCount(prow);
+      o.values = n ? n + " packages read" + (doc.fileType === "excel" ? ' · sheet "' + s1.sheetName + '"' : "") : (d.cargoLines || []).length + " cargo lines read";
+      o.status = popen ? ["warn", popen + " to check"] : ["ok", "Read"];
+      o.action = doc.fileType === "excel" && s1.workbook && s1.workbook.SheetNames.length > 1 ? linkBtn("Change sheet", 'id="s1ChangeSheet"') : linkBtn("View", 'data-source="pl" data-page="1"', "View packing list");
+    }
+    return docRow(o);
+  }
+  function s1Panel(title, sub, inner) { return '<section class="s2n-card val-card"><h2>' + escapeHtml(title) + '</h2><p class="s2n-desc">' + escapeHtml(sub) + '</p>' + inner + '</section>'; }
+  function s1Wait(b, p) { return '<div class="val-wait"><b>' + escapeHtml(b) + '</b><p>' + escapeHtml(p) + '</p></div>'; }
+  var S1_SAMPLES = [["ok", "Both read"], ["check", "Values to check"], ["differs", "A total differs"], ["over", "Net above gross"]];
+
   function renderUpload() {
-    // The initial empty state is deliberately limited to the two document uploads.
-    if (!anyAdded()) {
-      $("#s1Content").innerHTML =
-        '<section class="s1-empty-upload">' +
-          '<div class="s1-empty-upload-head"><h2>Upload documents</h2><p>Add both documents to start. You can review the extracted information after upload.</p></div>' +
-          '<div class="s1-doc-grid">' + renderFileCard("inv") + renderFileCard("pl") + '</div>' +
-        '</section>';
-      $("#s1Rail").innerHTML = "";
-      return;
-    }
-
-    var html = '<div class="s1-doc-grid">' + renderFileCard("inv") + renderFileCard("pl") + '</div>';
-    if (!bothFilesAttached()) {
-      var attachedCount = (hasFile(DOCS.inv) ? 1 : 0) + (hasFile(DOCS.pl) ? 1 : 0);
-      html += '<section class="s1-wait-pair"><b>' + attachedCount + ' of 2 documents added</b><p>Add the other document. We will read both documents together after both are attached.</p></section>';
-      $("#s1Content").innerHTML = html;
-      $("#s1Rail").innerHTML = "";
-      return;
-    }
-    if (s1.parsing || DOCS.inv.status === "reading" || DOCS.pl.status === "reading") {
-      html += '<section class="s1-wait-pair reading"><span class="spin"></span><div><b>Reading both documents</b><p>We are extracting the invoice and packing-list values together.</p></div></section>';
-      $("#s1Content").innerHTML = html;
-      $("#s1Rail").innerHTML = "";
-      return;
-    }
-    html += '<p class="s1-source-note">Each value has one source: cargo value from the invoice, package size and weight from the packing list.</p>';
-    if (isRead(DOCS.inv)) {
-      var inv = DOCS.inv.data.fields || {};
-      html += renderSourceTable("From the commercial invoice", "Seller, buyer, trade terms, cargo description and cargo value.", invoiceFieldList(), "inv");
-
-    }
-    if (isRead(DOCS.pl)) {
-      html += renderSourceTable("From the packing list", "How many pieces, how big each one is, and how heavy.", packingFieldList(), "pl");
-      if (DOCS.pl.data.cargoLines && DOCS.pl.data.cargoLines.length) {
-        html += '<section class="card s1-source-card"><div class="s1-source-head"><div><h2>Cargo lines from the packing list</h2><p>' + DOCS.pl.data.cargoLines.length + ' grouped lines · quantities remain as printed and are not expanded into individual packages.</p></div></div>' + renderCargoLines(DOCS.pl.data.cargoLines) + '</section>';
+    var any = DOCS.inv.status !== "none" || DOCS.pl.status !== "none", html;
+    if (!any) {
+      var zone = function (key, title, chip, l1, l2, btn) {
+        return '<div class="up-zone ' + key + '" data-doc="' + key + '"><h2>' + title + chip + '</h2><p>' + l1 + '</p><p>' + l2 + '</p><button type="button" class="btn pri b44" data-pick="' + key + '">' + icon("upfile") + btn + '</button></div>';
+      };
+      html = '<div class="up-grid"><div class="up-zones">' +
+        zone("inv", "Add the commercial invoice", "", "PDF with selectable text · browse or drop here", "Should show: seller, buyer, Incoterm, cargo, HSN code and cargo value.", "Upload invoice") +
+        zone("pl", "Add the packing list", '<em>Excel</em>', "Excel works best (.xlsx, .xls, .csv) · PDF also accepted", "Should show: packages, size of each, net weight and gross weight.", "Upload packing list") +
+        '</div><aside class="s2n-card"><h2>Start here</h2><p class="s2n-desc">Add the commercial invoice, then the packing list. You can also drop both files here at once. We put each one in the right place.</p></aside></div>';
+    } else {
+      var read = (isRead(DOCS.inv) ? 1 : 0) + (isRead(DOCS.pl) ? 1 : 0), toCheck = 0, left, right;
+      var isum = "Who is trading, on what terms, and what the cargo is worth.", psum = "How many pieces, how big each one is, and how heavy.";
+      if (isRead(DOCS.inv)) { var ir = invoiceRows(); toCheck += openCount(ir); left = '<div class="vals">' + ir.join("") + '</div>'; }
+      else left = DOCS.inv.status === "reading" ? s1Wait("Reading the invoice", "The values show here when it is read.") : (DOCS.inv.status === "error" ? s1Wait("The invoice could not be read", "Replace the file to see its values here.") : s1Wait("No invoice added", "Seller, buyer, Incoterm, cargo, HSN code and cargo value show here when you add it."));
+      if (isRead(DOCS.pl)) { var pr = packingRows(); toCheck += openCount(pr); right = '<div class="vals">' + pr.join("") + '</div>'; }
+      else right = DOCS.pl.status === "reading" ? s1Wait("Reading the packing list", "Packages, sizes and weights show here when it is read.") : (DOCS.pl.status === "workbook" ? s1Wait("Pick a worksheet first", "Packages, sizes and weights show here after you pick the sheet.") : (DOCS.pl.status === "error" ? s1Wait("The packing list could not be read", "Replace the file to see its values here.") : s1Wait("No packing list added", "Packages, sizes and weights show here when you add it.")));
+      html = '<section class="s2n-card doc-card"><div class="doc-h"><div><h2>Documents</h2><p class="s2n-desc">The invoice gives trade details and value. The packing list gives size and weight.</p></div><span>' + read + ' of 2 read' + (toCheck ? " · " + toCheck + " to check" : "") + '</span></div><div class="drs">' + s1DocRow("inv") + s1DocRow("pl") + '</div></section>' +
+        '<div class="val-grid">' + s1Panel("From the invoice", isum, left) + s1Panel("From the packing list", psum, right) + '</div>';
+      if (isRead(DOCS.pl) && !(DOCS.pl.data.packages || []).length && (DOCS.pl.data.cargoLines || []).length) {
+        html += '<section class="s2n-card"><h2>Cargo lines from the packing list</h2><p class="s2n-desc">This PDF groups packages by cargo line. Each group stays as one line.</p>' + renderCargoLines(DOCS.pl.data.cargoLines) + '</section>';
       }
-      var dimensionsState = dimensionSummary(DOCS.pl.data);
-      if (!dimensionsState.complete) {
-        var dimensionCopy = dimensionsState.present
-          ? "Dimensions are available for " + dimensionsState.present + " of " + dimensionsState.total + " cargo rows. Add the remaining values from an OEM drawing or supporting document."
-          : "The packing list does not provide length, breadth and height per package. Add them from an OEM drawing or supporting document when available.";
-        html += '<section class="s1-inline-alert warning s1-dimension-update"><b>Package dimensions are not available in full</b><p>' + escapeHtml(dimensionCopy) + ' Missing dimensions do not block Cargo Scope; engineering checks that depend on them remain unavailable until supplied.</p><button class="link" type="button" data-update-dimensions>Update dimensions</button><div class="s1-dimension-editor-host"></div></section>';
-      }
+      html += '<p class="pg-note">Each value has one source. Nothing here is approved yet.</p>';
+    }
+    $("#s1Content").innerHTML = html + sampleChips("data-s1-sample", S1_SAMPLES);
+  }
+
+  function renderPackageView() {
+    var data = isRead(DOCS.pl) ? DOCS.pl.data : {}, pk = data.packages || [];
+    var html = renderSummaryStrip(data);
+    if (pk.length) html += '<section class="s2n-card"><h2>Package rows</h2><p class="s2n-desc">Compare the count, sizes and weights with your packing list.</p>' + renderPackageTable(pk) + '</section>';
+    else {
+      html += '<section class="s2n-card"><h2>Cargo lines</h2><p class="s2n-desc">This PDF groups packages by cargo line. It does not list each package.</p>' + renderCargoLines(data.cargoLines || []);
+      if (!dimensionSummary(data).complete) html += '<div class="s1-dimension-update size-add"><p class="s2n-desc">Sizes are not on this packing list. You can add them now or later.</p>' + secBtn("Add sizes", "data-update-dimensions") + '<div class="s1-dimension-editor-host"></div></div>';
+      html += '</section>';
     }
     $("#s1Content").innerHTML = html;
-
-    var todo = [];
-    if (DOCS.inv.status === "none" || DOCS.inv.status === "error") todo.push(DOCS.inv.status === "error" ? "Replace the commercial invoice" : "Add the commercial invoice");
-    if (DOCS.pl.status === "none" || DOCS.pl.status === "error") todo.push(DOCS.pl.status === "error" ? "Replace the packing list" : "Add the packing list (Excel preferred)");
-    if (DOCS.pl.status === "workbook") todo.push("Select the worksheet and match its columns");
-    todo = todo.concat(reviewIssues());
-    $("#s1Rail").innerHTML =
-      '<section class="rc"><h3 class="amber"><i></i>' + (todo.length ? 'To do · ' + todo.length : 'Nothing to fix') + '</h3>' + (todo.length ? todo.map(function (v) { return '<p class="todo">' + escapeHtml(v) + '</p>'; }).join("") : '<p>Check the values, then continue. Update any value that looks wrong.</p>') + '</section>';
   }
-
-  function fieldCount() {
-    return (isRead(DOCS.inv) ? DOCS.inv.data.fieldCount || 0 : 0) + (isRead(DOCS.pl) ? DOCS.pl.data.fieldCount || 0 : 0);
-  }
-  function updateAuto() {
-    var empty = !anyAdded();
-    var pairAttached = bothFilesAttached();
-    var waiting = ["inv", "pl"].filter(function (k) { return ["none", "error", "attached", "reading", "workbook"].includes(DOCS[k].status); }).length;
-    $("#s1MainArea").classList.toggle("s1-empty", empty);
-    $("#s1Rail").hidden = !pairAttached;
-    var reviewTotal = reviewIssues().length + (isRead(DOCS.pl) ? totalMismatches(DOCS.pl.data).length : 0);
-    var adobeUsed = ["inv", "pl"].some(function (k) {
-      return DOCS[k].fileType === "pdf" && (DOCS[k].status === "reading" || DOCS[k].status === "read");
+  var PKG_COLS = [["lengthM", "Length (m)", 3], ["widthM", "Width (m)", 3], ["heightM", "Height (m)", 3], ["netKg", "Net (kg)", 2], ["grossKg", "Gross (kg)", 2]];
+  function renderPackageTable(pk) {
+    var html = '<div class="pk-wrap"><table class="pk"><thead><tr><th>Package</th>' + PKG_COLS.map(function (c) { return '<th class="num">' + c[1] + '</th>'; }).join("") + '<th><span class="s2-visually-hidden">Edit</span></th></tr></thead><tbody>';
+    pk.forEach(function (p, i) {
+      var over = p.netKg != null && p.grossKg != null && p.netKg > p.grossKg;
+      if (s1.editPkg === i) {
+        html += '<tr class="ed" data-pkg-edit><th scope="row">' + escapeHtml(p.packageNo) + '</th>' + PKG_COLS.map(function (c) { return '<td class="num"><input type="number" min="0" step="any" data-pk="' + c[0] + '" aria-label="' + escapeHtml(p.packageNo + " " + c[1]) + '" value="' + (p[c[0]] == null ? "" : p[c[0]]) + '"></td>'; }).join("") + '<td></td></tr>' +
+          '<tr class="ed-b"><td colspan="7"><div><span>We keep what the packing list says next to your change. The Checker sees both.</span>' + secBtn("Save change", 'data-pk-save="' + i + '"') + linkBtn("Cancel", "data-pk-cancel") + '</div></td></tr>';
+        return;
+      }
+      html += '<tr' + (over ? ' class="over"' : "") + '><th scope="row">' + escapeHtml(p.packageNo) + (p.orig ? st("info", "Edited by you", true) : "") + (over ? st("bad", "Net above gross", true) : "") + '</th>' + PKG_COLS.map(function (c) {
+        var was = p.orig && p.orig[c[0]] !== p[c[0]] ? '<small>Was ' + (p.orig[c[0]] == null ? "empty" : escapeHtml(fmt(p.orig[c[0]], c[2]))) + '</small>' : "";
+        return '<td class="num">' + (p[c[0]] == null ? '<span class="mut">Not found</span>' : escapeHtml(c[2] === 3 && Math.round(p[c[0]] * 100) / 100 === p[c[0]] ? p[c[0]].toFixed(2) : fmt(p[c[0]], c[2]))) + was + '</td>';
+      }).join("") + '<td class="num">' + linkBtn("Edit", 'data-pk-edit="' + i + '"', "Edit " + p.packageNo) + '</td></tr>';
     });
+    return html + '</tbody></table></div><p class="pg-note">One row for each package on the packing list. Sizes in metres, weights in kilograms.</p>';
+  }
+  function savePackage(i) {
+    var p = DOCS.pl.data.packages[i], row = document.querySelector("[data-pkg-edit]"), next = {}, bad = false;
+    PKG_COLS.forEach(function (c) { var raw = row.querySelector('[data-pk="' + c[0] + '"]').value.trim(), n = raw === "" ? null : Number(raw); if (n != null && !(n > 0)) bad = true; next[c[0]] = n; });
+    if (bad) { showToast("Enter numbers above zero, or leave the box empty."); return; }
+    var changed = PKG_COLS.some(function (c) { return next[c[0]] !== p[c[0]]; });
+    if (changed) {
+      if (!p.orig) { p.orig = {}; PKG_COLS.forEach(function (c) { p.orig[c[0]] = p[c[0]]; }); }
+      if (["lengthM", "widthM", "heightM"].some(function (k) { return next[k] !== p[k]; })) p.dimensionSource = "maker";
+      PKG_COLS.forEach(function (c) { p[c[0]] = next[c[0]]; });
+      recomputePackages(DOCS.pl.data); s1.totalsChoice = {};
+    }
+    s1.editPkg = null; renderStage1();
+    if (changed) showToast("Saved. The Checker sees both values.");
+  }
+  function stripCell(label, ic, slug, field, emptyText) {
+    var has = field && field.value;
+    return '<section class="s1-strip-cell s1-value-row"><div class="s1-strip-label"><span class="s1-strip-ico"><svg viewBox="0 -960 960 960" aria-hidden="true"><path d="' + STRIP_ICON[ic] + '"/></svg></span><span>' + escapeHtml(label) + '</span></div><div class="s1-field-value s1-strip-value">' +
+      (has ? '<b>' + escapeHtml(field.value) + '</b>' : '<span class="s1-strip-empty">' + escapeHtml(emptyText) + '</span>' + linkBtn("Add", 'data-update-field="' + slug + '"', "Add " + label.toLowerCase())) + '</div></section>';
   }
 
 
-  function renderWorksheet() {
-    var names = s1.workbook.SheetNames;
-    var html = '<section class="s1-panel"><div class="s1-panel-head"><div><h2>Select the worksheet</h2><p>This workbook has ' + names.length + ' worksheets. Choose the one that lists the cargo rows.</p></div></div><div class="s1-sheet-list">';
-    names.forEach(function (name, i) {
-      var rows = window.XLSX.utils.sheet_to_json(s1.workbook.Sheets[name], { header: 1, defval: "", blankrows: false });
-      html += '<button class="s1-sheet-option' + (s1.sheetName === name ? " selected" : "") + '" data-sheet="' + i + '" type="button"><span class="s1-radio"></span><span><b>' + escapeHtml(name) + '</b><small>' + rows.length + ' populated rows</small></span></button>';
-    });
-    html += '</div></section>';
-    var preview = s1.sheetName ? window.XLSX.utils.sheet_to_json(s1.workbook.Sheets[s1.sheetName], { header: 1, defval: "", blankrows: false }).slice(0, 6) : [];
-    $("#s1Content").innerHTML = html + '<section class="s1-panel"><h2>Preview</h2><p class="sub">First rows from the selected worksheet.</p>' + renderRawPreview(preview) + '</section>';
-    $("#s1Rail").innerHTML = '<section class="rc"><h3 class="blue">Choose the package sheet</h3><p>Select the worksheet with the cargo package rows. Price and value columns will be ignored.</p></section><section class="rc"><h3 class="mut">Next</h3><p>We suggest the column matches. You confirm every field and unit.</p></section>';
-  }
+
+
   function renderMapping() {
     var html = '<section class="s1-panel"><div class="s1-panel-head"><div><h2>Match the columns</h2><p>These matches are suggested from the header names. Confirm the field and unit before reading package rows.</p></div></div><div class="s1-sheet-meta"><b>' + escapeHtml(s1.sheetName) + '</b><span>' + escapeHtml(DOCS.pl.name) + ' · ' + dataRowCount() + ' data rows</span></div><div class="s1-mapping-table"><div class="s1-mapping-head"><span>SHEET COLUMN</span><span>OUR FIELD</span><span>UNIT</span><span>STATUS</span></div>';
     s1.mapping.forEach(function (m, i) {
       var unit = ["length", "width", "height", "dimensions", "netWeight", "unitNetWeight", "grossWeight", "volume"].includes(m.field) ? '<select class="s1-map-select unit" data-map-unit="' + i + '">' + unitOptions(m.field, m.unit) + '</select>' : '<span class="s1-map-dash">—</span>';
       html += '<div class="s1-map-row' + (m.field === "ignore" ? " ignored" : "") + '"><div class="s1-map-source"><b>' + escapeHtml(m.label) + '</b><small>Column ' + (m.index + 1) + '</small></div><div><select class="s1-map-select" data-map-field="' + i + '"' + (m.locked ? " disabled" : "") + '>' + mappingOptions(m.field) + '</select></div><div>' + unit + '</div><div>' + (m.locked ? pill("miss", "Ignored") : pill(m.suggested ? "prov" : "miss", m.suggested ? "Suggested" : "Unmatched")) + '</div></div>';
     });
-    html += '</div><div class="s1-note info"><b>Confirm the matches once</b><p>Map the columns you can identify. Unmatched fields can be added by the Maker later and do not block this step. Dimensions are stored in metres and weights in kilograms. We never guess a unit. Value and price columns are ignored.</p></div></section>';
+    html += '</div><div class="s1-note info"><b>Check once</b><p>Sizes are kept in metres and weights in kilograms. Price columns are ignored.</p></div></section>';
     $("#s1Content").innerHTML = html;
-    $("#s1Rail").innerHTML = '<section class="rc"><h3 class="mut">Before you continue</h3><p>Check that each sheet heading points to the correct cargo field. Correct any suggested match that is wrong.</p></section><section class="rc"><h3 class="mut">Unit rules</h3><p>Confirm mm, cm or m for dimensions and kg or tonnes for weights. Do not infer a missing unit.</p></section><section class="rc"><h3 class="mut">Ignored from packing list</h3><p>Any value or price column is ignored. Cargo value comes from the commercial invoice.</p></section>';
   }
   function renderStage1() {
-    var screen = s1.screen, title = "Cargo scope";
-    var subtitle = anyAdded()
-      ? "Review the information read from each document. Values stay linked to their original source."
-      : "Add the invoice and the packing list. The invoice tells us who is trading, on what terms, and what the cargo is worth. The packing list tells us its size and weight.";
-    var hint = "Add both documents to continue.", action = "stage2", label = "Continue to Stage 2", disabled = true;
-    var backHidden = screen === "upload", backLabel = "Back";
+    var screen = s1.screen, crumb = "Cargo scope", title = "Stage 1 · Cargo scope", subtitle = "Add the invoice and the packing list. We read each value and show where it came from.";
+    var hint = "Add both documents to continue.", action = "packages", label = "Continue to package rows", disabled = true, backLabel = "";
     if (screen === "upload") {
       renderUpload();
-      var blockers = hardBlockers(), reviews = reviewIssues();
-      var pdfReviewReady = bothRead();
-      if (!bothFilesAttached()) {
-        disabled = true;
-        var remainingDoc = hasFile(DOCS.inv) ? "packing list" : (hasFile(DOCS.pl) ? "commercial invoice" : "both documents");
-        subtitle = hasFile(DOCS.inv) || hasFile(DOCS.pl)
-          ? "1 of 2 documents added. Add the " + remainingDoc + " to read both documents together."
-          : "Add the invoice and the packing list. The invoice tells us who is trading, on what terms, and what the cargo is worth. The packing list tells us its size and weight.";
-        hint = hasFile(DOCS.inv) || hasFile(DOCS.pl) ? "Add the other document. We will read both documents together." : "Add both documents to continue.";
-      } else if (s1.parsing || DOCS.inv.status === "reading" || DOCS.pl.status === "reading") {
-        disabled = true;
-        subtitle = "Both documents are attached. We are reading them together.";
-        hint = "Reading both documents. Values will appear when the paired read is complete.";
-      } else if (pdfReviewReady) {
-        subtitle = "Both documents have been read. Review the values, where each one came from, and any package rows. Add any missing value now or later.";
-        var perPkg = DOCS.pl.fileType !== "pdf" || !!(DOCS.pl.data && DOCS.pl.data.perPackage);
-        action = perPkg ? "packages" : "totals";
-        label = perPkg ? "Continue to package rows" : "Continue to totals";
-        disabled = blockers.length > 0;
-        hint = blockers.length
-          ? "Resolve the hard-stop validation issue before continuing."
-          : (reviews.length ? "Review items are shown above. Missing fields do not block you." : (perPkg ? "Both documents are read. Check the package rows next." : "Both documents are read. Continue to totals."));
-      } else {
-        disabled = blockers.length > 0;
-        hint = blockers.length ? "Replace any document that could not be read." : "Both documents are added.";
+      var i = DOCS.inv.status, p = DOCS.pl.status, blockers = findBlockers();
+      var perPkg = !isRead(DOCS.pl) || !!(DOCS.pl.data.packages || []).length;
+      if (!perPkg) { action = "totals"; label = "Continue to totals"; }
+      if (i === "reading" || p === "reading") hint = "Reading your documents.";
+      else if (i === "error" || p === "error") hint = "Replace the " + (i === "error" ? "invoice" : "packing list") + " to continue.";
+      else if (p === "workbook" || s1.changeSheet) hint = "Pick the worksheet with the packages to continue.";
+      else if (i === "none" && p === "none") hint = "Add both documents to continue.";
+      else if (i === "none") hint = "Add the commercial invoice to continue.";
+      else if (p === "none") hint = "Add the packing list to continue.";
+      else {
+        disabled = false;
+        var open = openCount(invoiceRows()) + openCount(packingRows());
+        hint = blockers.length ? "Net weight is above gross weight. You fix it on the next screens." : (open ? "You can continue. Values not found stay open." : (perPkg ? "Both documents are read. Check the package rows next." : "Both documents are read. Check the totals next."));
       }
-    } else if (screen === "worksheet") {
-      title = "Select packing-list worksheet"; subtitle = "Choose the worksheet with the cargo rows. We will match its columns before reading the data.";
-      renderWorksheet(); action = "mapping"; label = "Continue to column matching"; disabled = !s1.sheetName; hint = "Select the worksheet with the cargo rows."; backLabel = "Back to uploads";
     } else if (screen === "mapping") {
-      title = "Match packing-list columns"; subtitle = "Check the suggested matches and confirm the unit for each column before reading package rows.";
-      renderMapping(); action = "confirm-mapping"; label = "Confirm matches"; disabled = !mappingValid(); hint = disabled ? "Map at least one column and confirm units for any measurement fields you matched." : "Confirm the suggested field and unit matches. Missing columns can be added later."; backLabel = "Back to worksheet";
+      crumb = "Match columns"; title = "Stage 1 · Match columns"; subtitle = "Check which column holds which value, and confirm each unit.";
+      renderMapping(); action = "confirm-mapping"; label = "Use these columns"; disabled = !mappingValid();
+      hint = disabled ? "Match at least one column and choose its unit." : "We never guess a unit. Columns you skip can be added later."; backLabel = "Back to documents";
     } else if (screen === "packages") {
-      title = "Review package rows"; subtitle = "Check the dimensions and weights read from the packing list. If a PDF lists cargo in groups, each group stays as one line.";
-      renderPackageView(); action = "totals"; label = "Continue to totals"; disabled = !isRead(DOCS.pl); hint = "Review imported rows and source totals."; backLabel = "Back to documents";
+      subtitle = "Check the package rows and the source totals, then continue.";
+      renderPackageView(); action = "totals"; label = "Continue to totals"; disabled = !isRead(DOCS.pl) || s1.editPkg != null;
+      hint = s1.editPkg != null ? "Save or cancel your change to continue." : "Check the package rows, then compare the totals."; backLabel = "Back to documents";
     } else if (screen === "totals") {
-      title = "Stage 1 · Check totals"; subtitle = "We add up the package rows and compare them with the total on your packing list.";
-      renderTotals(); var tm = totalsModel(), reviews2 = reviewIssues();
-      action = "stage2"; label = "Continue to Stage 2"; disabled = tm.blockers.length > 0 || tm.unresolved.length > 0;
-      if (tm.blockers.length) hint = "Fix the weights to continue.";
-      else if (tm.unresolved.length) hint = tm.unresolved.length === 1 ? "Choose a " + tm.unresolved[0].label.toLowerCase() + " to continue." : "Choose a value for each total that differs to continue.";
-      else if (!tm.anyDeclared) hint = "No totals to compare. You can continue.";
-      else hint = reviews2.length ? "Totals checked. Review items are carried forward with their source values." : "Totals checked. Nothing here is approved yet.";
-      backLabel = DOCS.pl.fileType === "pdf" && !(DOCS.pl.data && DOCS.pl.data.perPackage) ? "Back to documents" : "Back to package rows";
+      crumb = "Check totals"; title = "Stage 1 · Check totals"; subtitle = "We add up the package rows and compare them with the total on your packing list.";
+      renderTotals(); var tm = totalsModel();
+      action = "stage2"; label = "Continue to commerce and movement"; disabled = tm.blockers.length > 0 || tm.unresolved.length > 0;
+      if (tm.over.length) hint = "Fix " + (tm.over.length === 1 ? tm.over[0].name : tm.over.length + " packages") + " to continue.";
+      else if (tm.blockers.length) hint = "Fix the weights to continue.";
+      else if (tm.unresolved.length) hint = tm.unresolved.length === 1 ? "Choose a " + tm.unresolved[0].label.toLowerCase() + " to continue." : "Choose a value for each total that differs.";
+      else hint = tm.anyDeclared ? "Totals are checked. Nothing here is approved yet." : "No totals to compare. You can continue.";
+      backLabel = (DOCS.pl.data.packages || []).length ? "Back to package rows" : "Back to documents";
     }
+    $("#s1Crumb").textContent = "MoRTH ODC · New inspection · " + crumb;
     $("#s1Title").textContent = title;
     $("#s1Subtitle").textContent = subtitle;
+    $("#s1Caption").textContent = "Movement type is chosen in Stage 2" + (DOCS.inv.sample || DOCS.pl.sample ? " · Sample data" : "");
     $("#hint").textContent = hint;
-    $("#s1Back").hidden = backHidden;
-    $("#s1Back").textContent = backLabel;
+    $("#s1Back").hidden = !backLabel;
+    $("#s1BackLabel").textContent = backLabel;
     $("#go").dataset.action = action;
     $("#go").textContent = label;
     $("#go").disabled = disabled;
-    updateAuto();
   }
+
 
   async function readInvoiceFile(file) {
     var raw = await readPdf(file);
@@ -1880,203 +1767,124 @@
     return { kind: "pdf", data: parsed };
   }
 
-  async function parseBothDocuments() {
-    if (!bothFilesAttached() || s1.parsing) return;
-    var batch = ++s1.parseToken;
-    var invoiceFile = DOCS.inv.file;
-    var packingFile = DOCS.pl.file;
-    var invoiceToken = DOCS.inv.token;
-    var packingToken = DOCS.pl.token;
-
-    s1.parsing = true;
-    DOCS.inv.status = "reading";
-    DOCS.pl.status = "reading";
-    DOCS.inv.data = null;
-    DOCS.pl.data = null;
-    DOCS.inv.error = "";
-    DOCS.pl.error = "";
-    s1.workbook = null;
-    s1.sheetName = "";
-    s1.sheetRows = [];
-    s1.mapping = [];
-    s1.columns = [];
-    s1.reviewAcknowledged = false; s1.totalsChoice = {};
-    s1.screen = "upload";
+  // Each document is read as soon as it is added.
+  async function readDocument(key) {
+    var doc = DOCS[key], token = ++doc.token;
+    doc.status = "reading"; doc.data = null; doc.error = "";
+    if (key === "pl") { s1.workbook = null; s1.sheetName = ""; s1.sheetRows = []; s1.mapping = []; s1.columns = []; s1.sheetPick = ""; s1.changeSheet = false; s1.editPkg = null; }
+    s1.totalsChoice = {}; s1.screen = "upload";
     renderStage1();
-
-    var results = await Promise.all([
-      readInvoiceFile(invoiceFile).then(function (data) { return { ok: true, data: data }; }, function (error) { return { ok: false, error: error }; }),
-      readPackingListFile(packingFile, DOCS.pl.fileType).then(function (data) { return { ok: true, data: data }; }, function (error) { return { ok: false, error: error }; })
-    ]);
-
-    if (batch !== s1.parseToken || invoiceToken !== DOCS.inv.token || packingToken !== DOCS.pl.token || !bothFilesAttached()) return;
-    s1.parsing = false;
-
-    if (results[0].ok) {
-      DOCS.inv.data = results[0].data;
-      DOCS.inv.status = "read";
-    } else {
-      DOCS.inv.status = "error";
-      DOCS.inv.error = results[0].error && results[0].error.message ? results[0].error.message : "We couldn't read the commercial invoice.";
-    }
-
-    if (results[1].ok && results[1].data.kind === "workbook") {
-      s1.workbook = results[1].data.workbook;
-      DOCS.pl.data = { workbook: s1.workbook, sheetNames: results[1].data.sheetNames, fieldCount: 0 };
-      DOCS.pl.status = "workbook";
-      if (s1.workbook.SheetNames.length > 1) {
-        s1.screen = "worksheet";
-      } else {
-        prepareWorkbookMapping(s1.workbook.SheetNames[0]);
-        s1.mappingSkipped = false;
-        if (mappingIsClear()) { s1.mappingSkipped = true; applyWorkbookRows(); return; }
-        s1.screen = "mapping";
-      }
-    } else if (results[1].ok) {
-      DOCS.pl.data = results[1].data.data;
-      DOCS.pl.status = "read";
-      s1.screen = "upload";
-    } else {
-      DOCS.pl.status = "error";
-      DOCS.pl.error = results[1].error && results[1].error.message ? results[1].error.message : "We couldn't read the packing list.";
-      s1.screen = "upload";
-    }
-
+    var out, err = null;
+    try { out = key === "inv" ? await readInvoiceFile(doc.file) : await readPackingListFile(doc.file, doc.fileType); } catch (e) { err = e; }
+    if (doc.token !== token) return;
+    if (err) { doc.status = "error"; doc.error = err.message || "We could not read this file. Add a clearer copy."; }
+    else if (key === "inv") { doc.data = out; doc.status = "read"; }
+    else if (out.kind === "workbook") {
+      s1.workbook = out.workbook; doc.data = null; doc.status = "workbook";
+      if (s1.workbook.SheetNames.length === 1) { useSheet(0); return; }
+    } else { doc.data = out.data; doc.status = "read"; }
     renderStage1();
   }
+  function useSheet(i) {
+    prepareWorkbookMapping(s1.workbook.SheetNames[i]);
+    s1.changeSheet = false;
+    if (mappingIsClear()) applyWorkbookRows(); else { DOCS.pl.status = "workbook"; s1.screen = "mapping"; renderStage1(); }
+  }
+  function resetTrade() { stage2State.tradeContext = null; stage2State.tradeContextConfirmed = false; stage2State.suggestedTradeContext = null; stage2State.tradeManual = false; }
 
   async function handleUpload(key, file) {
     var doc = DOCS[key];
     if (!file) return;
     var isPdf = /\.pdf$/i.test(file.name) || file.type === "application/pdf";
     var isExcel = /\.(xlsx|xls|csv)$/i.test(file.name) || /spreadsheet|excel|csv/i.test(file.type || "");
-
-    if (!file.size) {
-      doc.error = "This file is empty. Choose another file.";
-      doc.status = "error";
-      doc.file = null;
-      doc.data = null;
-      renderStage1();
-      return;
-    }
-    if (key === "inv" && !isPdf) {
-      doc.error = "The commercial invoice must be a PDF in this prototype.";
-      doc.status = "error";
-      doc.file = null;
-      doc.data = null;
-      renderStage1();
-      return;
-    }
-    if (key === "pl" && !isPdf && !isExcel) {
-      doc.error = "Choose an Excel (.xlsx, .xls, .csv) or PDF packing list.";
-      doc.status = "error";
-      doc.file = null;
-      doc.data = null;
-      renderStage1();
-      return;
-    }
-
-    s1.parseToken++;
-    s1.parsing = false;
+    var problem = !file.size ? "This file is empty. Choose another file." : (key === "inv" && !isPdf ? "The commercial invoice must be a PDF." : (key === "pl" && !isPdf && !isExcel ? "Choose an Excel (.xlsx, .xls, .csv) or PDF packing list." : ""));
     doc.token++;
-    if (doc.url) URL.revokeObjectURL(doc.url);
-    doc.file = file;
-    doc.url = URL.createObjectURL(file);
-    doc.name = file.name;
-    doc.data = null;
-    doc.error = "";
-    doc.status = "attached";
-    doc.fileType = key === "inv" ? "pdf" : (isExcel ? "excel" : "pdf");
-
-    // Replacing either document invalidates the previous paired extraction.
-    var otherKey = key === "inv" ? "pl" : "inv";
-    var other = DOCS[otherKey];
-    other.token++;
-    other.data = null;
-    other.error = "";
-    other.status = hasFile(other) ? "attached" : "none";
-
-    if (key === "inv") {
-      stage2State.tradeContext = null;
-      stage2State.tradeContextConfirmed = false;
-      stage2State.suggestedTradeContext = null;
-      stage2State.tradeManual = false;
-    }
-    s1.workbook = null;
-    s1.sheetName = "";
-    s1.sheetRows = [];
-    s1.mapping = [];
-    s1.columns = [];
-    s1.reviewAcknowledged = false; s1.totalsChoice = {};
-    s1.screen = "upload";
-
-    if (bothFilesAttached()) {
-      await parseBothDocuments();
-    } else {
-      renderStage1();
-    }
+    doc.name = file.name; doc.data = null; doc.sample = false; doc.error = problem;
+    if (problem) { doc.status = "error"; doc.file = null; s1.screen = "upload"; renderStage1(); return; }
+    doc.file = file; doc.url = URL.createObjectURL(file); doc.fileType = key === "inv" ? "pdf" : (isExcel ? "excel" : "pdf");
+    if (key === "inv") resetTrade();
+    await readDocument(key);
+  }
+  // Several files at once: Excel goes to the packing list, a PDF is placed by its name, then by the free place.
+  function addFiles(files, target) {
+    var list = Array.prototype.slice.call(files || []);
+    if (list.length === 1) { handleUpload(target, list[0]); return; }
+    var used = {}, later = [], skipped = [];
+    list.forEach(function (f) {
+      var k = /\.(xlsx|xls|csv)$/i.test(f.name) || /pack|(^|[^a-z])pl([^a-z]|$)/i.test(f.name) ? "pl" : (/inv/i.test(f.name) ? "inv" : null);
+      if (k && !used[k]) { used[k] = true; handleUpload(k, f); } else later.push(f);
+    });
+    later.forEach(function (f) { var k = !used.inv ? "inv" : (!used.pl ? "pl" : null); if (k) { used[k] = true; handleUpload(k, f); } else skipped.push(f.name); });
+    if (skipped.length) showToast("Not added: " + skipped.join(", ") + ". This step needs one invoice and one packing list.");
   }
 
   function applyWorkbookRows() {
-    var result = parseExcelRows();
-    DOCS.pl.data = result; DOCS.pl.status = "read"; DOCS.pl.fileType = "excel";
-    s1.screen = "upload"; s1.reviewAcknowledged = false; s1.totalsChoice = {}; renderStage1();
+    DOCS.pl.data = parseExcelRows(); DOCS.pl.status = "read"; DOCS.pl.fileType = "excel";
+    s1.screen = "upload"; s1.totalsChoice = {}; s1.editPkg = null; renderStage1();
   }
 
   function removeFile(key) {
-    s1.parseToken++;
-    s1.parsing = false;
-    var doc = DOCS[key];
-    doc.token++;
-    if (doc.url) URL.revokeObjectURL(doc.url);
-    doc.file = null;
-    doc.url = "";
-    doc.status = "none";
-    doc.name = "";
-    doc.error = "";
-    doc.data = null;
-    doc.fileType = key === "inv" ? "pdf" : null;
-
-    // A parsed value is valid only as part of a paired read of both source documents.
-    var otherKey = key === "inv" ? "pl" : "inv";
-    var other = DOCS[otherKey];
-    other.token++;
-    other.data = null;
-    other.error = "";
-    other.status = hasFile(other) ? "attached" : "none";
-
-    if (key === "inv") {
-      stage2State.tradeContext = null;
-      stage2State.tradeContextConfirmed = false;
-      stage2State.suggestedTradeContext = null;
-      stage2State.tradeManual = false;
-    }
-    s1.workbook = null;
-    s1.sheetName = "";
-    s1.sheetRows = [];
-    s1.mapping = [];
-    s1.columns = [];
-    s1.reviewAcknowledged = false; s1.totalsChoice = {};
-    s1.screen = "upload";
-    renderStage1();
+    var doc = DOCS[key], keep = {}, keepS1 = {}, keepS2 = Object.assign({}, stage2State);
+    Object.keys(doc).forEach(function (k) { keep[k] = doc[k]; });
+    ["workbook", "sheetName", "sheetRows", "sheetRowOffset", "headerRowIndex", "mapping", "columns", "totalsChoice", "sheetPick"].forEach(function (k) { keepS1[k] = s1[k]; });
+    doc.token++; doc.file = null; doc.url = ""; doc.status = "none"; doc.name = ""; doc.error = ""; doc.data = null; doc.sample = false; doc.fileType = key === "inv" ? "pdf" : null;
+    if (key === "inv") resetTrade(); else { s1.workbook = null; s1.sheetName = ""; s1.sheetPick = ""; s1.changeSheet = false; }
+    s1.totalsChoice = {}; s1.screen = "upload"; renderStage1();
+    showUndo(doc.label + " removed", function () {
+      if (doc.status !== "none") return;
+      Object.assign(doc, keep, { token: doc.token + 1 });
+      if (key === "pl") Object.assign(s1, keepS1); else Object.assign(stage2State, { tradeContext: keepS2.tradeContext, tradeContextConfirmed: keepS2.tradeContextConfirmed, tradeManual: keepS2.tradeManual });
+      s1.totalsChoice = keepS1.totalsChoice; renderStage1();
+    });
   }
+  MENU.s1 = { replace: function (k) { $("#f-" + k).click(); }, remove: removeFile };
+
+  /* Sample files. The packing list is a real workbook, read by the same code as an uploaded one. */
+  function loadStage1Sample(kind) {
+    if (!window.XLSX) { showToast("The Excel reader has not loaded. Check your connection and try again."); return; }
+    var X = window.XLSX, rows = [["Package No", "Length (m)", "Width (m)", "Height (m)", "Net Weight (kg)", "Gross Weight (kg)"]], net = 0, gross = 0;
+    for (var i = 1; i <= 14; i++) {
+      var r = i <= 5 ? [2.24, 2.14, 1.47, 4050, 4500] : (i === 8 || i === 9 ? [2.2, 0.9, 0.94, 1350, 1490] : [5.5, 1.3, 1.33, 3150, 3500]);
+      if (kind === "over" && i === 7) r[3] = 3650;
+      if (kind === "differs" && i <= 2) r[4] = 4110;
+      rows.push(["PKG-" + (i < 10 ? "0" : "") + i].concat(r)); net += r[3]; gross += r[4];
+    }
+    if (kind === "differs") gross = 49980;
+    rows.push(["Total (14 packages)", "", "", "", net, gross]);
+    var wb = X.utils.book_new();
+    X.utils.book_append_sheet(wb, X.utils.aoa_to_sheet([["Packing list PL-4471 (sample)"]]), "Cover");
+    X.utils.book_append_sheet(wb, X.utils.aoa_to_sheet(rows), "Packages");
+    X.utils.book_append_sheet(wb, X.utils.aoa_to_sheet([["Notes (sample)"]]), "Notes");
+    X.utils.book_append_sheet(wb, X.utils.aoa_to_sheet([["Marks (sample)"]]), "Marks");
+    var f = function (v, p) { return { value: v, page: p || 1 }; }, check = kind === "check";
+    var fields = { seller: f("[Seller name]"), buyer: check ? null : f("[Buyer name]"), tradeType: f("Import"), incoterm: f(check ? "C&F" : "CIF"), namedPlace: f("Mumbai"), cargoDescription: f("Industrial equipment"), hsnCode: check ? null : f("[HSN code]"), cargoValue: f("[Amount] INR", 2), invoiceReference: f("INV-4471 · [date]") };
+    var pageText = function (p) { return "SAMPLE INVOICE · page " + p + "\n\n" + Object.keys(fields).filter(function (k) { return fields[k] && fields[k].page === p; }).map(function (k) { return k.replace(/([A-Z])/g, " $1").toLowerCase() + ": " + fields[k].value; }).join("\n"); };
+    Object.assign(DOCS.inv, { status: "read", name: "INV-4471.pdf", error: "", file: null, url: "", sample: true, fileType: "pdf", token: DOCS.inv.token + 1, data: { fields: fields, meta: {}, pages: [{ number: 1, text: pageText(1) }, { number: 2, text: pageText(2) }] } });
+    Object.assign(DOCS.pl, { name: "PL-4471.xlsx", error: "", file: null, url: "", sample: true, fileType: "excel", token: DOCS.pl.token + 1 });
+    resetTrade(); s1.workbook = wb; s1.sheetPick = "1"; useSheet(1); refreshFieldCounts();
+    if (kind === "differs" || kind === "over") { s1.screen = "totals"; renderStage1(); }
+  }
+
+
+
+
 
   function showSource(key, pageNumber) {
     var doc = DOCS[key];
     if (!isRead(doc)) return;
     if (doc.fileType === "excel") {
-      var rows = doc.data.workbook && doc.data.workbook.Sheets[s1.sheetName]
-        ? window.XLSX.utils.sheet_to_json(doc.data.workbook.Sheets[s1.sheetName], { header: 1, defval: "", blankrows: false }) : [];
+      var rows = s1.workbook && s1.workbook.Sheets[s1.sheetName]
+        ? window.XLSX.utils.sheet_to_json(s1.workbook.Sheets[s1.sheetName], { header: 1, defval: "", blankrows: false }) : [];
       $("#sourceTitle").textContent = doc.name;
       $("#sourceMeta").textContent = s1.sheetName + " · original worksheet values";
-      $("#sourcePdf").hidden = true; $("#sourceText").textContent = rows.map(function (r) { return r.join(" | "); }).join("\n");
+      $("#sourcePdf").hidden = true; $("#sourceDialog").classList.add("text-only"); $("#sourceText").textContent = rows.map(function (r) { return r.join(" | "); }).join("\n");
       $("#sourceDialog").showModal(); return;
     }
     var page = doc.data.pages && doc.data.pages.find(function (p) { return p.number === Number(pageNumber); });
     if (!page) return;
     $("#sourceTitle").textContent = doc.name;
-    $("#sourceMeta").textContent = "Page " + page.number + " · PDF preview and extracted text stay in this browser.";
-    $("#sourcePdf").hidden = false; $("#sourcePdf").src = doc.url + "#page=" + page.number;
+    $("#sourceMeta").textContent = "Page " + page.number + (doc.sample ? " · Sample document" : " · The preview stays in this browser.");
+    $("#sourceDialog").classList.toggle("text-only", !doc.url); $("#sourcePdf").hidden = !doc.url; if (doc.url) $("#sourcePdf").src = doc.url + "#page=" + page.number;
     $("#sourcePdf").title = doc.name + ", page " + page.number; $("#sourceText").textContent = page.text || "No selectable text found.";
     $("#sourceDialog").showModal();
   }
@@ -2092,34 +1900,9 @@
     window.scrollTo({ top: 0, behavior: "auto" });
   }
 
-  function stage2Pill(kind, label) {
-    return '<span class="pill ' + kind + '"><i></i>' + escapeHtml(label) + '</span>';
-  }
 
-  function stage2Source(key, page, filename) {
-    if (!filename) return "";
-    return '<button class="srclink" type="button" data-source="' + escapeHtml(key) + '" data-page="' + page + '">' + escapeHtml(filename) + ' · p.' + page + '</button>';
-  }
 
-  function selectStage2Options(selector, dataKey, value, suggested) {
-    document.querySelectorAll(selector).forEach(function (button) {
-      var selected = button.dataset[dataKey] === value;
-      button.classList.toggle("selected", selected);
-      button.classList.toggle("suggested", selected && !!suggested);
-      button.setAttribute("aria-pressed", selected ? "true" : "false");
-    });
-  }
 
-  function stage2Field(f, slug) {
-    var field = f[slug];
-    return field && field.value ? field : null;
-  }
-  function stage2SourceHtml(field) {
-    if (!field) return "";
-    if (field.source === "maker") return "Added by you";
-    return '<button type="button" class="s2-src-link" data-source="inv" data-page="' + (field.page || 1) + '">Commercial invoice · p.' + (field.page || 1) + '</button>';
-  }
-  var S2_EDIT_ICON = '<svg class="s2n-edit-ic" viewBox="0 -960 960 960" aria-hidden="true"><path d="M180-180h44l472-471-44-44-472 471v44Zm-60 60v-128l575-574q8-8 19-12.5t23-4.5q11 0 22 4.5t20 12.5l44 44q9 9 13 20t4 22q0 11-4.5 22.5T823-694L248-120H120Zm659-617-41-41 41 41Zm-105 64-22-22 44 44-22-22Z"/></svg>';
   var S2_CONTEXT = {
     port: { name: "Port / ICD arrival", docs: "Bill of lading, bill of entry and delivery order apply." },
     oem: { name: "OEM factory dispatch", docs: "Shipping documents follow later." },
@@ -2127,32 +1910,11 @@
   };
 
   function renderStage2Invoice(invoice) {
-    var f = invoice && invoice.fields ? invoice.fields : {};
-    var inland = f.tradeType && /inland/i.test(f.tradeType.value || "");
-    var inc = stage2Field(f, "incoterm"), place = stage2Field(f, "namedPlace");
-    var termsValue = inc ? (inc.value + (place ? " " + place.value : "")) : "";
-    var rows = [
-      { slug: "seller", name: "Seller", value: (stage2Field(f, "seller") || {}).value, src: stage2Field(f, "seller") },
-      { slug: "buyer", name: "Buyer", value: (stage2Field(f, "buyer") || {}).value, src: stage2Field(f, "buyer") },
-      { slug: "trade-type", name: "Trade type", value: (stage2Field(f, "tradeType") || {}).value, src: stage2Field(f, "tradeType") },
-      { slug: "incoterm", name: "Incoterm and place", value: termsValue, src: inc, notStated: inland && !inc }
-    ];
-    var read = isRead(DOCS.inv);
-    var summary = $("#s2InvSummary");
+    var read = isRead(DOCS.inv), summary = $("#s2InvSummary");
     summary.hidden = read;
-    summary.innerHTML = read ? "" : '<span>No invoice read yet. Go back to Cargo scope and upload the commercial invoice.</span><button type="button" class="s2n-textbtn" data-go-stage1>Back to Cargo scope</button>';
-    $("#s2InvRows").innerHTML = rows.map(function (r) {
-      var has = !!r.value;
-      var source = has ? stage2SourceHtml(r.src)
-        : (r.notStated ? '<span class="s2n-muted">Not stated on this invoice</span>'
-          : '<button type="button" class="s2n-textbtn s2n-small" data-go-stage1>Upload the right document</button>');
-      var pencil = read ? '<button type="button" class="s2n-icon-btn" data-update-field="' + r.slug + '" aria-label="' + (has ? "Update " : "Add ") + escapeHtml(r.name.toLowerCase()) + '" data-tip="' + (has ? "Update field" : "Add value") + '">' + S2_EDIT_ICON + '</button>' : '<span></span>';
-      return '<div class="s2-inv-row" data-row="' + r.slug + '">' +
-        '<div class="s2-inv-name">' + escapeHtml(r.name) + '</div>' +
-        '<div class="s2-inv-value"><b class="' + (has ? "" : "missing") + '">' + (has ? escapeHtml(r.value) : (r.notStated ? "Not stated" : "Needs source")) + '</b></div>' +
-        '<div class="s2-inv-source">' + source + '</div>' +
-        '<div class="s2-inv-action">' + pencil + '</div></div>';
-    }).join("");
+    summary.innerHTML = read ? "" : '<span>No invoice read yet. Go back to cargo scope and add the commercial invoice.</span><button type="button" class="s2n-textbtn" data-go-stage1>Back to cargo scope</button>';
+    var f = (invoice && invoice.fields) || {};
+    $("#s2InvRows").innerHTML = read ? fieldRow("inv", "seller", "Seller", f.seller) + fieldRow("inv", "buyer", "Buyer", f.buyer) + fieldRow("inv", "trade-type", "Trade type", f.tradeType) + incotermRow() : "";
   }
 
   function stage2Todos() {
@@ -2164,7 +1926,7 @@
   }
   function updateStage2Hint() {
     var todos = stage2Todos();
-    var text = "Stage 2 is complete. Continue to Planning documents.";
+    var text = "Stage 2 is complete. Planning documents are next.";
     if (todos.length) {
       text = "To continue, " + (todos.length > 1 ? todos.slice(0, -1).join(", ") + " and " + todos[todos.length - 1] : todos[0]) + ".";
     }
@@ -2216,6 +1978,8 @@
       button.setAttribute("aria-pressed", selected ? "true" : "false");
     });
     var tendered = stage2State.movementType === "tendered";
+    $("#s2Caption").textContent = (tendered ? "A contract repeats movements on the same corridor" : "One cargo · one permit · one journey") + (DOCS.inv.sample ? " · Sample data" : "");
+    document.querySelectorAll(".steps-4").forEach(function (n) { n.textContent = tendered ? "4A · 4B · 4C · 4D" : "4A · 4B · 4C"; });
     $("#s2TrackBadge").innerHTML = "<i></i>" + (tendered ? "Tendered · repeat corridor" : "Standalone movement");
     $("#s2StandaloneHead").classList.toggle("selected-col", !tendered);
     $("#s2TenderedHead").classList.toggle("selected-col", tendered);
@@ -2229,10 +1993,8 @@
 
 
   function goBack() {
-    if (s1.screen === "worksheet") s1.screen = "upload";
-    else if (s1.screen === "mapping") s1.screen = s1.workbook && s1.workbook.SheetNames.length > 1 ? "worksheet" : "upload";
-    else if (s1.screen === "packages") s1.screen = DOCS.pl.fileType === "pdf" ? "upload" : "upload";
-    else if (s1.screen === "totals") s1.screen = DOCS.pl.fileType === "pdf" && !(DOCS.pl.data && DOCS.pl.data.perPackage) ? "upload" : "packages";
+    s1.editPkg = null;
+    s1.screen = s1.screen === "totals" && (DOCS.pl.data.packages || []).length ? "packages" : "upload";
     renderStage1();
   }
 
@@ -2256,13 +2018,13 @@
       '<label class="s1-dimension-select">Cargo line / package row<select class="s1-inline-input" data-dimension-row>' + options + '</select></label>' +
       '<div class="s1-dimension-grid">' +
         '<label class="s1-dimension-field">Length<input class="s1-inline-input" type="number" min="0.001" step="0.001" data-dim-field="length" placeholder="0.00"></label>' +
-        '<label class="s1-dimension-field">Breadth<input class="s1-inline-input" type="number" min="0.001" step="0.001" data-dim-field="width" placeholder="0.00"></label>' +
+        '<label class="s1-dimension-field">Width<input class="s1-inline-input" type="number" min="0.001" step="0.001" data-dim-field="width" placeholder="0.00"></label>' +
         '<label class="s1-dimension-field">Height<input class="s1-inline-input" type="number" min="0.001" step="0.001" data-dim-field="height" placeholder="0.00"></label>' +
       '</div>' +
       '<label class="s1-dimension-select">Unit for all three dimensions<select class="s1-inline-input" data-dim-unit><option value="m">Metres (m)</option><option value="cm">Centimetres (cm)</option><option value="mm">Millimetres (mm)</option></select></label>' +
       '<label class="s1-dimension-confirm"><input type="checkbox" data-dim-confirm><span>I confirm these dimensions apply to every package represented by this line or row.</span></label>' +
-      '<div class="s1-dimension-footer"><button type="button" class="btn pri mini" data-save-dimensions>Save dimensions</button><button type="button" class="btn sec mini" data-cancel-dimensions>Cancel</button></div>' +
-      '<p class="s1-muted">Values are stored in metres and marked as added by the Maker. For a grouped line, confirm the dimensions are the same for every package in that group.</p>' +
+      '<div class="s1-dimension-footer"><button type="button" class="btn sec b44" data-save-dimensions>Save dimensions</button><button type="button" class="lk" data-cancel-dimensions>Cancel</button></div>' +
+      '<p class="s1-muted">Sizes are kept in metres and marked as added by you.</p>' +
       '</div>';
     host.hidden = false;
     var fill = function () {
@@ -2298,7 +2060,7 @@
     var width = convertM(editor.querySelector('[data-dim-field="width"]').value, unit);
     var height = convertM(editor.querySelector('[data-dim-field="height"]').value, unit);
     if ([length, width, height].some(function (value) { return value == null || value <= 0; })) {
-      showToast("Enter a positive length, breadth and height.");
+      showToast("Enter a length, width and height above zero.");
       return;
     }
     var dimensions = { lengthM: length, widthM: width, heightM: height, source: "maker", appliesToGroup: true };
@@ -2307,14 +2069,14 @@
       row.lengthM = length; row.widthM = width; row.heightM = height; row.dimensionSource = "maker";
     }
     renderStage1();
-    showToast("Dimensions added by the Maker. Original document values remain unchanged.");
+    showToast("Sizes added. The packing list stays unchanged.");
   }
 
   var INCOTERM_CODES = ["EXW", "FCA", "FOB", "CFR", "CIF", "CPT", "CIP", "DAP", "DPU", "DDP"];
   function openInvoiceFieldEditor(field, button) {
     var def = FIELD_DEFS[field];
     var row = button.closest(".s1-value-row, .s2-inv-row");
-    var cell = row && row.querySelector(".s1-field-value, .s2-inv-value");
+    var cell = row && row.querySelector(".s1-field-value");
     if (!def || !cell) return;
     var label = escapeHtml(def.label);
     var input = "";
@@ -2340,10 +2102,15 @@
     } else {
       input = '<input class="s1-inline-input" type="text" data-field-input="main" ' + (def.type === "hsn" ? 'inputmode="numeric" ' : '') + 'placeholder="' + escapeHtml(def.placeholder || "Enter " + def.label.toLowerCase()) + '" aria-label="' + label + '">';
     }
-    cell.innerHTML = '<div class="s1-inline-edit">' + input +
-      '<div class="s1-inline-edit-actions"><button type="button" class="btn pri mini" data-save-field="' + field + '">Save</button>' +
-      '<button type="button" class="btn sec mini" data-cancel-field>Cancel</button></div>' +
-      '<small class="s1-muted">Saved as added by the Maker. The document stays unchanged.</small></div>';
+    var has = !!(isRead(DOCS[def.doc]) && DOCS[def.doc].data[def.doc === "inv" ? "fields" : def.key] && (def.doc === "pl" || DOCS.inv.data.fields[def.key]));
+    if (has && row.classList.contains("vr")) row.classList.add("editing");
+    cell.innerHTML = '<div class="s1-inline-edit"><b class="ed-l">' + (has ? "Correct " : "Add ") + escapeHtml(def.label.charAt(0) === "H" || def.label === "Incoterm" ? def.label : def.label.toLowerCase()) + '</b>' + input +
+      '<div class="s1-inline-edit-actions"><button type="button" class="btn sec b44" data-save-field="' + field + '">' + (has ? "Save change" : "Save value") + '</button>' +
+      '<button type="button" class="lk" data-cancel-field>Cancel</button></div>' +
+      '<small class="s1-muted">' + (has ? "We keep what the document says next to your change. The Checker sees both." : "It is marked as added by you. The Checker sees it.") + '</small></div>';
+    var s2 = !!row.closest("#stage2");
+    $(s2 ? "#s2Hint" : "#hint").textContent = "Save or cancel your change to continue.";
+    $(s2 ? "#continue-stage3" : "#go").disabled = true;
     prefillFieldEditor(cell, def);
     var control = cell.querySelector("[data-field-input]");
     if (control) { control.focus(); if (control.select && control.type !== "number") { try { control.select(); } catch (e) {} } }
@@ -2356,13 +2123,13 @@
     if (def.doc === "inv") {
       var f = (doc.data.fields || {});
       var cur = f[def.key];
-      if (!cur || cur.source !== "maker") return;
+      if (!cur || !cur.value) return;
       if (def.type === "money") { set("currency", cur.currency); set("main", cur.number); }
-      else if (def.type === "incoterm") { set("main", cur.value); if (f.namedPlace && f.namedPlace.source === "maker") set("place", f.namedPlace.value); }
+      else if (def.type === "incoterm") { set("main", cur.value); if (f.namedPlace) set("place", f.namedPlace.value); }
       else set("main", cur.value);
     } else {
       var d = doc.data, v = d[def.key];
-      if (!v || v.source !== "maker") return;
+      if (!v) return;
       if (def.type === "weight") { set("main", v.number); set("unit", "kg"); }
       else set("main", v.number);
     }
@@ -2378,13 +2145,14 @@
 
   function saveInvoiceField(field, button) {
     var def = FIELD_DEFS[field];
-    var row = button.closest(".s1-value-row, .s2-inv-row");
+    var row = button.closest(".s1-value-row");
     if (!def || !row) return;
     var doc = DOCS[def.doc];
     if (!isRead(doc)) return;
     function ctl(name) { var c = row.querySelector('[data-field-input="' + name + '"]'); return c ? String(c.value || "").trim() : ""; }
     var main = ctl("main");
     if (!main) { showToast("Enter a value or cancel the update."); return; }
+    var before = def.doc === "inv" ? (doc.data.fields || {})[def.key] : doc.data[def.key], oldPlace = def.type === "incoterm" && (doc.data.fields || {}).namedPlace;
     if (def.doc === "inv") {
       var f = doc.data.fields = doc.data.fields || {};
       var maker = function (value, extra) { var o = { value: value, source: "maker", page: null }; Object.keys(extra || {}).forEach(function (k) { o[k] = extra[k]; }); return o; };
@@ -2422,20 +2190,20 @@
         d.volume = { value: fmt(n, 2) + " CBM", number: n, source: "maker", page: null };
       }
     }
+    // Keep what the document says next to the change.
+    var after = def.doc === "inv" ? doc.data.fields[def.key] : doc.data[def.key];
+    if (before && before.value) after.orig = before.orig || (before.source === "maker" ? null : { value: before.value + (oldPlace && oldPlace.value ? " " + oldPlace.value : ""), page: before.page, row: before.row, sheet: before.sheet });
+    if (def.doc === "pl") s1.totalsChoice = {};
     refreshFieldCounts();
     renderStage1();
     if (!$("#stage2").hidden) renderStage2();
-    showToast("Saved as added by the Maker.");
+    showToast(before && before.value ? "Saved. The Checker sees both values." : "Saved.");
   }
 
   document.addEventListener("click", function (event) {
     var target = event.target;
     var pick = target.closest("[data-pick]");
-    var remove = target.closest("[data-remove]");
-    var askRemove = target.closest("[data-ask-remove]");
-    var keepFile = target.closest("[data-keep]");
     var source = target.closest("[data-source]");
-    var sheet = target.closest("[data-sheet]");
     var view = target.closest("[data-open-view]");
     var context = target.closest("[data-context]");
     var site = target.closest("[data-site]");
@@ -2457,12 +2225,21 @@
     if (saveField) saveInvoiceField(saveField.dataset.saveField, saveField);
     if (cancelField) { renderStage1(); if (!$("#stage2").hidden) renderStage2(); }
     if (pick) $("#f-" + pick.dataset.pick).click();
-    if (askRemove) { removeAsk[askRemove.dataset.askRemove] = true; renderStage1(); var again = document.querySelector('[data-keep="' + askRemove.dataset.askRemove + '"]'); if (again) again.focus(); }
-    if (keepFile) { delete removeAsk[keepFile.dataset.keep]; renderStage1(); }
-    if (remove) { delete removeAsk[remove.dataset.remove]; removeFile(remove.dataset.remove); }
     if (source) showSource(source.dataset.source, source.dataset.page || 1);
-    if (view) { s1.screen = view.dataset.openView; renderStage1(); }
-    if (sheet) { prepareWorkbookMapping(s1.workbook.SheetNames[Number(sheet.dataset.sheet)]); renderStage1(); }
+    if (view) { s1.screen = view.dataset.openView; renderStage1(); window.scrollTo({ top: 0, behavior: "auto" }); }
+    var hit = target.closest("[data-s1-sample],[data-inc-use],[data-inc-keep],[data-pk-edit],[data-pk-fix],[data-pk-save],[data-pk-cancel]");
+    if (hit) {
+      var h = hit.dataset;
+      if (h.s1Sample) { loadStage1Sample(h.s1Sample); window.scrollTo({ top: 0, behavior: "auto" }); }
+      else if (h.incUse) { var ff = DOCS.inv.data.fields, o = ff.incoterm; ff.incoterm = { value: h.incUse, source: "maker", page: null, orig: { value: o.value + (ff.namedPlace && ff.namedPlace.value ? " " + ff.namedPlace.value : ""), page: o.page } }; renderStage1(); if (!$("#stage2").hidden) renderStage2(); }
+      else if (h.incKeep) { DOCS.inv.data.fields.incoterm.kept = true; renderStage1(); if (!$("#stage2").hidden) renderStage2(); }
+      else if (h.pkSave) savePackage(Number(h.pkSave));
+      else if (h.pkCancel != null) { s1.editPkg = null; renderStage1(); }
+      else { s1.editPkg = Number(h.pkEdit || h.pkFix); s1.screen = "packages"; renderStage1(); var first = document.querySelector("[data-pkg-edit] input"); if (first) { first.scrollIntoView({ block: "center" }); first.focus(); } }
+    }
+    if (target.closest("#s1UseSheet") && s1.sheetPick) useSheet(Number(s1.sheetPick));
+    if (target.closest("#s1ChangeSheet")) { s1.changeSheet = true; renderStage1(); $("#s1Sheet").focus(); }
+    if (target.closest("#s1SheetCancel")) { s1.changeSheet = false; renderStage1(); }
     if (context) { stage2State.tradeContext = context.dataset.context; stage2State.tradeContextConfirmed = true; stage2State.tradeManual = true; stage2State.tradeOpen = false; renderStage2(); }
     if (target.closest("#s2TradeChange")) { stage2State.tradeOpen = !stage2State.tradeOpen; renderStage2(); }
     if (target.closest("#s2CompareBtn")) {
@@ -2471,7 +2248,6 @@
     }
     if (site) { stage2State.inspectionSite = site.dataset.site; renderStage2(); }
     if (movement) { stage2State.movementType = movement.dataset.movement; renderStage2(); }
-    if (target.id === "s1Back") goBack();
     if (target.id === "close-source") $("#sourceDialog").close();
   });
 
@@ -2479,7 +2255,7 @@
     var target = event.target;
     if (target.id === "f-inv" || target.id === "f-pl") {
       var key = target.id === "f-inv" ? "inv" : "pl";
-      var file = target.files && target.files[0]; if (file) handleUpload(key, file); target.value = "";
+      if (target.files && target.files.length) addFiles(target.files, key); target.value = "";
     }
     if (target.hasAttribute("data-map-field")) {
       var i = Number(target.dataset.mapField), m = s1.mapping[i];
@@ -2492,7 +2268,7 @@
     if (target.hasAttribute("data-map-unit")) {
       var j = Number(target.dataset.mapUnit); if (s1.mapping[j]) { s1.mapping[j].unit = target.value; s1.mapping[j].suggested = false; renderStage1(); }
     }
-    if (target.id === "s1ReviewTotals") { s1.reviewAcknowledged = target.checked; renderStage1(); }
+    if (target.id === "s1Sheet") { s1.sheetPick = target.value; renderStage1(); $("#s1Sheet").focus(); }
   });
 
   document.addEventListener("input", function (event) {
@@ -2514,9 +2290,7 @@
   $("#go").addEventListener("click", function () {
     if ($("#go").disabled) return;
     var action = $("#go").dataset.action;
-    if (action === "mapping") {
-      openMappingOrRead(); return;
-    } else if (action === "confirm-mapping") {
+    if (action === "confirm-mapping") {
       if (!mappingValid()) return;
       applyWorkbookRows();
       return;
@@ -2528,190 +2302,150 @@
       setStage(2); return;
     }
     renderStage1();
+    window.scrollTo({ top: 0, behavior: "auto" });
   });
   $("#s1Back").addEventListener("click", goBack);
   $("#back-stage1").addEventListener("click", function () { setStage(1); });
   $("#continue-stage3").addEventListener("click", function () { if (!$("#continue-stage3").disabled) setStage(3); });
-  $("#draft").addEventListener("click", function () { showToast("Draft saving is not connected in this prototype yet."); });
+  ["#draft", "#s2Draft"].forEach(function (id) { $(id).addEventListener("click", function () { showToast("Draft saving is not connected in this prototype yet."); }); });
 
-  /* ===== Stage 3 · Planning documents (standalone, sample data) ===== */
-  var S3_ICON = {
-    doc: '<svg class="s3-svg" viewBox="0 -960 960 960" aria-hidden="true"><path d="M319-250h322v-60H319v60Zm0-170h322v-60H319v60ZM220-80q-24 0-42-18t-18-42v-680q0-24 18-42t42-18h361l219 219v521q0 24-18 42t-42 18H220Zm331-554v-186H220v680h520v-494H551ZM220-820v186-186 680-680Z"/></svg>',
-    upfile: '<svg class="s3-svg" viewBox="0 -960 960 960" aria-hidden="true"><path d="M452-202h60v-201l82 82 42-42-156-152-154 154 42 42 84-84v201ZM220-80q-24 0-42-18t-18-42v-680q0-24 18-42t42-18h361l219 219v521q0 24-18 42t-42 18H220Zm331-554v-186H220v680h520v-494H551ZM220-820v186-186 680-680Z"/></svg>'
-  };
+  /* ===== Stage 3 · Planning documents (standalone, sample values) ===== */
+  // v: value label, value, page. A value in [ ] still needs a real sample. An empty value is shown as "Not given".
   var S3_DOCS = [
-    { key: "oem", name: "OEM drawing", purpose: "Gives the cargo centre of gravity.", short: "OEM drawing", required: true, match: /oem|drawing|outline/i },
-    { key: "survey", name: "Route survey", purpose: "The main route document.", short: "route survey", required: true, match: /route|survey/i },
-    { key: "stowage", name: "Stowage / loading plan", purpose: "How the cargo is placed and loaded.", short: "stowage plan", required: true, match: /stow|loading/i },
-    { key: "lashing", name: "Lashing / securing plan", purpose: "How the cargo is tied down.", short: "lashing plan", required: true, match: /lash|secur/i },
-    { key: "permit", name: "MoRTH permit", purpose: "Government approval to move this load. Needed before the route check.", short: "permit", required: true, match: /permit|morth/i }
+    { key: "oem", name: "OEM drawing", purpose: "Gives the cargo centre of gravity.", short: "OEM drawing", match: /oem|drawing|outline/i, file: "OEM-drawing.pdf", line: "7.2 m length · CG marked", src: "OEM drawing p.1",
+      v: [["Cargo length", "7.2 m", 1], ["Cargo width", "3.4 m", 1], ["Cargo height", "3.9 m", 1], ["Cargo weight", "62,000 kg", 1], ["CG height", "1.85 m", 1]] },
+    { key: "survey", name: "Route survey", purpose: "The main route document.", short: "route survey", match: /route|survey/i, file: "Route-survey.pdf", line: "Princess Dock to Ranebennur · obstructions and bridges listed", src: "Route survey p.1 to 24",
+      v: [["Route", "Princess Dock to Ranebennur", 1], ["Route length", "[km]", 1], ["Overhead line", "Wire lifting arranged by the transporter", 9], ["Bridge span", "[m]", 12]] },
+    { key: "stowage", name: "Stowage / loading plan", purpose: "How the cargo is placed and loaded.", short: "stowage plan", match: /stow|loading/i, file: "Stowage-plan.pdf", line: "6+3+3 modular trailer arrangement", src: "Stowage plan p.2",
+      v: [["Trailer arrangement", "6+3+3 modular", 2], ["Trailer", "Goldhofer THP/SL", 2], ["Trailer weight", "26 t", 2], ["Cargo weight", "62,000 kg", 2], ["Wheel seated in saddle", "Required", 5]] },
+    { key: "lashing", name: "Lashing / securing plan", purpose: "How the cargo is tied down.", short: "lashing plan", match: /lash|secur/i, file: "Lashing-plan.pdf", line: "Lashing points and stoppers listed · CG height not given", src: "Lashing plan p.2",
+      v: [["Lashing points", "Front and rear chain points", 2], ["Cargo width", "3.2 m", 2], ["Trailer weight", "26.4 t", 2], ["CG height", "", 2]] },
+    { key: "permit", name: "MoRTH permit", purpose: "Government approval to move this load. Needed before the route check.", short: "MoRTH permit", match: /permit|morth/i, file: "MoRTH-permit.pdf", line: "2026/HT5/20271 · permitted height 5.48 m · conditions C-03, C-07, C-11", src: "Permit p.1 to 2",
+      v: [["Permit number", "2026/HT5/20271", 1], ["Valid until", "[date]", 1], ["National highway route", "[route and km]", 1], ["Permitted height", "5.48 m", 1], ["Vehicle on the permit", "MH46H1063", 1], ["Conditions", "C-03, C-07, C-11", 2]] }
   ];
-  var s3State = {};
-  var s3PickKey = "all";
+  var S3_SAMPLES = [["all", "All five read"], ["nocg", "CG not marked"], ["fail", "One could not be read"], ["missing", "Two missing"]];
+  var s3State = {}, s3PickKey = "all", s3Sample = null;
 
   function s3Doc(key) { return S3_DOCS.filter(function (d) { return d.key === key; })[0]; }
   function s3Any() { return S3_DOCS.some(function (d) { return s3State[d.key]; }); }
-
-  function s3Slot(file) {
-    var hit = S3_DOCS.filter(function (d) { return d.match.test(file.name); })[0];
-    return hit ? hit.key : null;
-  }
-
-  function s3ClearSlot(key) {
-    var cur = s3State[key];
-    if (cur && cur.url) URL.revokeObjectURL(cur.url);
-    delete s3State[key];
-  }
+  function s3Refresh() { if (!$("#stage4").hidden) renderStage4(); else renderStage3(); }
+  function s3Slot(file) { var hit = S3_DOCS.filter(function (d) { return d.match.test(file.name); })[0]; return hit ? hit.key : null; }
 
   function s3ReadFile(key, file) {
-    s3ClearSlot(key);
-    var token = Date.now() + Math.random();
-    var entry = { status: "reading", name: file.name, url: URL.createObjectURL(file), text: "", note: "", token: token };
-    s3State[key] = entry;
-    renderStage3();
+    var entry = { status: "reading", name: file.name, url: URL.createObjectURL(file), text: "" };
+    s3State[key] = entry; s3Sample = null;
+    s3Refresh();
     file.arrayBuffer().then(function (buf) {
       var head = String.fromCharCode.apply(null, new Uint8Array(buf.slice(0, 5)));
       if (head !== "%PDF-") throw new Error("not-pdf");
       var lib = window.pdfjsLib;
-      if (!lib || !lib.getDocument) return { text: "", viaName: true };
+      if (!lib || !lib.getDocument) return { text: "" };
       try { lib.GlobalWorkerOptions.workerSrc = lib.GlobalWorkerOptions.workerSrc || "https://cdn.jsdelivr.net/npm/pdfjs-dist@3.11.174/build/pdf.worker.min.js"; } catch (e) {}
       return lib.getDocument({ data: new Uint8Array(buf) }).promise.then(function (pdf) {
-        return pdf.getPage(1).then(function (page) { return page.getTextContent(); }).then(function (tc) {
-          return { text: tc.items.map(function (i) { return i.str; }).join(" ") };
-        });
-      }).catch(function () { return { text: "", viaName: true }; });
+        return pdf.getPage(1).then(function (page) { return page.getTextContent(); }).then(function (tc) { return { text: tc.items.map(function (i) { return i.str; }).join(" ") }; });
+      });
     }).then(function (res) {
       if (s3State[key] !== entry) return;
       entry.text = res.text || "";
-      var noCg = false;
-      if (key === "oem") {
-        noCg = entry.text ? !/(CG|centre of gravity|center of gravity)[^0-9]{0,60}\d+(\.\d+)?\s*m/i.test(entry.text) : /no[-_ ]?cg/i.test(file.name);
-      }
-      if (noCg) { entry.status = "warn"; entry.note = "No centre of gravity is marked. The combined height stays at Cannot assess until it is."; }
-      else entry.status = "read";
-      renderStage3();
+      entry.status = "read";
+      if (key === "oem") entry.noCg = entry.text ? !/(CG|centre of gravity|center of gravity)[^0-9]{0,60}\d+(\.\d+)?\s*m/i.test(entry.text) : /no[-_ ]?cg/i.test(file.name);
+      if (key === "oem" && entry.noCg && !$("#stage4").hidden) showToast("The drawing is added, but no CG is marked on it. The Hold stays on.");
+      s3Refresh();
     }).catch(function () {
       if (s3State[key] !== entry) return;
-      entry.status = "fail"; entry.note = "We could not read this file. Upload a clear PDF copy.";
-      renderStage3();
+      entry.status = "fail"; s3Refresh();
     });
   }
-
   function s3AddFiles(files, targetKey) {
     var list = Array.prototype.slice.call(files || []);
     if (!list.length) return;
-    if (targetKey && targetKey !== "all") { s3ReadFile(targetKey, list[0]); return; }
+    if (targetKey && targetKey !== "all" && list.length === 1) { s3ReadFile(targetKey, list[0]); return; }
     var skipped = [];
-    list.forEach(function (f) {
-      var k = s3Slot(f);
-      if (k) s3ReadFile(k, f); else skipped.push(f.name);
-    });
-    if (skipped.length) showToast("We could not tell which document " + skipped.join(", ") + " is. Use Upload on the right row.");
+    list.forEach(function (f) { var k = s3Slot(f); if (k) s3ReadFile(k, f); else skipped.push(f.name); });
+    if (skipped.length) { showToast("We could not tell which document " + skipped.join(", ") + " is. Use Upload on the right row."); if (!s3Any()) { s3Sample = "rows"; renderStage3(); } }
   }
-
-  function s3Pill(d, e) {
-    if (!e) return d.required ? ["none", "Not added"] : ["none", "Optional"];
-    if (e.status === "reading") return ["reading", "Reading"];
-    if (e.status === "fail") return ["fail", "Could not read"];
-    if (e.status === "warn") return ["warn", "No CG marked"];
-    return ["read", "Read"];
+  function s3Remove(key) {
+    var keep = s3State[key];
+    delete s3State[key]; s3Sample = "rows"; renderStage3();
+    showUndo(s3Doc(key).name + " removed", function () { if (!s3State[key]) { s3State[key] = keep; renderStage3(); } });
   }
+  function s3Pick(key) { s3PickKey = key; var inp = $("#s3File"); inp.multiple = key === "all"; inp.value = ""; inp.click(); }
+  MENU.s3 = { replace: s3Pick, remove: s3Remove };
 
+  function s3Values(d) {
+    var e = s3State[d.key];
+    return d.v.map(function (v) { return { l: v[0], v: d.key === "oem" && e && e.noCg && v[0] === "CG height" ? "" : v[1], p: v[2] }; });
+  }
+  function s3Check(key, readOnly, on) {
+    var d = s3Doc(key), e = s3State[key];
+    if (!e || e.status !== "read") { showToast("The " + d.short + " is not added."); return; }
+    var vals = s3Values(d), hit = vals.filter(function (v) { return v.l === on; })[0];
+    openCheck({ title: (readOnly ? "" : "Check the ") + (readOnly ? d.name : d.short), paper: d.name.toUpperCase(), file: { name: e.name, url: e.sample ? "" : e.url }, values: vals, on: hit ? hit.l : null, page: hit ? hit.p : null, readOnly: readOnly,
+      confirm: function () { e.confirmed = true; s3Refresh(); showToast(d.name + " values confirmed."); }, replace: function () { s3Pick(key); } });
+  }
   function s3Row(d) {
-    var e = s3State[d.key], p = s3Pill(d, e), second = d.purpose, third = "";
-    if (e && e.status === "reading") third = "Reading " + e.name;
-    else if (e && (e.status === "read" || e.status === "warn")) third = e.name + " · Page 1";
-    if (e && (e.status === "fail" || e.status === "warn")) second = e.note;
-    var actions = "";
-    if (!e) actions = '<button type="button" class="btn sec s3-up" data-s3-pick="' + d.key + '">' + S3_ICON.upfile + 'Upload</button>';
-    else if (e.status === "reading") actions = "";
-    else {
-      if (e.status !== "fail") actions += upIconBtn("view", "View " + d.short, 'data-s3-view="' + d.key + '"');
-      actions += upIconBtn("swap", "Replace " + d.short, 'data-s3-pick="' + d.key + '"');
-      actions += upIconBtn("trash", "Remove " + d.short, 'data-s3-remove="' + d.key + '"', "danger");
-    }
-    return '<div class="s3-row' + (e ? " has-" + e.status : "") + '" data-s3="' + d.key + '">' +
-      '<span class="s3-ico">' + S3_ICON.doc + '</span>' +
-      '<div class="s3-text"><b>' + escapeHtml(d.name) + '</b><span class="' + (e && (e.status === "fail" || e.status === "warn") ? "s3-note " + e.status : "") + '">' + escapeHtml(second) + '</span>' + (third ? '<small>' + escapeHtml(third) + '</small>' : "") + '</div>' +
-      '<span class="s3-pill ' + p[0] + '"><i></i>' + p[1] + '</span>' +
-      '<div class="s3-actions">' + actions + '</div></div>';
+    var e = s3State[d.key], o = { id: d.key, name: d.name, drop: 'data-s3="' + d.key + '"' };
+    if (!e) { o.values = d.purpose; o.muted = true; o.source = "No file added"; o.status = ["none", "Not added"]; o.action = secBtn("Upload", 'data-s3-pick="' + d.key + '" aria-label="Upload ' + d.short + '"', "upfile"); return docRow(o); }
+    if (e.status === "reading") { o.values = d.purpose; o.muted = true; o.source = "Reading " + e.name; o.status = ["info", "Reading"]; return docRow(o); }
+    o.menu = "s3:" + d.key;
+    if (e.status === "fail") { o.values = "We could not read this file. Add a clearer PDF copy."; o.muted = true; o.source = e.name; o.status = ["bad", "Could not read"]; o.action = linkBtn("Replace", 'data-s3-pick="' + d.key + '"', "Replace " + d.short); return docRow(o); }
+    o.values = d.key === "oem" && e.noCg ? "7.2 m length · CG not marked. Ask the OEM for a drawing that shows it." : d.line;
+    o.source = e.sample ? d.src : e.name;
+    o.status = d.key === "oem" && e.noCg ? ["warn", "CG not marked"] : (d.key === "survey" ? ["warn", "2 to check in 4A"] : (d.key === "lashing" ? ["warn", "1 value missing"] : (e.confirmed ? ["ok", "Confirmed"] : ["none", "Read · confirm"])));
+    var view = e.confirmed || d.key === "survey";
+    o.action = linkBtn(view ? "View" : "Check values", (view ? "data-s3-view" : "data-s3-check") + '="' + d.key + '"', (view ? "View " : "Check values in ") + d.short);
+    return docRow(o);
   }
-
   function s3Status() {
-    var missing = [], failed = false, reading = false, warn = false;
-    S3_DOCS.forEach(function (d) {
-      var e = s3State[d.key];
-      if (e && e.status === "reading") reading = true;
-      if (e && e.status === "warn") warn = true;
-      if (d.required) {
-        if (!e) missing.push(d.short);
-        else if (e.status === "fail") failed = true;
-      }
-    });
-    var count = S3_DOCS.filter(function (d) { return s3State[d.key]; }).length;
-    var hint, ok = false;
-    if (!s3Any()) hint = "Add all five documents to continue. The route check opens when the permit is read.";
-    else if (reading) hint = "Reading your documents…";
-    else if (failed) hint = "Replace the file we could not read to continue.";
-    else if (missing.length) hint = "Still needed: " + missing.join(", ") + ".";
-    else {
-      ok = true;
-      if (warn) hint = "You can continue. Combined height stays at Cannot assess until the CG is marked.";
-      else if (count === 5) hint = "All five documents are added. The permit is compared with the route survey next.";
-      else hint = "You can continue.";
-    }
-    return { hint: hint, ok: ok };
+    var missing = [], failed = [], reading = false;
+    S3_DOCS.forEach(function (d) { var e = s3State[d.key]; if (!e) missing.push(d.short); else if (e.status === "reading") reading = true; else if (e.status === "fail") failed.push(d.short); });
+    if (missing.length === 5) return { hint: "Add all five documents to continue." };
+    if (failed.length) return { hint: "Replace the " + joinAnd(failed) + " to continue." };
+    if (missing.length === 1 && !reading) return { hint: "Add the " + missing[0] + " to continue." };
+    if (missing.length) return { hint: "Still needed: " + joinAnd(missing) + "." };
+    if (reading) return { hint: "Reading your documents." };
+    return { ok: true, hint: s3State.oem.noCg ? "You can continue. The Engineering Hold stays until the OEM sends the CG." : "All five are read. Open items carry forward to Stage 4." };
   }
+  function joinAnd(a) { return a.length > 1 ? a.slice(0, -1).join(", ") + " and " + a[a.length - 1] : a[0]; }
 
   function renderStage3() {
-    var body = $("#s3Body");
-    if (!s3Any()) {
-      body.innerHTML = '<div class="s3-empty">' +
-        '<div class="s3-drop" data-s3-drop>' +
-          '<span class="s3-drop-tile">' + S3_ICON.upfile + '</span>' +
-          '<h2>Add your planning documents</h2>' +
-          '<p>Drop all the files here at once. We read each one, put it in the right place and keep its page as the source.</p>' +
-          '<button type="button" class="btn pri s3-upload-btn" data-s3-pick="all">' + S3_ICON.upfile + 'Upload documents</button>' +
-          '<small>or drag the files into this box</small>' +
-        '</div>' +
+    var html;
+    if (!s3Any() && s3Sample !== "rows") {
+      html = '<div class="s3-empty"><div class="s3-drop" data-s3-drop><span class="s3-drop-tile">' + icon("upfile") + '</span><h2>Add your planning documents</h2>' +
+        '<p>Drop all the files here at once. We read each one, put it in the right place and keep its page as the source.</p>' +
+        '<button type="button" class="btn pri b44" data-s3-pick="all">' + icon("upfile") + 'Upload documents</button><small>or drag the files into this box</small></div>' +
         '<aside class="s3-what"><h2>What to add</h2><p>Five documents are needed. The route check opens when the permit is read.</p>' +
-          S3_DOCS.map(function (d) {
-            return '<div class="s3-what-item">' + S3_ICON.doc + '<div><b>' + escapeHtml(d.name) + '</b><span>' + escapeHtml(d.purpose) + '</span></div></div>';
-          }).join("") +
-        '</aside></div>';
+        S3_DOCS.map(function (d) { return '<div class="s3-what-item">' + icon("doc") + '<div><b>' + escapeHtml(d.name) + '</b><span>' + escapeHtml(d.purpose) + '</span></div></div>'; }).join("") + '</aside></div>';
     } else {
-      body.innerHTML = '<section class="s2n-card s3-card">' +
-        '<h2>Five planning documents</h2>' +
-        '<p class="s2n-desc">Standalone move. The route survey and the MoRTH permit are compared on the next screen.</p>' +
-        '<div class="s3-rows">' + S3_DOCS.map(s3Row).join("") + '</div>' +
-        (s3State.permit && s3State.permit.status === "read" ? '<p class="s3-ok"><b>Permit added.</b> The route check compares the permit with the route survey. The e-way bill vehicle is compared at handoff.</p>' : "") +
-        '<p class="s3-foot">Each document keeps its page as the source. Nothing here is approved yet. Sample data in this prototype.</p>' +
-        '</section>' +
-        '<section class="s2n-card s3-later"><h2>Comes later in this move</h2><p class="s2n-desc">Shown so you know it is expected. It is not linked or compared to anything yet.</p>' +
-        '<div class="s3-later-row"><div><b>Crane, puller and trailer papers</b><span>Registration, fitness, insurance, load chart and operator licence.</span></div><em>Next step, 4B</em></div>' +
-        '<div class="s3-later-row"><div><b>E-way bill, LR and challan</b><span>Compared with the permit vehicle once they are uploaded.</span></div><em>At handoff</em></div></section>';
+      var all = S3_DOCS.map(function (d) { return s3State[d.key]; }).filter(Boolean), real = all.some(function (e) { return !e.sample; });
+      html = '<section class="s2n-card doc-card"><div class="doc-h"><div><h2>Planning documents</h2><p class="s2n-desc">The route survey and the MoRTH permit are compared on the next screen.</p></div><span>' +
+        all.filter(function (e) { return e.status === "read"; }).length + ' of 5 read · ' + all.filter(function (e) { return e.confirmed; }).length + ' confirmed · Sample data</span></div><div class="drs">' + S3_DOCS.map(s3Row).join("") + '</div></section>' +
+        '<section class="s2n-card later"><h2>Comes later in this move</h2><dl><dt>Stage 4B</dt><dd>Crane, puller and trailer papers</dd><dt>Stage 6</dt><dd>E-way bill, LR and challan</dd></dl></section>' +
+        '<p class="pg-note">A value stays “Read” until you confirm it. Nothing here is approved yet.' + (real ? " In this prototype the values are samples. They are not read from your files." : "") + '</p>';
     }
-    var st = s3Status();
-    $("#s3Hint").textContent = st.hint;
-    $("#s3Continue").disabled = !st.ok;
+    $("#s3Body").innerHTML = html + sampleChips("data-s3-sample", S3_SAMPLES);
+    var r = s3Status();
+    $("#s3Hint").textContent = r.hint;
+    $("#s3Continue").disabled = !r.ok;
+  }
+  function loadStage3Sample(kind) {
+    s3State = {}; s3Sample = kind;
+    S3_DOCS.forEach(function (d) {
+      if (kind === "missing" && (d.key === "lashing" || d.key === "permit")) return;
+      s3State[d.key] = { status: kind === "fail" && d.key === "survey" ? "fail" : "read", name: d.file, sample: true, confirmed: d.key === "oem" && (kind === "all" || kind === "fail"), noCg: d.key === "oem" && kind === "nocg" };
+    });
+    renderStage3();
   }
 
   $("#s3Body").addEventListener("click", function (event) {
-    var pick = event.target.closest("[data-s3-pick]"), view = event.target.closest("[data-s3-view]"), rem = event.target.closest("[data-s3-remove]");
-    if (pick) { s3PickKey = pick.dataset.s3Pick; var inp = $("#s3File"); inp.value = ""; inp.click(); return; }
-    if (view) {
-      var e = s3State[view.dataset.s3View], d = s3Doc(view.dataset.s3View);
-      if (!e) return;
-      $("#sourceTitle").textContent = d.name;
-      $("#sourceMeta").textContent = "Page 1 · Sample document. The preview stays in this browser.";
-      $("#sourcePdf").hidden = false; $("#sourcePdf").src = e.url + "#page=1"; $("#sourcePdf").title = d.name + ", page 1";
-      $("#sourceText").textContent = e.text || "No selectable text found.";
-      $("#sourceDialog").showModal();
-      return;
-    }
-    if (rem) { var dd = s3Doc(rem.dataset.s3Remove); s3ClearSlot(rem.dataset.s3Remove); renderStage3(); showToast("Removed " + dd.short + "."); }
+    var t = event.target.closest("[data-s3-pick],[data-s3-view],[data-s3-check],[data-s3-sample]");
+    if (!t) return;
+    if (t.dataset.s3Pick) s3Pick(t.dataset.s3Pick);
+    else if (t.dataset.s3View) s3Check(t.dataset.s3View, true);
+    else if (t.dataset.s3Check) s3Check(t.dataset.s3Check, false);
+    else loadStage3Sample(t.dataset.s3Sample);
   });
-  $("#s3File").addEventListener("change", function (event) { s3AddFiles(event.target.files, s3PickKey); });
+  $("#s3File").addEventListener("change", function (event) { if (event.target.files.length) s3AddFiles(event.target.files, s3PickKey); });
   $("#s3Body").addEventListener("dragover", function (event) { var t = event.target.closest("[data-s3-drop],[data-s3]"); if (t) { event.preventDefault(); t.classList.add("over"); } });
   $("#s3Body").addEventListener("dragleave", function (event) { var t = event.target.closest("[data-s3-drop],[data-s3]"); if (t) t.classList.remove("over"); });
   $("#s3Body").addEventListener("drop", function (event) {
@@ -2735,31 +2469,66 @@
   }
   var S4_STEPS = {
     A: { title: "4A · Route check", sub: "We read the route survey, place its points on the map and compare it with the permit you added.", back: "Back to planning documents", next: "Continue to vehicles and crew" },
-    B: { title: "4B · Vehicles and crew", sub: "Crane, puller, trailer and driver papers in one place. We read them from Vahan, FASTag and Sarathi, or from what you upload.", back: "Back to route check", next: "Continue to weights and sizes" },
-    C: { title: "4C · Weights and sizes", sub: "The values this inspection is checked against. Declared values are accepted as stated. Nothing is measured on site.", back: "Back to vehicles and crew", next: "Continue to inspection" }
-  };
-  var S4_HINT = {
-    A: { differ: "You can continue. The Checker sees both values.", nopermit: "Add the permit in planning documents to continue.", agree: "Nothing here is approved yet." },
-    B: { bad: "You can continue. The Checker sees both items.", empty: "You can add vehicles later. They are needed before the inspection.", clean: "Nothing here is approved yet." },
-    C: { nocg: "You can continue. Combined CG stays Cannot assess.", cg: "Combined CG is calculated later. Nothing here is approved yet." }
+    B: { title: "4B · Vehicles and crew", sub: "Cranes, puller, trailer and crew papers. We check vehicle numbers on Vahan where we can.", back: "Back to route check", next: "Continue to weights and sizes" },
+    C: { title: "4C · Weights and sizes", sub: "Fix what is open first. The values below are what the inspection is checked against.", back: "Back to vehicles and crew", next: "Continue to inspection" }
   };
   var S4_SAMPLES = {
-    A: [["differ", "Bridge differs"], ["agree", "Survey and permit agree"]],
-    B: [["empty", "Nothing added"], ["bad", "Two papers need a person"], ["clean", "All papers valid"]],
-    C: [["nocg", "CG missing"], ["cg", "CG from OEM drawing"]]
+    A: [["differ", "Bridge span differs"], ["agree", "Survey and permit agree"]],
+    B: [["start", "Start"], ["ready", "Numbers read"], ["bad", "Two papers need a person"], ["wait", "Not checked yet"], ["clean", "All papers valid"]],
+    C: [["nocg", "CG missing"], ["cg", "CG on the OEM drawing"]]
   };
-  var s4 = { cur: "A", A: "nopermit", B: "empty", C: "nocg", touched: {}, puller: "MH46H1063", trailer: "MH06AQ7352", crane: "", err: {}, notes: {}, noteOpen: "" };
+  /* 4B places. A vehicle or licence number comes from a document. Typing is only the backup. */
+  var B_VEH = [
+    { key: "puller", name: "Puller", rc: "Puller RC", why: "Shows the puller registration number.", num: "MH46H1063", ph: "MH46H1063" },
+    { key: "trailer", name: "Trailer", rc: "Trailer RC", why: "Shows the trailer registration number.", num: "MH06AQ7352", ph: "MH06AQ7352" },
+    { key: "crane1", name: "Loading crane (P01)", rc: "Loading crane RC (optional)", why: "Only if a crane loads the cargo.", num: "MH04LH3544", ph: "MH04LH3544" },
+    { key: "crane2", name: "Unloading crane (P02)", rc: "Unloading crane RC (optional)", why: "Only if a crane unloads the cargo.", num: "GJ03HE7659", ph: "GJ03HE7659" }
+  ];
+  var B_CREW = [
+    { key: "driver", name: "Driver licence", opt: "Driver licence", why: "Licence of the puller driver.", agree: "Driver agrees to check" },
+    { key: "op1", name: "Loading crane operator", opt: "Loading crane operator (optional)", why: "Licence of the crane operator.", agree: "Operator agrees to check" },
+    { key: "op2", name: "Unloading crane operator", opt: "Unloading crane operator (optional)", why: "Licence of the crane operator.", agree: "Operator agrees to check" }
+  ];
+  var B_DOCS = [
+    { key: "load1", name: "Load chart · loading crane", why: "What the crane can lift at each radius.", got: "Capacity at each radius read", src: "Load chart p.1", v: [["Crane capacity", "[capacity] for 62 t", 1]] },
+    { key: "load2", name: "Load chart · unloading crane", why: "What the crane can lift at each radius.", got: "Capacity at each radius read", src: "Load chart p.1", v: [["Crane capacity", "[capacity] for 62 t", 1]] },
+    { key: "cert1", name: "Operator certificate · loading crane", why: "Shows the operator is trained for this crane.", got: "Validity date read", src: "Certificate p.1", v: [["Valid until", "[date]", 1]] },
+    { key: "cert2", name: "Operator certificate · unloading crane", why: "Shows the operator is trained for this crane.", got: "Validity date read", src: "Certificate p.1", v: [["Valid until", "[date]", 1]] },
+    { key: "config", name: "Trailer configuration", why: "Axle lines, axle loads, saddles, stoppers.", got: "Axle lines and declared axle loads read", src: "Trailer configuration p.1", v: [["Axle lines", "8 lines", 1], ["Declared axle load", "[load]", 1]] }
+  ];
+  var B_ALL = B_VEH.concat(B_CREW, B_DOCS);
+  function bDef(k) { return B_ALL.filter(function (d) { return d.key === k; })[0]; }
+  function isVeh(k) { return B_VEH.some(function (d) { return d.key === k; }); }
+  function isCrew(k) { return B_CREW.some(function (d) { return d.key === k; }); }
+
+  var s4 = { cur: "A", A: "differ", C: "nocg", touched: {}, seen: {}, notes: {}, noteOpen: "", b: {}, checked: false, result: "bad", fixed: {}, typing: null, typed: "", typeErr: "", saddle: "", saddleOpen: false, saddleErr: "", lift: null, grp: {}, pick: null };
 
   function s4Defaults() {
-    // A sample chip is only a preview. When the Stage 3 documents change, go back to what they say.
-    var sig = (s3State.permit ? "p" : "-") + "|" + ((s3State.oem && s3State.oem.status) || "-");
-    if (sig !== s4.sig) { s4.touched = {}; s4.sig = sig; }
-    if (!s4.touched.A) s4.A = s3State.permit ? "differ" : "nopermit";
-    if (!s4.touched.C) { var o = s3State.oem; s4.C = (o && o.status === "read") ? "cg" : "nocg"; }
+    var o = s3State.oem, sig = (s3State.permit ? "p" : "-") + "|" + (o ? o.status + (o.noCg ? "-nocg" : "") : "-");
+    if (sig !== s4.sig) { s4.touched.C = false; s4.sig = sig; }
+    if (!s4.touched.C) s4.C = o && o.status === "read" && !o.noCg ? "cg" : "nocg";
+    // The puller number is on the permit, so it is already there.
+    if (!s4.b.puller && !s4.pullerGone && s3State.permit) s4.b.puller = { num: "MH46H1063", from: "From MoRTH permit p.1", permit: true };
+  }
+  function bItems() {
+    var list = [], b = s4.b, r = s4.result;
+    if (!s4.checked) return list;
+    if (r === "bad" && !s4.fixed.fitness) list.push({ kind: "bad", t: "Puller fitness expired", p: "The puller cannot be used for this move until renewed papers are added.", act: ["Add renewed papers", 'data-b-fix="fitness"'] });
+    if (r === "bad" && b.trailer && !s4.fixed.policy) list.push({ kind: "warn", t: "Trailer insurance not found", p: "Add the policy copy. We read the dates from it.", act: ["Add the policy", 'data-b-fix="policy"'] });
+    if (!b.trailer) list.push({ kind: "warn", t: "Trailer RC not added", p: "We need the trailer number to check its papers.", act: ["Add the trailer RC", 'data-b-pick="trailer"'] });
+    if (r === "wait" && b.trailer) list.push({ kind: "warn", t: "Trailer not checked yet", p: "Vahan did not answer. This does not mean the papers are invalid.", act: ["Check again", 'data-b-again="1"'] });
+    B_CREW.forEach(function (c) {
+      var e = b[c.key], who = c.key === "driver" ? "driver" : "operator";
+      if (e && !e.consent) list.push({ kind: "warn", t: (c.key === "driver" ? "Driver licence" : c.name + " licence") + " not checked", p: "We need the " + who + " to agree before we check Sarathi.", act: ["Record consent", 'data-b-consent="' + c.key + '"'] });
+      else if (!e && c.key === "driver") list.push({ kind: "warn", t: "Driver licence not added", p: "Add the licence so we can check it on Sarathi, if the driver agrees.", act: ["Add the licence", 'data-b-pick="driver"'] });
+    });
+    return list;
   }
   function s4Tone(step) {
-    var v = s4[step];
-    return { differ: "warn", nopermit: "none", agree: "ok", bad: "warn", empty: "none", clean: "ok", nocg: "bad", cg: "warn" }[v];
+    if (step !== s4.cur && !s4.seen[step]) return "none";
+    if (step === "A") return s4.A === "differ" ? "warn" : "ok";
+    if (step === "B") return !s4.checked ? "none" : (bItems().length ? "warn" : "ok");
+    return s4.C === "nocg" ? "bad" : (cOpen().length ? "warn" : "ok");
   }
   function s4St(kind, label) { return '<span class="s4-st ' + kind + '"><i></i>' + escapeHtml(label) + '</span>'; }
   function s4Li(name, detail, kind, label) {
@@ -2767,178 +2536,221 @@
   }
   function s4Sec(title, sub) { return '<div class="s4-sec-h"><h2>' + escapeHtml(title) + '</h2>' + (sub ? '<p>' + escapeHtml(sub) + '</p>' : "") + '</div>'; }
   function s4Block(title, sub, rowsHtml) { return '<section class="s4-block">' + s4Sec(title, sub) + '<div class="s4-list">' + rowsHtml + '</div></section>'; }
-
   function s4Band(kind, title, text, action) {
-    var ic = kind === "ok" ? "ok" : (kind === "bad" ? "bad" : "warn");
-    return '<div class="s4-band ' + kind + '"><div class="s4-band-h">' + s4Icon(ic, 18) + '<b>' + escapeHtml(title) + '</b></div>' +
-      (text ? '<p>' + escapeHtml(text) + '</p>' : "") + (action || "") + '</div>';
+    return '<div class="s4-band ' + kind + '"><div class="s4-band-h">' + s4Icon(kind, 18) + '<b>' + escapeHtml(title) + '</b></div>' + (text ? '<p>' + escapeHtml(text) + '</p>' : "") + (action || "") + '</div>';
   }
-  function s4NoteBand(key, kind, title, text) {
-    var saved = s4.notes[key], open = s4.noteOpen === key, body;
-    if (open) {
-      body = '<label class="s4-note-l" for="s4n-' + key + '">Note for the Checker</label>' +
-        '<textarea id="s4n-' + key + '" class="s4-note" rows="3" placeholder="Say what you know about this difference.">' + escapeHtml(saved || "") + '</textarea>' +
-        '<div class="s4-band-act"><button type="button" class="btn pri s4-small" data-s4-save="' + key + '">Save note</button><button type="button" class="btn sec s4-small" data-s4-cancel="1">Cancel</button></div>';
-    } else if (saved) {
-      body = '<p class="s4-saved"><b>Note saved for the Checker.</b> ' + escapeHtml(saved) + '</p><div class="s4-band-act"><button type="button" class="btn sec s4-small" data-s4-note="' + key + '">Edit note</button></div>';
-    } else {
-      body = '<div class="s4-band-act"><button type="button" class="btn sec s4-small" data-s4-note="' + key + '">Add a note for the Checker</button></div>';
-    }
-    return s4Band(kind, title, text, body);
+  function noteBox(key) {
+    var saved = s4.notes[key];
+    if (s4.noteOpen === key) return '<div class="note-box"><label for="s4n-' + key + '">Note for the Checker</label><textarea id="s4n-' + key + '" class="s4-note" rows="3" placeholder="Say what you know about this difference.">' + escapeHtml(saved || "") + '</textarea><div class="vr-btns">' + secBtn("Save note", 'data-s4-save="' + key + '"') + linkBtn("Cancel", 'data-s4-cancel="1"') + '</div></div>';
+    return saved ? '<p class="s4-saved"><b>Your note:</b> ' + escapeHtml(saved) + '</p>' : "";
   }
-  function s4Act(label, attr) { return '<div class="s4-band-act"><button type="button" class="btn sec s4-small" ' + attr + '>' + escapeHtml(label) + '</button></div>'; }
+  function noteBtn(key) { return s4.noteOpen === key ? "" : secBtn(s4.notes[key] ? "Edit note" : "Add a note for the Checker", 'data-s4-note="' + key + '"'); }
 
   function s4Tabs() {
-    var h = '<div class="s4-seg" role="tablist" aria-label="Stage 4 steps">';
-    [["A", "Route check"], ["B", "Vehicles and crew"], ["C", "Weights and sizes"]].forEach(function (t) {
-      var tone = s4Tone(t[0]), ic = tone === "none" ? "" : s4Icon(tone, 16);
-      h += '<button type="button" role="tab" class="s4-tab" aria-selected="' + (s4.cur === t[0]) + '" data-s4-tab="' + t[0] + '">' + t[1] + ic + '</button>';
-    });
-    h += '<span class="s4-tab dis" role="tab" aria-disabled="true" aria-selected="false">Tendered only<small>Not used</small></span></div>';
-    return h;
-  }
-
-  function s4Samples() {
-    var step = s4.cur;
-    return '<div class="s4-sample"><span>Sample data. Preview a state:</span>' + S4_SAMPLES[step].map(function (o) {
-      return '<button type="button" data-s4-sample="' + o[0] + '" aria-pressed="' + (s4[step] === o[0]) + '">' + escapeHtml(o[1]) + '</button>';
+    return '<div class="s4-seg" role="tablist" aria-label="Stage 4 steps">' + [["A", "Route check"], ["B", "Vehicles and crew"], ["C", "Weights and sizes"]].map(function (t) {
+      var tone = s4Tone(t[0]);
+      return '<button type="button" role="tab" class="s4-tab" aria-selected="' + (s4.cur === t[0]) + '" data-s4-tab="' + t[0] + '">' + t[1] + (tone === "none" ? "" : s4Icon(tone, 16) + '<span class="s2-visually-hidden">' + { ok: "Nothing open", warn: "Has open items", bad: "On hold" }[tone] + '</span>') + '</button>';
     }).join("") + '</div>';
   }
 
   function s4ViewA() {
-    var v = s4.A, left, right, nm = s4Names();
-    var kpis = '<div class="s4-kpis"><div><b>312 km</b><span>Distance · survey</span></div><div><b>5.6 m</b><span>Lowest clearance · survey</span></div><div><b>Whole route</b><span>Overhead lines · lift needed</span></div><div><b>3</b><span>Toll plazas · FASTag</span></div></div>';
-    var rows, sub;
-    if (v === "nopermit") {
-      sub = "The permit is needed first. Add it in planning documents.";
-      rows = s4Li("Route survey", nm.start + " to " + nm.end + " · p.4", "ok", "Read") +
-        s4Li("MoRTH permit", "Needed before this check.", "none", "Not added");
-    } else {
-      var same = v === "agree";
-      sub = same ? "Added in planning documents, so we compared it with the survey. 2 match · 1 checked at inspection · 1 for the owner to confirm." : "Added in planning documents, so we compared it with the survey. 1 matches · 1 differs · 1 checked at inspection · 1 for the owner to confirm.";
-      rows = s4Li("Height", "Permit allows 5.48 m (p.1) · loaded height is measured at the inspection", "neutral", "Checked at inspection") +
-        s4Li("Route length", "Permit covers the national highway only: 296 km (p.1) · survey 312 km (p.4). The rest is not national highway.", "ok", "Explained") +
-        s4Li("Overhead lines", "Survey says shutdown or lift needed, km 190 to 205 (p.4)", "warn", "Owner to confirm") +
-        (same ? s4Li("Bridges", "Within the permit conditions · permit p.1, survey p.12", "ok", "Matches")
-              : s4Li("Bridges", "Permit allows spans under 50 m (p.1) · survey lists a 64 m bridge (p.12)", "bad", "Differs · see both"));
-    }
-    var permitBtn = v === "nopermit" ? s4Act("Add the permit", 'data-s4-goto="3"') : "";
-    left = kpis + '<section class="s4-block">' + s4Sec("Route survey and permit", sub) + '<div class="s4-list">' + rows + '</div>' + permitBtn + '</section>' +
+    var differ = s4.A === "differ", start = s4Names().start;
+    var left = '<section class="s4-block">' + s4Sec("Route survey and permit", differ ? "1 differs · 1 explained · 1 checked at inspection · 1 for the owner to confirm" : "1 matches · 1 explained · 1 checked at inspection · 1 for the owner to confirm") + '<div class="s4-list">' +
+      s4Li("Height", "Permit allows 5.48 m (p.1) · loaded height is measured at the inspection", "neutral", "Checked at inspection") +
+      s4Li("Route length", "Permit covers the national highway only: [km] · survey [km]. The rest is not national highway.", "ok", "Explained") +
+      s4Li("Overhead line", "Wire lifting arranged by the transporter · route survey p.9", "warn", "Owner to confirm") +
+      (differ ? s4Li("Bridges", "Permit C-07 allows a span of [m] · survey p.12 lists [m]", "warn", "Differs · see both") : s4Li("Bridges", "Within permit condition C-07 · survey p.12", "ok", "Matches")) + '</div></section>' +
       '<section class="s4-block">' + s4Sec("Route map", s4Points().custom ? "Start and destination are the addresses you picked in Stage 2." : "Sample route. Pick the start and destination in Stage 2 to show them here.") +
-      '<div class="s4-map" id="s4MapHost" role="img" aria-label="Sample route map"><svg viewBox="0 0 500 200" preserveAspectRatio="none" aria-hidden="true"><path d="M30 160 C120 150 150 60 250 90 S400 40 470 36" fill="none" stroke="#1026e5" stroke-width="3" stroke-linecap="round" stroke-dasharray="1 8"/><circle cx="30" cy="160" r="6" fill="#17693a"/><circle cx="470" cy="36" r="6" fill="#a3221b"/></svg><span>Map · sample route</span></div><p class="s4-quiet" id="s4MapNote" aria-live="polite"></p></section>';
-    var need;
-    if (v === "differ") need = s4Sec("Needs a person", "1 item") + s4NoteBand("bridges", "bad", "Bridge span differs", "The permit allows spans under 50 m. The survey lists a 64 m bridge (p.12). We show both and do not pick one.");
-    else if (v === "agree") need = s4Sec("Needs a person") + s4Band("ok", "Nothing to fix here", "Nothing on this screen is approved yet.", "");
-    else need = s4Sec("Needs a person") + '<p class="s4-quiet">Nothing to fix. There is no permit to compare yet.</p>';
-    var stops = s4Block("Stops along the route", s4Points().custom ? "Start and end are your Stage 2 addresses. The points between are sample survey data." : "31 points read · 2 need attention",
-      s4Li("km 0 · Start · " + nm.start, "Loading point · Route survey p.9", "", "") +
-      s4Li("km 7.8 · Underpass · Karelibaug", "Height 5.6 m · traffic to be regulated · p.20", "warn", "Check") +
-      s4Li("km 112 · Toll plaza · Bharuch", "Toll permission needed · p.36", "", "") +
-      s4Li("km 190 · Overhead lines", "Shutdown or lift needed · km 190 to 205 · p.4", "warn", "Check") +
-      s4Li("km 312 · End · " + nm.end, "Unloading point · p.39", "", ""));
-    right = '<section class="s4-block s4-need">' + need + '</section>' + stops;
-    return [left, right];
+      '<div class="s4-map" id="s4MapHost" role="img" aria-label="Route map"><svg viewBox="0 0 500 200" preserveAspectRatio="none" aria-hidden="true"><path d="M30 160 C120 150 150 60 250 90 S400 40 470 36" fill="none" stroke="#1026e5" stroke-width="3" stroke-linecap="round" stroke-dasharray="1 8"/><circle cx="30" cy="160" r="6" fill="#17693a"/><circle cx="470" cy="36" r="6" fill="#a3221b"/></svg><span>Map · sample route</span></div><p class="s4-quiet" id="s4MapNote" aria-live="polite"></p></section>';
+    var right = '<section class="s4-block s4-need">' + (differ
+      ? s4Sec("Needs a person", "1 item") + s4Band("warn", "Bridge span differs", "Permit C-07 and route survey p.12 give different spans. We show both and do not pick one.", noteBox("bridges") + '<div class="s4-band-act">' + noteBtn("bridges") + '</div>')
+      : s4Sec("Needs a person") + s4Band("ok", "Nothing to fix here", "Nothing on this screen is approved yet.")) + '</section>' +
+      s4Block("Stops along the route", "Leg 1 · " + start + " to Shahapur",
+        s4Li("P01 · " + start, "Loading inspection") + s4Li("Overhead line", "Route survey p.9", "warn", "Check") +
+        s4Li("Bridge", "Span check · route survey p.12", differ ? "warn" : "ok", differ ? "Check" : "Matches") + s4Li("Shahapur (VS-2)", "Trailer is reconfigured here")) +
+      '<div class="s4-aside"><b>Leg 2 is not covered here</b><p>The trailer changes at Shahapur. Leg 2 needs its own inspection and release.</p></div>';
+    return s4Cols(left, right);
   }
+  function s4Cols(l, r) { return '<div class="s4-cols"><div class="s4-left">' + l + '</div><div class="s4-right">' + r + '</div></div>'; }
 
-  function s4ViewB() {
-    var v = s4.B, left, right, pu = s4.puller || "MH46H1063", trl = s4.trailer || "MH06AQ7352";
-    var crew = s4Block("Crew", "", s4Li("Driver and crane operator licences", "Checked on Sarathi with the driver\u2019s consent. We keep the licence status, not personal details.", "none", "Before dispatch"));
-    if (v === "empty") {
-      var e = s4.err;
-      var f = function (id, label, ph, val) {
-        return '<div class="s4-field"><label for="' + id + '">' + label + '</label><input id="' + id + '" type="text" autocomplete="off" spellcheck="false" placeholder="' + ph + '" value="' + escapeHtml(val) + '"' + (e[id] ? ' aria-invalid="true" aria-describedby="' + id + 'E"' : "") + '>' + (e[id] ? '<small class="s4-err" id="' + id + 'E">' + escapeHtml(e[id]) + '</small>' : "") + '</div>';
-      };
-      left = '<section class="s4-block">' + s4Sec("Add vehicle numbers", "We read the papers from Vahan. You do not need to upload RC or fitness copies.") +
-        f("s4Puller", "Puller registration number", "e.g. MH46H1063", s4.puller === "MH46H1063" && !s4.entered ? "" : s4.puller) +
-        f("s4Trailer", "Trailer registration number", "e.g. MH06AQ7352", s4.trailer === "MH06AQ7352" && !s4.entered ? "" : s4.trailer) +
-        f("s4Crane", "Crane registration number · optional", "e.g. GJ03HE7659", s4.crane) +
-        '<div class="s4-band-act"><button type="button" class="btn pri s4-small" data-s4-vahan="1">Check on Vahan</button></div></section>' +
-        s4Block("Documents to add", "Vahan does not hold these, so add them here. You can add them later.",
-          ["Crane load chart|Shows what each crane can lift at each radius. One per crane.", "Crane operator certificate|One per crane operator.", "Trailer configuration|Axle lines, axle load declaration, saddles and stoppers."].map(function (d) {
-            var a = d.split("|");
-            return '<div class="s4-li"><div class="s4-li-t"><b>' + a[0] + '</b><span>' + a[1] + '</span></div><button type="button" class="btn sec s4-small" data-s4-toast="Adding documents is not connected in this prototype yet.">Add document</button></div>';
-          }).join("")) + crew;
-      right = s4Block("What we check", "", s4Li("Vahan", "Registration, fitness, insurance, road tax, pollution certificate and weights for each vehicle.", "", "") +
-        s4Li("FASTag", "Tag status and vehicle class for the puller.", "", "") +
-        s4Li("Sarathi", "Driver and crane operator licence, with the driver\u2019s consent.", "", "") +
-        s4Li("Your documents", "Crane load chart, operator certificate and trailer configuration. These are the only papers you add.", "", ""));
-    } else {
-      var ok = v === "clean";
-      var crn = s4.crane || "GJ03HE7659";
-      var asset = function (title, reg, rows) { return '<section class="s4-asset"><div class="s4-asset-h"><b>' + escapeHtml(title) + '</b><span>' + escapeHtml(reg) + '</span></div><div class="s4-list">' + rows.map(function (r) { return s4Li(r[0], r[1], r[2], r[3]); }).join("") + '</div></section>'; };
-      var craneRows = [["RC and insurance", "Vahan", "ok", "Valid"], ["Fitness", "Vahan", "ok", "Valid"], ["Load chart", "Your upload", "ok", "Read"], ["Operator licence", "Sarathi, with consent", "ok", "Valid"]];
-      var pullerRows = [["RC and insurance", "Vahan", "ok", "Valid"],
-        ok ? ["Fitness", "Vahan · valid until 14 Mar 2027", "ok", "Valid"] : ["Fitness", "Vahan · expired on 06 Jul 2026", "bad", "Expired"],
-        ["Driver licence", "Sarathi, with consent", "ok", "Valid"], ["FASTag", "FASTag · tag active, commercial class", "ok", "Linked"]];
-      var trailerRows = [ok ? ["RC and insurance", "Vahan", "ok", "Valid"] : ["RC and insurance", "Vahan · insurance not found", "warn", "Needs source"],
-        ["Fitness", "Vahan", "ok", "Valid"], ["Axle and weight declaration", "Your upload", "ok", "Read"], ["Saddles and stoppers", "Your upload", "ok", "Read"]];
-      left = '<div class="s4-assets">' + asset("Loading crane (P01)", "MH04LH3544", craneRows) + asset("Unloading crane (P02)", crn, craneRows) + asset("Puller", pu, pullerRows) + asset("Trailer", trl, trailerRows) + '</div>' + crew;
-      right = '<section class="s4-block s4-need">' + (ok ? s4Sec("Needs a person") + s4Band("ok", "Nothing to fix here", "Nothing on this screen is approved yet.", "") :
-        s4Sec("Needs a person", "2 items") + s4Band("bad", "Puller fitness expired", "The puller cannot be used for this move until renewed papers are added.", s4Act("Add renewed papers", 'data-s4-toast="Adding papers is not connected in this prototype yet."')) +
-        s4Band("warn", "Trailer insurance not found", "Add the policy copy. We read the dates from it.", s4Act("Add the policy", 'data-s4-toast="Adding papers is not connected in this prototype yet."'))) + '</section>' +
-        s4Block("What these papers are used for later", "",
-          s4Li("4C · Weights and sizes", "Crane capacity and trailer axle data feed the lift and axle-load values.", "", "") +
-          s4Li("5 · Inspection", "The surveyor checks the registration plates on site against these records.", "", "") +
-          s4Li("6 · Handoff", "The puller number is compared with the e-way bill, LR and permit vehicle, once those are uploaded.", "", ""));
+  /* 4B */
+  function bRow(d, o) {
+    var e = s4.b[d.key]; o = o || {};
+    var r = { id: d.key, name: o.name || d.name, drop: 'data-b-drop="' + d.key + '"' };
+    if (!e) {
+      r.name = o.empty || d.rc || d.opt || r.name; r.values = o.why || d.why; r.muted = true; r.source = "No file added"; r.status = ["none", "Not added"];
+      r.action = secBtn("Upload", 'data-b-pick="' + d.key + '" aria-label="Upload ' + escapeHtml(r.name) + '"', "upfile");
+      if (s4.typing === d.key) r.extra = '<label class="type-l" for="bType">' + escapeHtml(d.name + (isCrew(d.key) ? " · licence number" : " registration number")) + '</label><div class="sheet-pick"><input id="bType" type="text" autocomplete="off" spellcheck="false" value="' + escapeHtml(s4.typed) + '"' + (s4.typeErr ? ' aria-invalid="true" aria-describedby="bTypeE"' : "") + '>' + secBtn("Use this number", 'data-b-type="1"') + linkBtn("Cancel", 'data-b-typecancel="1"') + '</div>' + (s4.typeErr ? '<small class="s4-err" id="bTypeE">' + escapeHtml(s4.typeErr) + '</small>' : "");
+      return docRow(r);
     }
-    right += '<div class="s4-aside"><b>Not decided here</b><p>Release is decided in Stage 5. This step only records what each paper says.</p></div>';
-    return [left, right];
+    if (e.reading) { r.values = "Reading the file"; r.muted = true; r.source = e.name; r.status = ["info", "Reading"]; return docRow(r); }
+    r.values = isVeh(d.key) ? e.num : (isCrew(d.key) ? (e.typed ? "Licence number typed" : "Licence number read") : d.got);
+    r.source = e.from; r.menu = "b:" + d.key;
+    r.status = e.confirmed ? ["ok", "Confirmed"] : (e.typed ? ["info", "Added by you"] : ["none", "Read · confirm"]);
+    if (!e.typed) r.action = linkBtn(e.confirmed ? "View" : "Check values", 'data-b-check="' + d.key + '"', (e.confirmed ? "View " : "Check values in ") + d.name.toLowerCase());
+    if (isCrew(d.key)) r.extra = '<label class="agree"><input type="checkbox" data-b-agree="' + d.key + '"' + (e.consent ? " checked" : "") + '>' + d.agree + '</label>';
+    return docRow(r);
+  }
+  function typeLink(list, label) {
+    var free = list.filter(function (d) { return !s4.b[d.key]; });
+    if (!free.length || s4.typing) return "";
+    return '<div class="type-link">' + (s4.typeMenu === label ? '<span>Type the number for:</span>' + free.map(function (d) { return linkBtn(d.name, 'data-b-typefor="' + d.key + '"'); }).join("") : linkBtn(label, 'data-b-typemenu="' + escapeHtml(label) + '"')) + '</div>';
+  }
+  function bPaper(name, detail, kind, label) { return '<div class="s4-li"><div class="s4-li-t"><b>' + escapeHtml(name) + '</b><span>' + escapeHtml(detail) + '</span></div>' + st(kind, label, true) + '</div>'; }
+  function bLicence(k, name) {
+    var e = s4.b[k];
+    if (!e) return bPaper(name, "No licence added", "none", "Not added");
+    return e.consent ? bPaper(name, "Sarathi, with consent", "ok", "Valid") : bPaper(name, (k === "driver" ? "Driver" : "Operator") + " has not agreed yet", "none", "Not checked");
+  }
+  function bAsset(d) {
+    var e = s4.b[d.key], rows = "", r = s4.result;
+    if (!e) return "";
+    if (d.key === "puller") rows = bPaper("RC and insurance", "Vahan", "ok", "Valid") + (r === "bad" ? (s4.fixed.fitness ? bPaper("Fitness", s4.fixed.fitness + " · added by you", "none", "Not checked again") : bPaper("Fitness", "Vahan · 06 Jul 2026", "bad", "Expired")) : bPaper("Fitness", "Vahan", "ok", "Valid")) + bLicence("driver", "Driver licence") + bPaper("FASTag", "Tag active, commercial class", "ok", "Linked");
+    else if (d.key === "trailer") rows = r === "wait" ? bPaper("RC and insurance", "Vahan did not answer", "none", "Not checked") + bPaper("Fitness", "Vahan did not answer", "none", "Not checked")
+      : (r === "bad" ? (s4.fixed.policy ? bPaper("RC and insurance", s4.fixed.policy + " · added by you", "none", "Not checked again") : bPaper("RC and insurance", "Vahan · insurance not found", "warn", "Needs source")) : bPaper("RC and insurance", "Vahan", "ok", "Valid")) + bPaper("Fitness", "Vahan", "ok", "Valid");
+    else rows = bPaper("RC and insurance", "Vahan", "ok", "Valid") + bPaper("Fitness", "Vahan", "ok", "Valid") + bLicence(d.key === "crane1" ? "op1" : "op2", "Operator licence");
+    return '<section class="s4-asset"><div class="s4-asset-h"><b>' + escapeHtml(d.name) + '</b><span>' + escapeHtml(e.num + " · " + e.from.replace(/^From/, "from").replace(/^Typed/, "typed")) + '</span></div><div class="s4-list">' + rows + '</div></section>';
+  }
+  function s4ViewB() {
+    var left, right, aside = '<div class="s4-aside"><b>Not decided here</b><p>Release is decided in Stage 5. This step only records what each paper says.</p></div>';
+    if (!s4.checked) {
+      var ready = B_VEH.some(function (d) { var e = s4.b[d.key]; return e && !e.reading && !e.permit; }) || B_CREW.some(function (d) { return s4.b[d.key] && !s4.b[d.key].reading; });
+      left = '<section class="s4-block">' + s4Sec("Vehicles", "Upload the RC or take a photo. We read the number and check the papers on Vahan.") + '<div class="drs">' + B_VEH.map(function (d) { return bRow(d); }).join("") + '</div>' + typeLink(B_VEH, "No RC? Type the number instead") + '</section>' +
+        '<section class="s4-block">' + s4Sec("Crew licences", "Upload the licence or take a photo. We check Sarathi only after the person agrees.") + '<div class="drs">' + B_CREW.map(function (d) { return bRow(d); }).join("") + '</div>' + typeLink(B_CREW, "No licence copy? Type the number instead") +
+        (ready ? '<div class="type-link">' + secBtn("Check vehicles and licences", 'data-b-run="1"') + '</div>' : "") + '</section>' +
+        '<section class="s4-block">' + s4Sec("Crane and trailer documents", "Vahan does not hold these, so add them here. You can add them later.") + '<div class="drs">' +
+        bRow(bDef("load1"), { empty: "Crane load chart", why: "Lifting capacity. One for each crane." }) + bRow(bDef("cert1"), { empty: "Crane operator certificate", why: "One for each crane operator." }) + bRow(bDef("config")) + '</div></section>';
+      right = s4Block("What we check", "", s4Li("Vahan", "Registration, fitness, insurance, road tax, pollution certificate and weights for each vehicle.") + s4Li("FASTag", "Tag status and vehicle class for the puller.") +
+        s4Li("Sarathi", "Driver and crane operator licences, only if they agree.") + s4Li("Your documents", "We read the numbers from the RC and licence. The load chart, certificate and trailer configuration are read too.")) + aside;
+    } else {
+      var items = bItems(), docs = B_DOCS.filter(function (d) { return !(/2$/.test(d.key) && !s4.b.crane2) && !(/1$/.test(d.key) && !s4.b.crane1 && !s4.b[d.key]); });
+      left = '<section class="s4-block"><div class="sec-row">' + s4Sec("Vehicles and crew", "Government records checked for each vehicle and person.") + linkBtn("Edit details", 'data-b-edit="1"') + '</div><div class="s4-assets">' + B_VEH.map(bAsset).join("") + '</div></section>' +
+        '<section class="s4-block">' + s4Sec("Crane and trailer documents", "Vahan does not hold these. One load chart and one certificate for each crane.") + '<div class="drs">' + docs.map(function (d) { return bRow(d); }).join("") + '</div></section>';
+      right = '<section class="s4-block s4-need">' + (items.length ? s4Sec("Needs a person", items.length + (items.length === 1 ? " item" : " items")) + items.map(function (i) { return s4Band(i.kind, i.t, i.p, '<div class="s4-band-act">' + secBtn(i.act[0], i.act[1]) + '</div>'); }).join("") : s4Sec("Needs a person") + s4Band("ok", "Nothing to fix here", "Nothing on this screen is approved yet.")) + '</section>' + aside;
+    }
+    return s4Cols(left, right);
+  }
+  function bSet(key, entry) { s4.b[key] = entry; if (s4.typing === key) s4.typing = null; }
+  function bPick(target) { s4.pick = target; var inp = $("#s4File"); inp.value = ""; inp.click(); }
+  function bFromFile(target, file) {
+    var ok = /\.(pdf|jpe?g|png|webp|heic)$/i.test(file.name) || /^image\/|pdf$/.test(file.type || "");
+    if (!ok) { showToast("Add a PDF or a photo."); return; }
+    if (target === "oem") { s3ReadFile("oem", file); return; }
+    if (target === "fitness" || target === "policy") { s4.fixed[target] = file.name; renderStage4(); showToast("Added. It is not checked again in this prototype."); return; }
+    if (target === "lift") { s4.lift = file.name; renderStage4(); showToast("Lift plan added."); return; }
+    var e = { name: file.name, url: URL.createObjectURL(file), image: !/\.pdf$/i.test(file.name), reading: true }, d = bDef(target);
+    if (target === "puller") s4.pullerGone = false;
+    bSet(target, e); renderStage4();
+    setTimeout(function () {
+      if (s4.b[target] !== e) return;
+      e.reading = false;
+      if (isVeh(target)) { e.num = d.num; e.from = "From RC p.1"; } else e.from = isCrew(target) ? "From licence, front" : d.src;
+      renderStage4();
+    }, 700);
+  }
+  function bCheck(key) {
+    var d = bDef(key), e = s4.b[key];
+    var vals = isVeh(key) ? [{ l: "Registration number", v: e.num, p: 1 }] : (isCrew(key) ? [{ l: "Licence number", v: "[licence number]", p: 1 }] : d.v.map(function (v) { return { l: v[0], v: v[1], p: v[2] }; }));
+    openCheck({ title: (e.confirmed ? "" : "Check · ") + d.name, paper: e.permit ? "MORTH PERMIT" : d.name.toUpperCase(), file: { name: e.permit ? "MoRTH-permit.pdf" : (e.name || (isVeh(key) ? "RC.pdf" : (isCrew(key) ? "Licence.jpg" : d.src.replace(/ p\.\d+$/, "").replace(/ /g, "-") + ".pdf"))), url: e.url || "", image: e.image }, values: vals, readOnly: !!e.confirmed,
+      confirm: function () { e.confirmed = true; renderStage4(); showToast(d.name + " confirmed."); }, replace: function () { bPick(key); } });
+  }
+  MENU.b = {
+    replace: function (k) { bPick(k); },
+    canRemove: function (k) { return !(s4.b[k] && s4.b[k].permit); },
+    remove: function (k) {
+      var keep = s4.b[k], was = s4.checked, d = bDef(k);
+      delete s4.b[k]; if (k === "puller") s4.pullerGone = true;
+      renderStage4();
+      showUndo(d.name + " removed", function () { if (!s4.b[k]) { s4.b[k] = keep; s4.checked = was; if (k === "puller") s4.pullerGone = false; renderStage4(); } });
+    }
+  };
+  function loadStage4B(kind) {
+    s4.b = {}; s4.fixed = {}; s4.typing = null; s4.typeMenu = ""; s4.pullerGone = false; s4.checked = false;
+    s4.b.puller = { num: "MH46H1063", from: "From MoRTH permit p.1", permit: true };
+    if (kind === "start") return;
+    s4.b.trailer = { num: "MH06AQ7352", from: "From RC p.1" }; s4.b.crane1 = { num: "MH04LH3544", from: "From RC p.1" };
+    s4.b.driver = { from: "From licence, front", consent: kind !== "wait" }; s4.b.op1 = { from: "From licence, front", consent: kind !== "ready" };
+    if (kind === "ready") return;
+    s4.b.crane2 = { num: "GJ03HE7659", from: "Typed, no RC added", typed: true }; s4.b.op2 = { from: "From licence, front", consent: true };
+    s4.checked = true; s4.result = kind;
+    B_DOCS.forEach(function (d) { if (kind === "bad" && /2$/.test(d.key)) return; s4.b[d.key] = { from: d.src, confirmed: kind !== "bad" }; });
   }
 
-  function s4VRow(name, detail, vals, srcs, kind, label, missing) {
-    var v = vals.map(escapeHtml).join("<br>"), s = srcs.map(escapeHtml).join("<br>");
-    return '<div class="s4-vr"><div class="s4-li-t"><b>' + escapeHtml(name) + '</b>' + (detail ? '<span>' + escapeHtml(detail) + '</span>' : "") + '</div>' +
-      '<div class="s4-vr-v' + (missing ? " miss" : "") + '">' + v + '</div><div class="s4-vr-s">' + s + '</div>' + s4St(kind, label) + '</div>';
+  /* 4C. Every row: name, value, source, status, label, bucket, view target [where, key, value label] */
+  function cGroups() {
+    var nocg = s4.C === "nocg", chart = s4.b.load1 || s4.b.load2, conf = s4.b.config, sad = s4.saddle;
+    var P = ["none", "Provisional", "provisional"], W = ["warn", "Conflict", "conflict"], M = ["warn", "Missing", "missing"];
+    return [
+      { key: "cargo", name: "Cargo", rows: [
+        ["Cargo length × width × height", "7.2 × (3.4 or 3.2) × 3.9 m", "OEM drawing p.1 · Lashing plan p.2", W, ["s3", "oem", "Cargo width"]],
+        ["Cargo weight", "62,000 kg", "Stowage plan p.2 · OEM drawing p.1", ["ok", "Verified", "verified"], ["s3", "stowage", "Cargo weight"]],
+        nocg ? ["Cargo centre of gravity (CG)", "", "Not marked on the OEM drawing", ["bad", "Missing · Hold", "missing"]] : ["Cargo centre of gravity (CG)", "1.85 m height", "OEM drawing p.1", ["ok", "Verified", "verified"], ["s3", "oem", "CG height"]]] },
+      { key: "lifting", name: "Lifting", rows: [
+        chart ? ["What the crane can lift at this distance", "[capacity] for 62 t", "Load chart (4B)", P, ["b", s4.b.load1 ? "load1" : "load2"]] : ["What the crane can lift at this distance", "", "Load chart not added in 4B", M],
+        s4.lift ? ["Load share between the two cranes", "[share]", s4.lift + " · added by you", P] : ["Load share between the two cranes", "", "Needs the lift plan", M]] },
+      { key: "vehicle", name: "Vehicle", rows: [
+        ["Trailer", "Goldhofer THP/SL", "Stowage plan p.2", P, ["s3", "stowage", "Trailer"]],
+        conf ? ["Axle lines", "8 lines", "Trailer configuration (4B)", P, ["b", "config"]] : ["Axle lines", "", "Trailer configuration not added in 4B", M],
+        ["Trailer weight", "26 t or 26.4 t", "Stowage plan p.2 · Lashing plan p.2", W, ["s3", "stowage", "Trailer weight"]],
+        sad ? ["Loaded height", "", "Saddle height " + sad + " m, added by you", ["none", "Calculated later", "later"]] : ["Loaded height", "", "Needs the saddle height", M],
+        nocg ? ["CG of cargo and trailer together", "", "Needs the cargo CG first", ["none", "Cannot assess", "cannot"]] : ["CG of cargo and trailer together", "", "Worked out from the cargo CG and the trailer", ["none", "Calculated later", "later"]]] },
+      { key: "securing", name: "Securing", rows: [
+        ["Lashing points", "Front and rear chain points", "Lashing plan p.2", P, ["s3", "lashing", "Lashing points"]],
+        ["Wheel seated in saddle", "Required", "Stowage plan p.5", P, ["s3", "stowage", "Wheel seated in saddle"]]] }
+    ];
   }
-  function s4Group(title, summary, rows) { return '<section class="s4-block"><div class="s4-grp-h"><b>' + escapeHtml(title) + '</b><span>' + escapeHtml(summary) + '</span></div><div class="s4-list">' + rows + '</div></section>'; }
-
+  // Everything that still needs a person, except the Hold.
+  function cOpen() {
+    var l = [["width", "Cargo width: 3.4 m or 3.2 m?", "OEM drawing p.1 says 3.4 m · Lashing plan p.2 says 3.2 m", "note"], ["tweight", "Trailer weight: 26 t or 26.4 t?", "Stowage plan p.2 says 26 t · Lashing plan p.2 says 26.4 t", "note"]];
+    if (!s4.saddle) l.push(["saddle", "Saddle height is missing", "Needed to work out the loaded height", "saddle"]);
+    if (!s4.lift) l.push(["lift", "Load share between the two cranes is missing", "How much of the cargo each crane lifts. It comes from the lift plan.", ["Add lift plan", 'data-b-pick="lift"']]);
+    if (!s4.b.load1 && !s4.b.load2) l.push(["chart", "Crane load chart is missing", "Shows what the crane can lift at this distance", ["Add load chart", 'data-b-pick="load1"']]);
+    if (!s4.b.config) l.push(["config", "Trailer configuration is missing", "Shows the axle lines and axle loads", ["Add trailer configuration", 'data-b-pick="config"']]);
+    return l;
+  }
+  function openRow(o) {
+    var extra = "", act;
+    if (o[3] === "note") { act = noteBtn(o[0]); extra = noteBox(o[0]); }
+    else if (o[3] === "saddle") {
+      act = s4.saddleOpen ? "" : secBtn("Add saddle height", 'data-c-saddle="open"');
+      if (s4.saddleOpen) extra = '<label class="type-l" for="cSaddle">Saddle height in metres</label><div class="sheet-pick"><input id="cSaddle" type="number" min="0" step="0.01" inputmode="decimal"' + (s4.saddleErr ? ' aria-invalid="true" aria-describedby="cSaddleE"' : "") + '>' + secBtn("Use this height", 'data-c-saddle="save"') + linkBtn("Cancel", 'data-c-saddle="cancel"') + '</div>' + (s4.saddleErr ? '<small class="s4-err" id="cSaddleE">' + escapeHtml(s4.saddleErr) + '</small>' : "");
+    } else act = secBtn(o[3][0], o[3][1]);
+    return '<div class="op" data-op="' + o[0] + '"><div class="op-t"><b>' + escapeHtml(o[1]) + '</b><span>' + escapeHtml(o[2]) + '</span></div><div class="op-a">' + act + '</div>' + (extra ? '<div class="op-x">' + extra + '</div>' : "") + '</div>';
+  }
   function s4ViewC() {
-    var nocg = s4.C === "nocg";
-    // Every row: [name, detail, values, sources, kind, label, group-state]. Counts are worked out from these rows.
-    var cargo = [
-      ["Car length \u00d7 width \u00d7 height", "Width: two pages disagree", ["7.2 \u00d7 3.4 \u00d7 3.9 m", "7.2 \u00d7 3.2 \u00d7 3.9 m"], ["OEM drawing p.1", "Lashing plan p.2"], "bad", "Conflict", "conflict"],
-      ["Cargo weight", "Declared at setup", ["62,000 kg"], ["Stowage plan p.2 and OEM drawing p.1 agree"], "ok", "Verified", "verified"],
-      nocg ? ["Cargo CG (length, height)", "From the OEM drawing only", ["Needs source"], ["OEM drawing \u00b7 CG not marked"], "bad", "Missing \u00b7 Hold", "missing", true]
-           : ["Cargo CG (length, height)", "From the OEM drawing only", ["1.85 m height"], ["OEM drawing p.1"], "ok", "Verified", "verified"]
-    ];
-    var lifting = [
-      ["Crane capacity at radius", "Capacity against the lift weight", ["90 t \u2265 62 t"], ["Load chart (4B) \u00b7 stowage plan p.4"], "warn", "Provisional", "provisional"],
-      ["Two-crane load share", "Share and allowed tolerance", ["65 % \u00b7 limit \u00b1 106 mm"], ["Stowage plan p.6"], "warn", "Provisional", "provisional"]
-    ];
-    var vehicle = [
-      ["Trailer", "Hydraulic axles", ["Goldhofer THP/SL"], ["Stowage plan p.2"], "warn", "Provisional", "provisional"],
-      ["Axle lines", "", ["8 lines"], ["Trailer axle declaration (4B)"], "warn", "Provisional", "provisional"],
-      ["Trailer weight", "Two pages disagree", ["26 t", "26.4 t"], ["Stowage plan p.2", "Lashing plan p.2"], "bad", "Conflict", "conflict"],
-      ["Loaded height", "Cargo height and saddle height", ["\u2014"], ["Needs the saddle height"], "warn", "Missing", "missing", true],
-      nocg ? ["Combined CG height", "Cargo and trailer together", ["\u2014"], ["Needs the cargo CG first"], "neutral", "Cannot assess", "missing", true]
-           : ["Combined CG height", "Cargo and trailer together", ["\u2014"], ["Calculated later from the cargo CG and trailer"], "info", "Calculated later", "later", true]
-    ];
-    var securing = [
-      ["Lashing points", "Planned securing", ["Front and rear chain points"], ["Lashing plan p.2"], "warn", "Provisional", "provisional"],
-      ["Wheel seated in saddle", "", ["Required"], ["Stowage plan p.5"], "warn", "Provisional", "provisional"]
-    ];
-    var all = cargo.concat(lifting, vehicle, securing), n = { verified: 0, provisional: 0, conflict: 0, missing: 0 };
-    all.forEach(function (r) { if (n[r[6]] != null) n[r[6]]++; });
-    var group = function (title, rows) {
-      var c = rows.filter(function (r) { return r[6] === "conflict"; }).length;
-      return s4Group(title, rows.length + " values" + (c ? " \u00b7 " + c + " conflict" : ""), rows.map(function (r) { return s4VRow(r[0], r[1], r[2], r[3], r[4], r[5], r[7]); }).join(""));
+    var nocg = s4.C === "nocg", groups = cGroups(), all = [], open = cOpen(), n = {};
+    groups.forEach(function (g) { all = all.concat(g.rows); });
+    all.forEach(function (r) { n[r[3][2]] = (n[r[3][2]] || 0) + 1; });
+    var counts = [["verified", "Verified", "v"], ["provisional", "Provisional", ""], ["conflict", "Conflicts", "c"], ["missing", "Missing", "c"], ["cannot", "Cannot assess", ""], ["later", "Calculated later", ""]].filter(function (c) { return n[c[0]]; });
+    var isOpen = function (k) { return s4.grp[k] == null ? k === (nocg ? "cargo" : "vehicle") : s4.grp[k]; };
+    var group = function (key, name, count, sum, warn, inner) {
+      var o = isOpen(key);
+      return '<div class="gr"><h3><button type="button" class="gr-b" data-c-grp="' + key + '" aria-expanded="' + o + '">' + icon("chev", o ? "" : "shut") + '<b>' + name + '</b><span>' + count + '</span><em class="' + (warn ? "warn" : "") + '">' + sum + '</em></button></h3>' + (o ? '<div class="gr-x">' + inner + '</div>' : "") + '</div>';
     };
-    var counts = '<div class="s4-kpis s4-counts"><div class="v"><b>' + n.verified + '</b><span>Verified</span></div><div class="p"><b>' + n.provisional + '</b><span>Provisional</span></div><div class="c"><b>' + n.conflict + '</b><span>Conflicts</span></div><div class="m"><b>' + n.missing + '</b><span>Missing</span></div></div>';
-    var head = '<div>' + s4Sec("Values this inspection is checked against", all.length + " values. The stowage plan is still \u2018For approval\u2019, so its values stay Provisional until it is approved.") + '</div>' + counts +
-      (nocg ? s4Band("bad", "Engineering Hold", "Stays on until the OEM sends the cargo CG. The Hold is shown in Stage 5 and blocks release there. This screen never releases anything.", "") :
-              '<p class="s4-quiet">Release is decided in Stage 5. This screen never releases anything.</p>');
-    var need = s4Sec("Needs a person", nocg ? "3 items" : "2 items") +
-      s4NoteBand("width", "bad", "Width differs", "OEM drawing says 3.4 m (p.1). Lashing plan says 3.2 m (p.2). We show both and do not pick one.") +
-      s4NoteBand("tweight", "bad", "Trailer weight differs", "Stowage plan says 26 t (p.2). Lashing plan says 26.4 t (p.2). We show both and do not pick one.") +
-      (nocg ? s4Band("warn", "Cargo CG needs a source", "No OEM drawing with a CG marked. Add the drawing so the combined CG can be calculated.", s4Act("Add the OEM drawing", 'data-s4-goto="3"')) : "");
-    var safety = s4Block("Safety checks", "Run on the platform once their inputs are complete.",
-      s4Li("Sideways stability", "Needs the combined CG height", nocg ? "neutral" : "info", nocg ? "Cannot assess" : "Calculated later") +
-      s4Li("Forward and braking", "Needs the lashing plan and trailer weight", "info", "Calculated later") +
-      s4Li("Hold-down", "Needs the lashing plan", "info", "Calculated later") +
-      s4Li("Combined weight", "Cargo, trailer and puller, against the permit weight", "info", "Calculated later") +
-      s4Li("Width on each stretch", "Cargo width against the lane status on the route", "info", "Calculated later"));
-    return [head + group("Cargo", cargo) + group("Lifting", lifting) + group("Vehicle", vehicle) + group("Securing", securing), '<section class="s4-block s4-need">' + need + '</section>' + safety +
-      '<div class="s4-aside"><b>Conflicts are shown, not averaged</b><p>Where two pages give different values, we keep both and show where each came from.</p></div>'];
+    var html = '<div class="c-col">';
+    if (nocg) html += '<section class="hold"><div>' + s4Icon("bad", 20) + '<div><b>Engineering Hold: cargo centre of gravity (CG) is missing</b><p>The OEM drawing does not mark it. You can continue, but Stage 5 cannot release this move until it is added.</p></div></div>' + secBtn("Add OEM drawing", 'data-b-pick="oem"') + '</section>';
+    html += '<section class="s4-block">' + s4Sec((nocg ? "Also open" : "Open") + " · " + open.length, "We show both values when two documents differ. We do not pick one.") + '<div class="ops">' + open.map(openRow).join("") + '</div></section>';
+    html += '<section class="s4-block">' + s4Sec("All values · " + all.length, "Provisional means the source is not final yet. The stowage plan is still ‘For approval’. This screen never releases anything.") +
+      '<div class="s4-kpis s4-counts">' + counts.map(function (c) { return '<div class="' + c[2] + '"><b>' + n[c[0]] + '</b><span>' + c[1] + '</span></div>'; }).join("") + '</div><div class="grs">' +
+      groups.map(function (g) {
+        var op = g.rows.filter(function (r) { return r[3][2] === "conflict" || r[3][2] === "missing"; }).length, ca = g.rows.filter(function (r) { return r[3][2] === "cannot"; }).length;
+        return group(g.key, g.name, g.rows.length + " values", (op ? op + " open" : "Nothing open") + (ca ? " · " + ca + " cannot be assessed" : ""), op, g.rows.map(function (r) {
+          return valRow({ name: r[0], value: r[1], source: r[2], status: [r[3][0], r[3][1]], action: r[4] ? linkBtn("View", 'data-c-view="' + r[4].join("|") + '"', "View source for " + r[0].toLowerCase()) : "" });
+        }).join(""));
+      }).join("") +
+      group("safety", "Safety checks", "5 checks", nocg ? "1 cannot be assessed · 4 calculated later" : "Calculated later", false, [["Sideways stability", "Needs the CG of cargo and trailer together"], ["Forward and braking", "Needs the lashing plan and trailer weight"], ["Hold-down", "Needs the lashing plan"], ["Combined weight", "Cargo, trailer and puller, against the permit"], ["Width on each stretch", "Cargo width against the lanes on the route"]].map(function (c, i) {
+        return valRow({ name: c[0], value: "", source: c[1], status: ["none", !i && nocg ? "Cannot assess" : "Calculated later"] });
+      }).join("")) + '</div></section></div>';
+    return html;
+  }
+
+  function s4Hint() {
+    if (s4.cur === "A") return s4.A === "differ" ? "You can continue. The Checker sees both values." : "Open items carry forward. Nothing here is approved yet.";
+    if (s4.cur === "B") {
+      if (!s4.checked) return Object.keys(s4.b).length > 1 ? "You can continue. Papers not checked stay open for the Checker." : "You can add these later. They are needed before the inspection.";
+      return bItems().length ? "You can continue. The Checker sees every open item." : "Nothing here is approved yet.";
+    }
+    return s4.C === "nocg" ? "You can continue. The Hold is carried to Stage 5." : "You can continue. The Checker sees every open item.";
   }
 
   /* Stage 2 · Leg details: pick an address from Google Maps (Places API New).
@@ -3041,9 +2853,8 @@
   /* Google Maps for 4A. The key comes from /api/maps-config (Vercel environment), never from the repo. */
   var gm = { script: null, promise: null, failed: false, el: null, map: null };
   var S4_SAMPLE = {
-    start: { lat: 22.3072, lng: 73.1812, title: "Start · Vadodara depot", color: "#17693a" },
-    check: { lat: 22.3195, lng: 73.2000, title: "Underpass · Karelibaug (check)", color: "#b26a00" },
-    end: { lat: 22.4707, lng: 70.0577, title: "End · Jamnagar port", color: "#a3221b" }
+    start: { lat: 18.957, lng: 72.846, title: "P01 · Princess Dock", color: "#17693a" },
+    end: { lat: 19.452, lng: 73.329, title: "Shahapur (VS-2)", color: "#a3221b" }
   };
   function s4Short(t, fallback) {
     var v = String(t || "").trim();
@@ -3051,12 +2862,12 @@
   }
   // Start and destination come from Stage 2 (Leg details). Until they are picked, the sample route is used.
   function s4Names() {
-    return { start: s4Short(stage2State.siteName, "Vadodara depot"), end: s4Short(stage2State.destination, "Jamnagar port") };
+    return { start: s4Short(stage2State.siteName, "Princess Dock") };
   }
   function s4Points() {
     var sp = stage2State.sitePlace, dp = stage2State.destPlace;
     var hasS = sp && sp.lat != null, hasD = dp && dp.lat != null;
-    if (!hasS && !hasD) return { custom: false, pts: [S4_SAMPLE.start, S4_SAMPLE.check, S4_SAMPLE.end], sig: "sample" };
+    if (!hasS && !hasD) return { custom: false, pts: [S4_SAMPLE.start, S4_SAMPLE.end], sig: "sample" };
     var pts = [];
     if (hasS) pts.push({ lat: sp.lat, lng: sp.lng, title: "Start · " + s4Short(sp.text, "Start"), color: "#17693a" });
     if (hasD) pts.push({ lat: dp.lat, lng: dp.lng, title: "End · " + s4Short(dp.text, "Destination"), color: "#a3221b" });
@@ -3129,7 +2940,7 @@
       return new google.maps.DirectionsService().route({ origin: first, destination: last, travelMode: google.maps.TravelMode.DRIVING }).then(function (res) {
         var leg = res.routes[0].legs && res.routes[0].legs[0];
         line(res.routes[0].overview_path, false);
-        if (leg && leg.distance && gm.sig === sig && info.custom) s4MapNote("Google road distance: " + Math.round(leg.distance.value / 1000) + " km. Compare it with the survey distance above.");
+        if (leg && leg.distance && gm.sig === sig && info.custom) s4MapNote("Google road distance: " + Math.round(leg.distance.value / 1000) + " km. Compare it with the distance in the route survey.");
       });
     };
     var viaRoutes = function () {
@@ -3139,7 +2950,7 @@
         var r = res.routes && res.routes[0];
         if (!r || !r.path) throw new Error("no route");
         line(r.path, false);
-        if (r.distanceMeters && gm.sig === sig && info.custom) s4MapNote("Google road distance: " + Math.round(r.distanceMeters / 1000) + " km. Compare it with the survey distance above.");
+        if (r.distanceMeters && gm.sig === sig && info.custom) s4MapNote("Google road distance: " + Math.round(r.distanceMeters / 1000) + " km. Compare it with the distance in the route survey.");
       });
     };
     // Try the newer Routes library, then the older Directions service. If neither is switched on for the key, draw a dashed line.
@@ -3151,7 +2962,7 @@
     var host = $("#s4MapHost");
     host.appendChild(gm.el); // the element must be in the page before the map is created
     gm.map = new google.maps.Map(gm.el, {
-      center: { lat: 22.4, lng: 71.6 }, zoom: 7, mapTypeControl: false, streetViewControl: false,
+      center: { lat: 19.2, lng: 73.09 }, zoom: 9, mapTypeControl: false, streetViewControl: false,
       fullscreenControl: false, gestureHandling: "cooperative", clickableIcons: false
     });
     return s4Draw();
@@ -3177,43 +2988,89 @@
   function renderStage4() {
     s4Defaults();
     var step = s4.cur, cfg = S4_STEPS[step];
+    s4.seen[step] = true;
     $("#s4Title").textContent = cfg.title;
     $("#s4Sub").textContent = cfg.sub;
     $("#s4BackLabel").textContent = cfg.back;
     $("#s4Continue").textContent = cfg.next;
-    $("#s4Continue").disabled = step === "A" && s4.A === "nopermit";
-    $("#s4Hint").textContent = S4_HINT[step][s4[step]];
-    var cols = step === "A" ? s4ViewA() : (step === "B" ? s4ViewB() : s4ViewC());
-    $("#s4Body").innerHTML = '<div class="s4-panel"><div class="s4-tabs-row">' + s4Tabs() + '</div><div class="s4-cols"><div class="s4-left">' + cols[0] + '</div><div class="s4-right">' + cols[1] + '</div></div></div>' + s4Samples() +
-      '<p class="s4-foot">Sample data in this prototype. Vahan, Sarathi and the route survey are not connected.</p>';
+    $("#s4Hint").textContent = s4Hint();
+    var cur = step === "B" ? (s4.checked ? s4.result : null) : s4[step];
+    $("#s4Body").innerHTML = '<div class="s4-panel"><div class="s4-tabs-row">' + s4Tabs() + '</div>' + (step === "A" ? s4ViewA() : (step === "B" ? s4ViewB() : s4ViewC())) + '</div>' +
+      sampleChips("data-s4-sample", S4_SAMPLES[step], cur || "none") + '<p class="s4-foot">Values are samples. They are not read from your files, and Vahan, Sarathi and FASTag are not connected in this prototype.</p>';
     if (step === "A") s4InitMap();
   }
   function s4Go(step) { s4.cur = step; s4.noteOpen = ""; renderStage4(); window.scrollTo({ top: 0, behavior: "auto" }); }
+  function s4Focus(sel) { var n = document.querySelector(sel); if (n) n.focus(); }
+  function useTyped() {
+    var k = s4.typing, raw = $("#bType").value.toUpperCase().replace(/[\s-]/g, ""), veh = isVeh(k);
+    s4.typed = raw;
+    if (!raw) s4.typeErr = "Enter the number.";
+    else if (veh ? !/^[A-Z]{2}\d{1,2}[A-Z]{0,3}\d{4}$/.test(raw) : !/^[A-Z]{2}[A-Z0-9]{9,14}$/.test(raw)) s4.typeErr = veh ? "Check the number. Example: " + bDef(k).ph + "." : "Check the number. It starts with two letters.";
+    else { s4.typeErr = ""; s4.typed = ""; bSet(k, { num: raw, from: veh ? "Typed, no RC added" : "Typed, no licence added", typed: true }); if (k === "puller") s4.pullerGone = false; renderStage4(); return; }
+    renderStage4(); s4Focus("#bType");
+  }
 
   $("#s4Body").addEventListener("click", function (event) {
-    var t = event.target.closest("[data-s4-tab],[data-s4-sample],[data-s4-note],[data-s4-save],[data-s4-cancel],[data-s4-goto],[data-s4-toast],[data-s4-vahan]");
+    var t = event.target.closest("button");
     if (!t) return;
-    if (t.dataset.s4Tab) { s4Go(t.dataset.s4Tab); return; }
-    if (t.dataset.s4Sample) { s4[s4.cur] = t.dataset.s4Sample; s4.touched[s4.cur] = true; s4.noteOpen = ""; s4.err = {}; renderStage4(); return; }
-    if (t.dataset.s4Note) { s4.noteOpen = t.dataset.s4Note; renderStage4(); var ta = document.getElementById("s4n-" + t.dataset.s4Note); if (ta) ta.focus(); return; }
-    if (t.dataset.s4Save) {
-      var box = document.getElementById("s4n-" + t.dataset.s4Save), txt = box ? box.value.trim() : "";
-      if (txt) s4.notes[t.dataset.s4Save] = txt; else delete s4.notes[t.dataset.s4Save];
-      s4.noteOpen = ""; renderStage4(); if (txt) showToast("Note saved for the Checker."); return;
+    var d = t.dataset;
+    if (d.s4Tab) s4Go(d.s4Tab);
+    else if (d.s4Sample) {
+      s4.noteOpen = "";
+      if (s4.cur === "B") loadStage4B(d.s4Sample);
+      else { s4[s4.cur] = d.s4Sample; s4.touched[s4.cur] = true; }
+      if (s4.cur === "C") { s4.saddle = ""; s4.lift = null; s4.saddleOpen = false; s4.grp = {}; if (!s4.b.load1 || !s4.b.config) loadStage4B("clean"); }
+      renderStage4();
     }
-    if (t.dataset.s4Cancel) { s4.noteOpen = ""; renderStage4(); return; }
-    if (t.dataset.s4Goto) { setStage(Number(t.dataset.s4Goto)); return; }
-    if (t.dataset.s4Toast) { showToast(t.dataset.s4Toast); return; }
-    if (t.dataset.s4Vahan) {
-      var norm = function (id) { return ($("#" + id).value || "").toUpperCase().replace(/[\s-]/g, ""); };
-      var p = norm("s4Puller"), tr = norm("s4Trailer"), cr = norm("s4Crane"), re = /^[A-Z]{2}\d{1,2}[A-Z]{0,3}\d{4}$/, err = {};
-      if (!p) err.s4Puller = "Enter the puller number."; else if (!re.test(p)) err.s4Puller = "Check the number. Example: MH46H1063.";
-      if (!tr) err.s4Trailer = "Enter the trailer number."; else if (!re.test(tr)) err.s4Trailer = "Check the number. Example: MH06AQ7352.";
-      if (cr && !re.test(cr)) err.s4Crane = "Check the number. Example: GJ03HE7659.";
-      s4.puller = p || s4.puller; s4.trailer = tr || s4.trailer; s4.crane = cr; s4.entered = true;
-      if (Object.keys(err).length) { s4.err = err; s4.puller = p; s4.trailer = tr; renderStage4(); var first = document.getElementById(Object.keys(err)[0]); if (first) first.focus(); return; }
-      s4.err = {}; s4.B = "bad"; s4.touched.B = true; renderStage4(); showToast("Sample result. Vahan is not connected in this prototype.");
+    else if (d.s4Note) { s4.noteOpen = d.s4Note; renderStage4(); s4Focus("#s4n-" + d.s4Note); }
+    else if (d.s4Save) {
+      var txt = $("#s4n-" + d.s4Save).value.trim();
+      if (txt) s4.notes[d.s4Save] = txt; else delete s4.notes[d.s4Save];
+      s4.noteOpen = ""; renderStage4(); s4Focus('[data-s4-note="' + d.s4Save + '"]'); if (txt) showToast("Note saved for the Checker.");
     }
+    else if (d.s4Cancel) { var nk = s4.noteOpen; s4.noteOpen = ""; renderStage4(); s4Focus('[data-s4-note="' + nk + '"]'); }
+    else if (d.bPick) bPick(d.bPick);
+    else if (d.bFix) bPick(d.bFix);
+    else if (d.bCheck) bCheck(d.bCheck);
+    else if (d.bTypemenu) { s4.typeMenu = d.bTypemenu; renderStage4(); s4Focus("[data-b-typefor]"); }
+    else if (d.bTypefor) { s4.typing = d.bTypefor; s4.typeMenu = ""; s4.typed = ""; s4.typeErr = ""; renderStage4(); s4Focus("#bType"); }
+    else if (d.bType) useTyped();
+    else if (d.bTypecancel) { s4.typing = null; s4.typeErr = ""; renderStage4(); }
+    else if (d.bRun) { s4.checked = true; s4.result = "bad"; s4.typing = null; renderStage4(); window.scrollTo({ top: 0, behavior: "auto" }); showToast("Sample result. Vahan and Sarathi are not connected in this prototype."); }
+    else if (d.bAgain) { s4.result = "clean"; renderStage4(); showToast("Sample result: Vahan answered."); }
+    else if (d.bConsent) { s4.b[d.bConsent].consent = true; renderStage4(); showToast("Consent recorded."); }
+    else if (d.bEdit) { s4.checked = false; renderStage4(); }
+    else if (d.cSaddle === "open") { s4.saddleOpen = true; s4.saddleErr = ""; renderStage4(); s4Focus("#cSaddle"); }
+    else if (d.cSaddle === "cancel") { s4.saddleOpen = false; renderStage4(); s4Focus('[data-c-saddle="open"]'); }
+    else if (d.cSaddle === "save") {
+      var n = Number($("#cSaddle").value);
+      if (!(n > 0) || n > 5) { s4.saddleErr = "Enter the height in metres, for example 0.45."; renderStage4(); s4Focus("#cSaddle"); return; }
+      s4.saddle = String(n); s4.saddleOpen = false; renderStage4(); showToast("Saddle height added.");
+    }
+    else if (d.cGrp) { var open = t.getAttribute("aria-expanded") === "true"; s4.grp[d.cGrp] = !open; renderStage4(); s4Focus('[data-c-grp="' + d.cGrp + '"]'); }
+    else if (d.cView) {
+      var p = d.cView.split("|");
+      if (p[0] === "s3") s3Check(p[1], true, p[2]); else { var e = s4.b[p[1]], was = e.confirmed; e.confirmed = true; bCheck(p[1]); e.confirmed = was; }
+    }
+  });
+  $("#s4Body").addEventListener("change", function (event) {
+    var k = event.target.dataset.bAgree;
+    if (k && s4.b[k]) { s4.b[k].consent = event.target.checked; renderStage4(); s4Focus('[data-b-agree="' + k + '"]'); }
+  });
+  $("#s4Body").addEventListener("keydown", function (event) {
+    if (event.key !== "Enter") return;
+    if (event.target.id === "bType") { event.preventDefault(); useTyped(); }
+    if (event.target.id === "cSaddle") { event.preventDefault(); document.querySelector('[data-c-saddle="save"]').click(); }
+  });
+  $("#s4File").addEventListener("change", function (event) { var f = event.target.files && event.target.files[0]; if (f && s4.pick) bFromFile(s4.pick, f); });
+  ["dragover", "dragleave", "drop"].forEach(function (name) {
+    $("#s4Body").addEventListener(name, function (event) {
+      var t = event.target.closest("[data-b-drop]");
+      if (!t) return;
+      if (name !== "dragleave") event.preventDefault();
+      t.classList.toggle("over", name === "dragover");
+      if (name === "drop" && event.dataTransfer.files[0]) bFromFile(t.dataset.bDrop, event.dataTransfer.files[0]);
+    });
   });
   $("#s4Back").addEventListener("click", function () { if (s4.cur === "A") setStage(3); else s4Go(s4.cur === "B" ? "A" : "B"); });
   $("#s4Continue").addEventListener("click", function () {
@@ -3231,7 +3088,7 @@
   });
   contentEl.addEventListener("drop", function (event) {
     var d = event.target.closest("[data-doc]"), file = event.dataTransfer && event.dataTransfer.files && event.dataTransfer.files[0];
-    if (d && file) handleUpload(d.dataset.doc, file);
+    if (d && file) addFiles(event.dataTransfer.files, d.dataset.doc);
   });
 
   $("#sourceDialog").addEventListener("click", function (event) { if (event.target === $("#sourceDialog")) $("#sourceDialog").close(); });

@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="robots" content="noindex, nofollow">
-<title>Stage 1 · Cargo scope · iCargoFinsure prototype</title>
+<title>MoRTH ODC · New inspection · iCargoFinsure prototype</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
@@ -31,40 +31,39 @@
   </aside>
 
   <main class="main">
-  <div id="stage1" class="stage-view">
-    <p class="crumb">MoRTH ODC · Standalone · New inspection</p>
-    <div class="titlerow">
-      <h1 id="s1Title">Cargo scope</h1>
-      <div class="track">
-        <span class="badge"><i></i><span id="stage1TrackBadge">Standalone</span></span>
-        <span class="step-of">Maker</span>
+  <div id="stage1" class="stage-view s2-page">
+    <header class="s2-page-header">
+      <p class="crumb" id="s1Crumb">MoRTH ODC · New inspection · Cargo scope</p>
+      <div class="s2-title-row">
+        <div>
+          <h1 id="s1Title">Stage 1 · Cargo scope</h1>
+          <p class="s2-subtitle" id="s1Subtitle"></p>
+        </div>
       </div>
-    </div>
-    <p class="lede" id="s1Subtitle">Add the invoice and the packing list. The invoice tells us who is trading, on what terms, and what the cargo is worth. The packing list tells us its size and weight.</p>
+    </header>
 
-    <ol class="miles" aria-label="Inspection stages">
-      <li class="on" aria-current="step"><b>1 · Cargo scope</b><span>What is being moved</span></li>
-      <li><b>2 · Commerce &amp; movement</b><span>Trade and movement type</span></li>
-      <li><b>3 · Planning documents</b><span>Five core documents</span></li>
-      <li><b>4 · References</b><span>4A · 4B · 4C · 4D</span></li>
-      <li><b>5 · Inspection &amp; release</b><span>Check, sign off, decide</span></li>
-      <li><b>6 · Handoff</b><span>Papers to the transporter</span></li>
+    <div class="s2-track-row"><span class="s2-track-caption" id="s1Caption">Movement type is chosen in Stage 2</span></div>
+
+    <ol class="s2-milestones" aria-label="Inspection stages">
+      <li class="current" aria-current="step"><span class="s2-bar"></span><b>1 · Cargo scope</b><span>What is being moved</span></li>
+      <li><span class="s2-bar"></span><b>2 · Commerce &amp; movement</b><span>Trade · site · movement type</span></li>
+      <li><span class="s2-bar"></span><b>3 · Planning documents</b><span>Five core documents</span></li>
+      <li><span class="s2-bar"></span><b>4 · References</b><span class="steps-4">4A · 4B · 4C</span></li>
+      <li><span class="s2-bar"></span><b>5 · Inspection &amp; release</b><span>Check · sign off · decide</span></li>
+      <li><span class="s2-bar"></span><b>6 · Handoff</b><span>Papers to the transporter</span></li>
     </ol>
 
-    <div class="body" id="s1MainArea">
-      <div class="left" id="s1Content" aria-live="polite"></div>
-      <aside class="right" id="s1Rail" aria-label="What to do next"></aside>
-    </div>
+    <div id="s1Content"></div>
 
-    <input type="file" id="f-inv" accept=".pdf,application/pdf" hidden>
-    <input type="file" id="f-pl" accept=".xlsx,.xls,.csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,application/vnd.ms-excel,text/csv,.pdf,application/pdf" hidden>
+    <input type="file" id="f-inv" accept=".pdf,application/pdf,.xlsx,.xls,.csv" multiple hidden>
+    <input type="file" id="f-pl" accept=".xlsx,.xls,.csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,application/vnd.ms-excel,text/csv,.pdf,application/pdf" multiple hidden>
 
-    <div class="foot" id="s1Footer">
-      <p id="hint" class="hint">Add both documents to continue.</p>
-      <button class="btn sec" id="s1Back" type="button" hidden>Back</button>
+    <footer class="s2n-bar">
+      <button class="s2n-back" id="s1Back" type="button" hidden><svg class="s2n-back-ic" viewBox="0 -960 960 960" aria-hidden="true"><path d="m297.18-440.39 238.95 238.96L480-145.87 145.87-480 480-814.7l56.13 56.13-238.95 238.96H814.7v79.22H297.18Z"/></svg><span id="s1BackLabel"></span></button>
+      <p id="hint" class="s2n-hint" aria-live="polite"></p>
       <button class="btn sec" id="draft" type="button">Save draft</button>
-      <button class="btn pri" id="go" type="button" disabled>Continue</button>
-    </div>
+      <button class="btn pri" id="go" type="button" disabled>Continue to package rows</button>
+    </footer>
   </div>
   <div id="stage2" class="stage-view s2-page" hidden>
     <header class="s2-page-header">
@@ -79,22 +78,22 @@
 
     <div class="s2-track-row">
       <span class="s2-track-badge" id="s2TrackBadge"><i></i>Standalone movement</span>
-      <span class="s2-track-caption">One cargo · one permit · one journey</span>
+      <span class="s2-track-caption" id="s2Caption">One cargo · one permit · one journey</span>
     </div>
 
     <ol class="s2-milestones" aria-label="Inspection stages">
       <li class="done"><span class="s2-bar"></span><b>1 · Cargo scope</b><span>What is being moved</span></li>
       <li class="current" aria-current="step"><span class="s2-bar"></span><b>2 · Commerce &amp; movement</b><span>Trade · site · movement type</span></li>
       <li><span class="s2-bar"></span><b>3 · Planning documents</b><span>Five core documents</span></li>
-      <li><span class="s2-bar"></span><b>4 · References</b><span>4A · 4B · 4C · 4D</span></li>
-      <li><span class="s2-bar"></span><b>5 · Inspection &amp; release</b><span>Check · sign-off · decision</span></li>
+      <li><span class="s2-bar"></span><b>4 · References</b><span class="steps-4">4A · 4B · 4C</span></li>
+      <li><span class="s2-bar"></span><b>5 · Inspection &amp; release</b><span>Check · sign off · decide</span></li>
       <li><span class="s2-bar"></span><b>6 · Handoff</b><span>Papers to the transporter</span></li>
     </ol>
 
     <div class="s2n">
       <section class="s2n-card s2n-parties">
         <h2>Parties &amp; terms</h2>
-        <p class="s2n-desc">From the commercial invoice. Use the pencil to correct a value.</p>
+        <p class="s2n-desc">Read from the commercial invoice in Stage 1. Edit a value if it is wrong.</p>
         <div class="s2n-notice" id="s2InvSummary" hidden></div>
         <div class="s2n-rows" id="s2InvRows"></div>
       </section>
@@ -174,9 +173,10 @@
     </div>
 
     <footer class="s2n-bar">
-      <button class="s2n-back" id="back-stage1" type="button"><svg class="s2n-back-ic" viewBox="0 -960 960 960" aria-hidden="true"><path d="m297.18-440.39 238.95 238.96L480-145.87 145.87-480 480-814.7l56.13 56.13-238.95 238.96H814.7v79.22H297.18Z"/></svg>Back to Cargo scope</button>
+      <button class="s2n-back" id="back-stage1" type="button"><svg class="s2n-back-ic" viewBox="0 -960 960 960" aria-hidden="true"><path d="m297.18-440.39 238.95 238.96L480-145.87 145.87-480 480-814.7l56.13 56.13-238.95 238.96H814.7v79.22H297.18Z"/></svg>Back to cargo scope</button>
       <p id="s2Hint" class="s2n-hint" aria-live="polite">Choose the inspection site and add the site name to continue.</p>
-      <button class="btn pri" id="continue-stage3" type="button" disabled>Continue to Planning documents</button>
+      <button class="btn sec" id="s2Draft" type="button">Save draft</button>
+      <button class="btn pri" id="continue-stage3" type="button" disabled>Continue to planning documents</button>
     </footer>
   </div>
   <div id="stage3" class="stage-view s2-page s3-page" hidden>
@@ -199,8 +199,8 @@
       <li class="done"><span class="s2-bar"></span><b>1 · Cargo scope</b><span>What is being moved</span></li>
       <li class="done"><span class="s2-bar"></span><b>2 · Commerce &amp; movement</b><span>Trade · site · movement type</span></li>
       <li class="current" aria-current="step"><span class="s2-bar"></span><b>3 · Planning documents</b><span>Five core documents</span></li>
-      <li><span class="s2-bar"></span><b>4 · References</b><span>4A · 4B · 4C · 4D</span></li>
-      <li><span class="s2-bar"></span><b>5 · Inspection &amp; release</b><span>Check · sign-off · decision</span></li>
+      <li><span class="s2-bar"></span><b>4 · References</b><span class="steps-4">4A · 4B · 4C</span></li>
+      <li><span class="s2-bar"></span><b>5 · Inspection &amp; release</b><span>Check · sign off · decide</span></li>
       <li><span class="s2-bar"></span><b>6 · Handoff</b><span>Papers to the transporter</span></li>
     </ol>
 
@@ -211,7 +211,7 @@
       <button class="s2n-back" id="back-stage2" type="button"><svg class="s2n-back-ic" viewBox="0 -960 960 960" aria-hidden="true"><path d="m297.18-440.39 238.95 238.96L480-145.87 145.87-480 480-814.7l56.13 56.13-238.95 238.96H814.7v79.22H297.18Z"/></svg>Back to commerce and movement</button>
       <p id="s3Hint" class="s2n-hint" aria-live="polite"></p>
       <button class="btn sec" id="s3Draft" type="button">Save draft</button>
-      <button class="btn pri" id="s3Continue" type="button" disabled>Continue to references</button>
+      <button class="btn pri" id="s3Continue" type="button" disabled>Continue to route check</button>
     </footer>
   </div>
 
@@ -228,19 +228,20 @@
 
     <div class="s2-track-row">
       <span class="s2-track-badge"><i></i>Standalone movement</span>
-      <span class="s2-track-caption">One cargo · one permit · one journey</span>
+      <span class="s2-track-caption">One cargo · one permit · one journey · Sample data</span>
     </div>
 
     <ol class="s2-milestones" aria-label="Inspection stages">
       <li class="done"><span class="s2-bar"></span><b>1 · Cargo scope</b><span>What is being moved</span></li>
       <li class="done"><span class="s2-bar"></span><b>2 · Commerce &amp; movement</b><span>Trade · site · movement type</span></li>
       <li class="done"><span class="s2-bar"></span><b>3 · Planning documents</b><span>Five core documents</span></li>
-      <li class="current" aria-current="step"><span class="s2-bar"></span><b>4 · References</b><span>4A · 4B · 4C · 4D</span></li>
-      <li><span class="s2-bar"></span><b>5 · Inspection &amp; release</b><span>Check · sign-off · decision</span></li>
+      <li class="current" aria-current="step"><span class="s2-bar"></span><b>4 · References</b><span class="steps-4">4A · 4B · 4C</span></li>
+      <li><span class="s2-bar"></span><b>5 · Inspection &amp; release</b><span>Check · sign off · decide</span></li>
       <li><span class="s2-bar"></span><b>6 · Handoff</b><span>Papers to the transporter</span></li>
     </ol>
 
     <div id="s4Body"></div>
+    <input type="file" id="s4File" accept=".pdf,application/pdf,image/*" hidden>
 
     <footer class="s2n-bar">
       <button class="s2n-back" id="s4Back" type="button"><svg class="s2n-back-ic" viewBox="0 -960 960 960" aria-hidden="true"><path d="m297.18-440.39 238.95 238.96L480-145.87 145.87-480 480-814.7l56.13 56.13-238.95 238.96H814.7v79.22H297.18Z"/></svg><span id="s4BackLabel">Back to planning documents</span></button>
@@ -260,6 +261,15 @@
     <iframe id="sourcePdf" title="Uploaded PDF preview"></iframe>
     <section class="source-text-panel"><h3>Extracted text · selected page</h3><pre id="sourceText"></pre></section>
   </div>
+</dialog>
+<dialog class="check-dialog" id="checkDialog" aria-labelledby="checkTitle">
+  <div class="ck-h"><h2 id="checkTitle">Check values</h2><button type="button" id="checkClose" class="dialog-close" aria-label="Close">×</button></div>
+  <p class="ck-sub" id="checkSub"></p>
+  <div class="ck-b">
+    <div class="ck-l"><div class="ck-bar"><b id="checkFile"></b><span><button type="button" id="checkPrev" aria-label="Previous page"><svg class="s2n-back-ic" viewBox="0 -960 960 960" aria-hidden="true"><path d="m297.18-440.39 238.95 238.96L480-145.87 145.87-480 480-814.7l56.13 56.13-238.95 238.96H814.7v79.22H297.18Z"/></svg></button><i id="checkPage"></i><button type="button" id="checkNext" class="flip" aria-label="Next page"><svg class="s2n-back-ic" viewBox="0 -960 960 960" aria-hidden="true"><path d="m297.18-440.39 238.95 238.96L480-145.87 145.87-480 480-814.7l56.13 56.13-238.95 238.96H814.7v79.22H297.18Z"/></svg></button></span></div><div class="ck-doc" id="checkDoc"></div></div>
+    <div class="ck-vals" id="checkVals"></div>
+  </div>
+  <div class="ck-f"><button type="button" class="btn sec b44" id="checkReplace">Replace document</button><p id="checkNote"></p><button type="button" class="btn sec b44" id="checkCancel">Cancel</button><button type="button" class="btn pri b44" id="checkConfirm">Confirm values</button></div>
 </dialog>
 <div class="toast" id="toast" role="status" aria-live="polite" hidden></div>
 <script src="https://cdn.jsdelivr.net/npm/pdfjs-dist@3.11.174/build/pdf.min.js"></script>
