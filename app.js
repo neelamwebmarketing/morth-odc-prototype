@@ -2686,7 +2686,10 @@
         '<div class="s3-rows">' + S3_DOCS.map(s3Row).join("") + '</div>' +
         (s3State.permit && s3State.permit.status === "read" ? '<p class="s3-ok"><b>Permit added.</b> The route check compares the permit with the route survey. The e-way bill vehicle is compared at handoff.</p>' : "") +
         '<p class="s3-foot">Each document keeps its page as the source. Nothing here is approved yet. Sample data in this prototype.</p>' +
-        '</section>';
+        '</section>' +
+        '<section class="s2n-card s3-later"><h2>Comes later in this move</h2><p class="s2n-desc">Shown so you know it is expected. It is not linked or compared to anything yet.</p>' +
+        '<div class="s3-later-row"><div><b>Crane, puller and trailer papers</b><span>Registration, fitness, insurance, load chart and operator licence.</span></div><em>Next step, 4B</em></div>' +
+        '<div class="s3-later-row"><div><b>E-way bill, LR and challan</b><span>Compared with the permit vehicle once they are uploaded.</span></div><em>At handoff</em></div></section>';
     }
     var st = s3Status();
     $("#s3Hint").textContent = st.hint;
@@ -2732,7 +2735,7 @@
   }
   var S4_STEPS = {
     A: { title: "4A · Route check", sub: "We read the route survey, place its points on the map and compare it with the permit you added.", back: "Back to planning documents", next: "Continue to vehicles and crew" },
-    B: { title: "4B · Vehicles and crew", sub: "Cranes, puller, trailer and crew papers. We check vehicle numbers on Vahan where we can.", back: "Back to route check", next: "Continue to weights and sizes" },
+    B: { title: "4B · Vehicles and crew", sub: "Crane, puller, trailer and driver papers in one place. We read them from Vahan, FASTag and Sarathi, or from what you upload.", back: "Back to route check", next: "Continue to weights and sizes" },
     C: { title: "4C · Weights and sizes", sub: "The values this inspection is checked against. Declared values are accepted as stated. Nothing is measured on site.", back: "Back to vehicles and crew", next: "Continue to inspection" }
   };
   var S4_HINT = {
@@ -2741,7 +2744,7 @@
     C: { nocg: "You can continue. Combined CG stays Cannot assess.", cg: "Combined CG is calculated later. Nothing here is approved yet." }
   };
   var S4_SAMPLES = {
-    A: [["differ", "Heights differ"], ["agree", "Survey and permit agree"]],
+    A: [["differ", "Bridge differs"], ["agree", "Survey and permit agree"]],
     B: [["empty", "Nothing added"], ["bad", "Two papers need a person"], ["clean", "All papers valid"]],
     C: [["nocg", "CG missing"], ["cg", "CG from OEM drawing"]]
   };
@@ -2804,7 +2807,7 @@
 
   function s4ViewA() {
     var v = s4.A, left, right, nm = s4Names();
-    var kpis = '<div class="s4-kpis"><div><b>312 km</b><span>Distance · survey</span></div><div><b>5.6 m</b><span>Lowest bridge · 2 places</span></div><div><b>Whole route</b><span>Overhead lines · lift needed</span></div><div><b>3</b><span>Toll plazas · FASTag</span></div></div>';
+    var kpis = '<div class="s4-kpis"><div><b>312 km</b><span>Distance · survey</span></div><div><b>5.6 m</b><span>Lowest clearance · survey</span></div><div><b>Whole route</b><span>Overhead lines · lift needed</span></div><div><b>3</b><span>Toll plazas · FASTag</span></div></div>';
     var rows, sub;
     if (v === "nopermit") {
       sub = "The permit is needed first. Add it in planning documents.";
@@ -2812,18 +2815,19 @@
         s4Li("MoRTH permit", "Needed before this check.", "none", "Not added");
     } else {
       var same = v === "agree";
-      sub = same ? "Added in planning documents, so we compared it with the survey. 2 match · 1 for the owner to confirm." : "Added in planning documents, so we compared it with the survey. 1 matches · 1 differs · 1 for the owner to confirm.";
-      rows = (same ? s4Li("Height", "Survey 5.6 m at the km 7.8 underpass (p.20) · permit 5.6 m (p.1)", "ok", "Matches")
-                   : s4Li("Height", "Survey 5.6 m at the km 7.8 underpass (p.20) · permit 5.8 m (p.1)", "bad", "Differs · see both")) +
+      sub = same ? "Added in planning documents, so we compared it with the survey. 2 match · 1 checked at inspection · 1 for the owner to confirm." : "Added in planning documents, so we compared it with the survey. 1 matches · 1 differs · 1 checked at inspection · 1 for the owner to confirm.";
+      rows = s4Li("Height", "Permit allows 5.48 m (p.1) · loaded height is measured at the inspection", "neutral", "Checked at inspection") +
+        s4Li("Route length", "Permit covers the national highway only: 296 km (p.1) · survey 312 km (p.4). The rest is not national highway.", "ok", "Explained") +
         s4Li("Overhead lines", "Survey says shutdown or lift needed, km 190 to 205 (p.4)", "warn", "Owner to confirm") +
-        s4Li("Bridges", "Within the permit conditions · survey p.12", "ok", "Matches");
+        (same ? s4Li("Bridges", "Within the permit conditions · permit p.1, survey p.12", "ok", "Matches")
+              : s4Li("Bridges", "Permit allows spans under 50 m (p.1) · survey lists a 64 m bridge (p.12)", "bad", "Differs · see both"));
     }
     var permitBtn = v === "nopermit" ? s4Act("Add the permit", 'data-s4-goto="3"') : "";
     left = kpis + '<section class="s4-block">' + s4Sec("Route survey and permit", sub) + '<div class="s4-list">' + rows + '</div>' + permitBtn + '</section>' +
       '<section class="s4-block">' + s4Sec("Route map", s4Points().custom ? "Start and destination are the addresses you picked in Stage 2." : "Sample route. Pick the start and destination in Stage 2 to show them here.") +
       '<div class="s4-map" id="s4MapHost" role="img" aria-label="Sample route map"><svg viewBox="0 0 500 200" preserveAspectRatio="none" aria-hidden="true"><path d="M30 160 C120 150 150 60 250 90 S400 40 470 36" fill="none" stroke="#1026e5" stroke-width="3" stroke-linecap="round" stroke-dasharray="1 8"/><circle cx="30" cy="160" r="6" fill="#17693a"/><circle cx="470" cy="36" r="6" fill="#a3221b"/></svg><span>Map · sample route</span></div><p class="s4-quiet" id="s4MapNote" aria-live="polite"></p></section>';
     var need;
-    if (v === "differ") need = s4Sec("Needs a person", "1 item") + s4NoteBand("height", "bad", "Height limit differs", "The survey says 5.6 m (p.20). The permit says 5.8 m. We show both and do not pick one.");
+    if (v === "differ") need = s4Sec("Needs a person", "1 item") + s4NoteBand("bridges", "bad", "Bridge span differs", "The permit allows spans under 50 m. The survey lists a 64 m bridge (p.12). We show both and do not pick one.");
     else if (v === "agree") need = s4Sec("Needs a person") + s4Band("ok", "Nothing to fix here", "Nothing on this screen is approved yet.", "");
     else need = s4Sec("Needs a person") + '<p class="s4-quiet">Nothing to fix. There is no permit to compare yet.</p>';
     var stops = s4Block("Stops along the route", s4Points().custom ? "Start and end are your Stage 2 addresses. The points between are sample survey data." : "31 points read · 2 need attention",
@@ -2838,7 +2842,7 @@
 
   function s4ViewB() {
     var v = s4.B, left, right, pu = s4.puller || "MH46H1063", trl = s4.trailer || "MH06AQ7352";
-    var crew = s4Block("Crew", "", s4Li("Driver and crane operator licences", "Checked on Sarathi when each driver is added. Copies are not stored.", "none", "Before dispatch"));
+    var crew = s4Block("Crew", "", s4Li("Driver and crane operator licences", "Checked on Sarathi with the driver\u2019s consent. We keep the licence status, not personal details.", "none", "Before dispatch"));
     if (v === "empty") {
       var e = s4.err;
       var f = function (id, label, ph, val) {
@@ -2849,19 +2853,28 @@
         f("s4Trailer", "Trailer registration number", "e.g. MH06AQ7352", s4.trailer === "MH06AQ7352" && !s4.entered ? "" : s4.trailer) +
         f("s4Crane", "Crane registration number · optional", "e.g. GJ03HE7659", s4.crane) +
         '<div class="s4-band-act"><button type="button" class="btn pri s4-small" data-s4-vahan="1">Check on Vahan</button></div></section>' + crew;
-      right = s4Block("What we check", "", s4Li("Vahan", "Registration, fitness, insurance and permit dates for each vehicle.", "", "") +
-        s4Li("Sarathi", "Driver licence validity, before dispatch.", "", "") +
-        s4Li("Your documents", "Crane load test certificate and Form 11, if you add them.", "", ""));
+      right = s4Block("What we check", "", s4Li("Vahan", "Registration, fitness, insurance, road tax, pollution certificate and weights for each vehicle.", "", "") +
+        s4Li("FASTag", "Tag status and vehicle class for the puller.", "", "") +
+        s4Li("Sarathi", "Driver and crane operator licence, with the driver\u2019s consent.", "", "") +
+        s4Li("Your documents", "Crane load chart, operator certificate and trailer axle declaration.", "", ""));
     } else {
       var ok = v === "clean";
-      var lift = s4Block("Lifting equipment", "", s4Li("Unloading crane · ZAT5500H", "RC, insurance, PUC and load test certificate", "ok", "On file") + s4Li("Loading crane · ZAT2000", "RC, insurance, PUC, tax and Form 11", "ok", "On file"));
-      var pt = s4Block("Puller and trailer", "Fitness, insurance and permit dates read from Vahan.", ok ?
-        s4Li("Puller · " + pu, "Fitness valid until 14 Mar 2027 · Vahan", "ok", "Valid") + s4Li("Trailer · " + trl, "Insurance valid until 30 Nov 2027 · Vahan", "ok", "Valid") :
-        s4Li("Puller · " + pu, "Fitness expired on 06 Jul 2026 · Vahan", "bad", "Expired") + s4Li("Trailer · " + trl, "Insurance not found on Vahan", "warn", "Needs source"));
-      left = lift + pt + crew;
+      var crn = s4.crane || "GJ03HE7659";
+      var asset = function (title, reg, rows) { return s4Group(title + " · " + reg, rows.length + " papers", rows.map(function (r) { return s4Li(r[0], r[1], r[2], r[3]); }).join("")); };
+      var craneRows = [["RC and insurance", "Vahan", "ok", "Valid"], ["Fitness", "Vahan", "ok", "Valid"], ["Load chart", "Your upload", "ok", "Read"], ["Operator licence", "Sarathi, with consent", "ok", "Valid"]];
+      var pullerRows = [["RC and insurance", "Vahan", "ok", "Valid"],
+        ok ? ["Fitness", "Vahan · valid until 14 Mar 2027", "ok", "Valid"] : ["Fitness", "Vahan · expired on 06 Jul 2026", "bad", "Expired"],
+        ["Driver licence", "Sarathi, with consent", "ok", "Valid"], ["FASTag", "FASTag · tag active, commercial class", "ok", "Linked"]];
+      var trailerRows = [ok ? ["RC and insurance", "Vahan", "ok", "Valid"] : ["RC and insurance", "Vahan · insurance not found", "warn", "Needs source"],
+        ["Fitness", "Vahan", "ok", "Valid"], ["Axle and weight declaration", "Your upload", "ok", "Read"], ["Saddles and stoppers", "Your upload", "ok", "Read"]];
+      left = asset("Loading crane (P01)", "MH04LH3544", craneRows) + asset("Unloading crane (P02)", crn, craneRows) + asset("Puller", pu, pullerRows) + asset("Trailer", trl, trailerRows) + crew;
       right = '<section class="s4-block s4-need">' + (ok ? s4Sec("Needs a person") + s4Band("ok", "Nothing to fix here", "Nothing on this screen is approved yet.", "") :
         s4Sec("Needs a person", "2 items") + s4Band("bad", "Puller fitness expired", "The puller cannot be used for this move until renewed papers are added.", s4Act("Add renewed papers", 'data-s4-toast="Adding papers is not connected in this prototype yet."')) +
-        s4Band("warn", "Trailer insurance not found", "Add the policy copy. We read the dates from it.", s4Act("Add the policy", 'data-s4-toast="Adding papers is not connected in this prototype yet."'))) + '</section>';
+        s4Band("warn", "Trailer insurance not found", "Add the policy copy. We read the dates from it.", s4Act("Add the policy", 'data-s4-toast="Adding papers is not connected in this prototype yet."'))) + '</section>' +
+        s4Block("What these papers are used for later", "",
+          s4Li("4C · Weights and sizes", "Crane capacity and trailer axle data feed the lift and axle-load values.", "", "") +
+          s4Li("5 · Inspection", "The surveyor checks the registration plates on site against these records.", "", "") +
+          s4Li("6 · Handoff", "The puller number is compared with the e-way bill, LR and permit vehicle, once those are uploaded.", "", ""));
     }
     right += '<div class="s4-aside"><b>Not decided here</b><p>Release is decided in Stage 5. This step only records what each paper says.</p></div>';
     return [left, right];
@@ -2876,23 +2889,39 @@
 
   function s4ViewC() {
     var nocg = s4.C === "nocg";
-    var head = '<div>' + s4Sec("Values this inspection is checked against", "10 values. The stowage plan is still 'For approval', so its values stay Provisional until it is approved.") + '</div>';
-    var cargo = s4Group("Cargo", "4 values · 1 conflict",
-      s4VRow("Cargo weight", "Declared at setup", ["62,000 kg"], ["Stowage plan p.2 and OEM drawing p.1 agree"], "ok", "Verified") +
-      s4VRow("Length", "", ["7.2 m"], ["OEM drawing p.1"], "ok", "Verified") +
-      s4VRow("Width", "Two pages disagree", ["3.4 m", "3.2 m"], ["OEM drawing p.1", "Lashing plan p.2"], "bad", "Conflict") +
-      s4VRow("Height", "", ["3.9 m"], ["OEM drawing p.1"], "ok", "Verified"));
-    var trailer = s4Group("Trailer", "4 values · 1 conflict",
-      s4VRow("Trailer", "Hydraulic axles", ["Goldhofer THP/SL"], ["Stowage plan p.2"], "warn", "Provisional") +
-      s4VRow("Axle lines", "", ["8 lines"], ["Stowage plan p.2"], "warn", "Provisional") +
-      s4VRow("Trailer bed height", "", ["1,175 mm"], ["Stowage plan p.3"], "warn", "Provisional") +
-      s4VRow("Trailer weight", "Two pages disagree", ["26 t", "26.4 t"], ["Stowage plan p.2", "Lashing plan p.2"], "bad", "Conflict"));
-    var cg = nocg ? s4Group("Centre of gravity (CG)", "2 values · 1 missing",
-      s4VRow("Cargo CG height", "From the OEM drawing only", ["Needs source"], ["No OEM drawing with a CG marked"], "warn", "Needs source", true) +
-      s4VRow("Combined CG height", "Cargo and trailer together", ["—"], ["Needs the cargo CG first"], "neutral", "Cannot assess", true)) :
-      s4Group("Centre of gravity (CG)", "2 values",
-      s4VRow("Cargo CG height", "From the OEM drawing only", ["1.85 m"], ["OEM drawing p.1"], "ok", "Verified") +
-      s4VRow("Combined CG height", "Cargo and trailer together", ["—"], ["Calculated later from the cargo CG and trailer"], "info", "Calculated later", true));
+    // Every row: [name, detail, values, sources, kind, label, group-state]. Counts are worked out from these rows.
+    var cargo = [
+      ["Car length \u00d7 width \u00d7 height", "Width: two pages disagree", ["7.2 \u00d7 3.4 \u00d7 3.9 m", "7.2 \u00d7 3.2 \u00d7 3.9 m"], ["OEM drawing p.1", "Lashing plan p.2"], "bad", "Conflict", "conflict"],
+      ["Cargo weight", "Declared at setup", ["62,000 kg"], ["Stowage plan p.2 and OEM drawing p.1 agree"], "ok", "Verified", "verified"],
+      nocg ? ["Cargo CG (length, height)", "From the OEM drawing only", ["Needs source"], ["OEM drawing \u00b7 CG not marked"], "bad", "Missing \u00b7 Hold", "missing", true]
+           : ["Cargo CG (length, height)", "From the OEM drawing only", ["1.85 m height"], ["OEM drawing p.1"], "ok", "Verified", "verified"]
+    ];
+    var lifting = [
+      ["Crane capacity at radius", "Capacity against the lift weight", ["90 t \u2265 62 t"], ["Load chart (4B) \u00b7 stowage plan p.4"], "warn", "Provisional", "provisional"],
+      ["Two-crane load share", "Share and allowed tolerance", ["65 % \u00b7 limit \u00b1 106 mm"], ["Stowage plan p.6"], "warn", "Provisional", "provisional"]
+    ];
+    var vehicle = [
+      ["Trailer", "Hydraulic axles", ["Goldhofer THP/SL"], ["Stowage plan p.2"], "warn", "Provisional", "provisional"],
+      ["Axle lines", "", ["8 lines"], ["Trailer axle declaration (4B)"], "warn", "Provisional", "provisional"],
+      ["Trailer weight", "Two pages disagree", ["26 t", "26.4 t"], ["Stowage plan p.2", "Lashing plan p.2"], "bad", "Conflict", "conflict"],
+      ["Loaded height", "Cargo height and saddle height", ["\u2014"], ["Needs the saddle height"], "warn", "Missing", "missing", true],
+      nocg ? ["Combined CG height", "Cargo and trailer together", ["\u2014"], ["Needs the cargo CG first"], "neutral", "Cannot assess", "missing", true]
+           : ["Combined CG height", "Cargo and trailer together", ["\u2014"], ["Calculated later from the cargo CG and trailer"], "info", "Calculated later", "later", true]
+    ];
+    var securing = [
+      ["Lashing points", "Planned securing", ["Front and rear chain points"], ["Lashing plan p.2"], "warn", "Provisional", "provisional"],
+      ["Wheel seated in saddle", "", ["Required"], ["Stowage plan p.5"], "warn", "Provisional", "provisional"]
+    ];
+    var all = cargo.concat(lifting, vehicle, securing), n = { verified: 0, provisional: 0, conflict: 0, missing: 0 };
+    all.forEach(function (r) { if (n[r[6]] != null) n[r[6]]++; });
+    var group = function (title, rows) {
+      var c = rows.filter(function (r) { return r[6] === "conflict"; }).length;
+      return s4Group(title, rows.length + " values" + (c ? " \u00b7 " + c + " conflict" : ""), rows.map(function (r) { return s4VRow(r[0], r[1], r[2], r[3], r[4], r[5], r[7]); }).join(""));
+    };
+    var counts = '<div class="s4-kpis s4-counts"><div class="v"><b>' + n.verified + '</b><span>Verified</span></div><div class="p"><b>' + n.provisional + '</b><span>Provisional</span></div><div class="c"><b>' + n.conflict + '</b><span>Conflicts</span></div><div class="m"><b>' + n.missing + '</b><span>Missing</span></div></div>';
+    var head = '<div>' + s4Sec("Values this inspection is checked against", all.length + " values. The stowage plan is still \u2018For approval\u2019, so its values stay Provisional until it is approved.") + '</div>' + counts +
+      (nocg ? s4Band("bad", "Engineering Hold", "Stays on until the OEM sends the cargo CG. The Hold is shown in Stage 5 and blocks release there. This screen never releases anything.", "") :
+              '<p class="s4-quiet">Release is decided in Stage 5. This screen never releases anything.</p>');
     var need = s4Sec("Needs a person", nocg ? "3 items" : "2 items") +
       s4NoteBand("width", "bad", "Width differs", "OEM drawing says 3.4 m (p.1). Lashing plan says 3.2 m (p.2). We show both and do not pick one.") +
       s4NoteBand("tweight", "bad", "Trailer weight differs", "Stowage plan says 26 t (p.2). Lashing plan says 26.4 t (p.2). We show both and do not pick one.") +
@@ -2900,8 +2929,10 @@
     var safety = s4Block("Safety checks", "Run on the platform once their inputs are complete.",
       s4Li("Sideways stability", "Needs the combined CG height", nocg ? "neutral" : "info", nocg ? "Cannot assess" : "Calculated later") +
       s4Li("Forward and braking", "Needs the lashing plan and trailer weight", "info", "Calculated later") +
-      s4Li("Hold-down", "Needs the lashing plan", "info", "Calculated later"));
-    return [head + cargo + trailer + cg, '<section class="s4-block s4-need">' + need + '</section>' + safety +
+      s4Li("Hold-down", "Needs the lashing plan", "info", "Calculated later") +
+      s4Li("Combined weight", "Cargo, trailer and puller, against the permit weight", "info", "Calculated later") +
+      s4Li("Width on each stretch", "Cargo width against the lane status on the route", "info", "Calculated later"));
+    return [head + group("Cargo", cargo) + group("Lifting", lifting) + group("Vehicle", vehicle) + group("Securing", securing), '<section class="s4-block s4-need">' + need + '</section>' + safety +
       '<div class="s4-aside"><b>Conflicts are shown, not averaged</b><p>Where two pages give different values, we keep both and show where each came from.</p></div>'];
   }
 

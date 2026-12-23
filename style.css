@@ -1418,3 +1418,6 @@ button.s4-tab:hover{color:var(--ink)}
 .s2n-pick{min-height:18px;display:flex;align-items:center;gap:4px;font-size:12px;line-height:18px;font-weight:400;color:var(--mut)}
 .s2n-pick .s2n-check{width:16px;height:16px;fill:var(--ok);flex:none}
 .s3-ok{margin:14px 0 0;padding:12px 14px;border-radius:10px;background:#e8f5ee;color:#14532d;font-size:13px;line-height:19px}
+
+.s4-counts div b{color:var(--ink)}.s4-counts .v b{color:var(--ok)}.s4-counts .p b{color:var(--mut)}.s4-counts .c b{color:var(--warn)}.s4-counts .m b{color:var(--bad)}
+.s3-later{margin-top:16px}.s3-later-row{display:flex;justify-content:space-between;gap:16px;align-items:center;padding:12px 0;border-top:1px solid var(--line)}.s3-later-row div{display:grid;gap:2px}.s3-later-row b{font-size:14px;line-height:20px;font-weight:500}.s3-later-row span{font-size:13px;line-height:18px;color:var(--mut)}.s3-later-row em{font-style:normal;font-size:12px;line-height:16px;color:var(--mut);white-space:nowrap}
