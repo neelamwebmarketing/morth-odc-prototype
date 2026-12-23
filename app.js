@@ -2788,38 +2788,38 @@
   }
 
   function s4ViewA() {
-    var v = s4.A, left, right;
+    var v = s4.A, left, right, nm = s4Names();
     var kpis = '<div class="s4-kpis"><div><b>312 km</b><span>Distance · survey</span></div><div><b>5.6 m</b><span>Lowest bridge · 2 places</span></div><div><b>Whole route</b><span>Overhead lines · lift needed</span></div><div><b>3</b><span>Toll plazas · FASTag</span></div></div>';
     var rows, sub;
     if (v === "differ") {
       sub = "Both documents are here, so we compared them.";
-      rows = s4Li("Route", "Vadodara depot to Jamnagar port · NH48 and NH47 · same on both", "ok", "Matches") +
+      rows = s4Li("Route", nm.start + " to " + nm.end + " · same on both", "ok", "Matches") +
         s4Li("Height limit", "Survey 5.6 m at the km 7.8 underpass (p.20) · permit 5.8 m", "bad", "Differs · see both") +
         s4Li("Width", "Survey 3.4 m · permit 3.4 m", "ok", "Matches");
     } else if (v === "agree") {
       sub = "Both documents are here, so we compared them.";
-      rows = s4Li("Route", "Vadodara depot to Jamnagar port · NH48 and NH47 · same on both", "ok", "Matches") +
+      rows = s4Li("Route", nm.start + " to " + nm.end + " · same on both", "ok", "Matches") +
         s4Li("Height limit", "Survey 5.6 m · permit 5.6 m", "ok", "Matches") +
         s4Li("Width", "Survey 3.4 m · permit 3.4 m", "ok", "Matches");
     } else {
       sub = "Only the survey is here. We compare it with the permit when you add one.";
-      rows = s4Li("Route survey", "Vadodara depot to Jamnagar port · NH48 and NH47 · p.4", "ok", "Read") +
+      rows = s4Li("Route survey", nm.start + " to " + nm.end + " · p.4", "ok", "Read") +
         s4Li("MoRTH permit", "Not added yet. You can add it now or later.", "none", "Not added");
     }
     var permitBtn = v === "nopermit" ? s4Act("Add the permit", 'data-s4-goto="3"') : "";
     left = kpis + '<section class="s4-block">' + s4Sec("Route survey and permit", sub) + '<div class="s4-list">' + rows + '</div>' + permitBtn + '</section>' +
-      '<section class="s4-block">' + s4Sec("Route map", "Sample route. Pins are approximate and the distance above is sample data.") +
-      '<div class="s4-map" id="s4MapHost" role="img" aria-label="Sample route map"><svg viewBox="0 0 500 200" preserveAspectRatio="none" aria-hidden="true"><path d="M30 160 C120 150 150 60 250 90 S400 40 470 36" fill="none" stroke="#1026e5" stroke-width="3" stroke-linecap="round" stroke-dasharray="1 8"/><circle cx="30" cy="160" r="6" fill="#17693a"/><circle cx="470" cy="36" r="6" fill="#a3221b"/></svg><span>Map · sample route</span></div></section>';
+      '<section class="s4-block">' + s4Sec("Route map", s4Points().custom ? "Start and destination are the addresses you picked in Stage 2." : "Sample route. Pick the start and destination in Stage 2 to show them here.") +
+      '<div class="s4-map" id="s4MapHost" role="img" aria-label="Sample route map"><svg viewBox="0 0 500 200" preserveAspectRatio="none" aria-hidden="true"><path d="M30 160 C120 150 150 60 250 90 S400 40 470 36" fill="none" stroke="#1026e5" stroke-width="3" stroke-linecap="round" stroke-dasharray="1 8"/><circle cx="30" cy="160" r="6" fill="#17693a"/><circle cx="470" cy="36" r="6" fill="#a3221b"/></svg><span>Map · sample route</span></div><p class="s4-quiet" id="s4MapNote" aria-live="polite"></p></section>';
     var need;
     if (v === "differ") need = s4Sec("Needs a person", "1 item") + s4NoteBand("height", "bad", "Height limit differs", "The survey says 5.6 m (p.20). The permit says 5.8 m. We show both and do not pick one.");
     else if (v === "agree") need = s4Sec("Needs a person") + s4Band("ok", "Nothing to fix here", "Nothing on this screen is approved yet.", "");
     else need = s4Sec("Needs a person") + '<p class="s4-quiet">Nothing to fix. There is no permit to compare yet.</p>';
-    var stops = s4Block("Stops along the route", "31 points read · 2 need attention",
-      s4Li("km 0 · Start · Vadodara depot", "Loading point · Route survey p.9", "", "") +
+    var stops = s4Block("Stops along the route", s4Points().custom ? "Start and end are your Stage 2 addresses. The points between are sample survey data." : "31 points read · 2 need attention",
+      s4Li("km 0 · Start · " + nm.start, "Loading point · Route survey p.9", "", "") +
       s4Li("km 7.8 · Underpass · Karelibaug", "Height 5.6 m · traffic to be regulated · p.20", "warn", "Check") +
       s4Li("km 112 · Toll plaza · Bharuch", "Toll permission needed · p.36", "", "") +
       s4Li("km 190 · Overhead lines", "Shutdown or lift needed · km 190 to 205 · p.4", "warn", "Check") +
-      s4Li("km 312 · End · Jamnagar port", "Unloading point · p.39", "", ""));
+      s4Li("km 312 · End · " + nm.end, "Unloading point · p.39", "", ""));
     right = '<section class="s4-block s4-need">' + need + '</section>' + stops;
     return [left, right];
   }
@@ -2992,11 +2992,28 @@
 
   /* Google Maps for 4A. The key comes from /api/maps-config (Vercel environment), never from the repo. */
   var gm = { script: null, promise: null, failed: false, el: null, map: null };
-  var S4_ROUTE = {
+  var S4_SAMPLE = {
     start: { lat: 22.3072, lng: 73.1812, title: "Start · Vadodara depot", color: "#17693a" },
     check: { lat: 22.3195, lng: 73.2000, title: "Underpass · Karelibaug (check)", color: "#b26a00" },
     end: { lat: 22.4707, lng: 70.0577, title: "End · Jamnagar port", color: "#a3221b" }
   };
+  function s4Short(t, fallback) {
+    var v = String(t || "").trim();
+    return v ? v.split(",")[0].trim() : fallback;
+  }
+  // Start and destination come from Stage 2 (Leg details). Until they are picked, the sample route is used.
+  function s4Names() {
+    return { start: s4Short(stage2State.siteName, "Vadodara depot"), end: s4Short(stage2State.destination, "Jamnagar port") };
+  }
+  function s4Points() {
+    var sp = stage2State.sitePlace, dp = stage2State.destPlace;
+    var hasS = sp && sp.lat != null, hasD = dp && dp.lat != null;
+    if (!hasS && !hasD) return { custom: false, pts: [S4_SAMPLE.start, S4_SAMPLE.check, S4_SAMPLE.end], sig: "sample" };
+    var pts = [];
+    if (hasS) pts.push({ lat: sp.lat, lng: sp.lng, title: "Start · " + s4Short(sp.text, "Start"), color: "#17693a" });
+    if (hasD) pts.push({ lat: dp.lat, lng: dp.lng, title: "End · " + s4Short(dp.text, "Destination"), color: "#a3221b" });
+    return { custom: true, pts: pts, sig: pts.map(function (q) { return q.lat + "," + q.lng; }).join("|") };
+  }
   window.gm_authFailure = function () { gm.failed = true; s4MapFallback(); };
   function gmScript() {
     if (gm.script) return gm.script;
@@ -3032,59 +3049,80 @@
   function s4PinIcon(color) {
     return { path: google.maps.SymbolPath.CIRCLE, scale: 7, fillColor: color, fillOpacity: 1, strokeColor: "#ffffff", strokeWeight: 2 };
   }
+  function s4HideFallback() {
+    var h = $("#s4MapHost");
+    if (!h) return;
+    var sp = h.querySelector("span"); if (sp) sp.setAttribute("hidden", "");
+    var sv = h.querySelector("svg"); if (sv) sv.setAttribute("hidden", "");
+  }
+  function s4MapNote(text) { gm.note = text || ""; var n = $("#s4MapNote"); if (n) n.textContent = gm.note; }
+  function s4Draw() {
+    var info = s4Points();
+    gm.sig = info.sig;
+    (gm.overlays || []).forEach(function (o) { o.setMap(null); });
+    gm.overlays = [];
+    s4MapNote("");
+    var pts = info.pts, bounds = new google.maps.LatLngBounds();
+    pts.forEach(function (q) {
+      bounds.extend(q);
+      gm.overlays.push(new google.maps.Marker({ position: q, map: gm.map, title: q.title, icon: s4PinIcon(q.color) }));
+    });
+    if (pts.length === 1) { gm.map.setCenter(pts[0]); gm.map.setZoom(12); } else { gm.map.fitBounds(bounds, 32); }
+    if (pts.length < 2) return Promise.resolve();
+    var first = pts[0], last = pts[pts.length - 1], sig = info.sig;
+    var line = function (path, dashed) {
+      if (gm.sig !== sig) return;
+      gm.overlays.push(new google.maps.Polyline({
+        map: gm.map, path: path, strokeColor: "#1026e5", strokeOpacity: dashed ? 0 : 0.9, strokeWeight: 4,
+        icons: dashed ? [{ icon: { path: "M 0,-1 0,1", strokeOpacity: 1, scale: 3 }, offset: "0", repeat: "14px" }] : null
+      }));
+    };
+    var viaDirections = function () {
+      return new google.maps.DirectionsService().route({ origin: first, destination: last, travelMode: google.maps.TravelMode.DRIVING }).then(function (res) {
+        var leg = res.routes[0].legs && res.routes[0].legs[0];
+        line(res.routes[0].overview_path, false);
+        if (leg && leg.distance && gm.sig === sig && info.custom) s4MapNote("Google road distance: " + Math.round(leg.distance.value / 1000) + " km. Compare it with the survey distance above.");
+      });
+    };
+    var viaRoutes = function () {
+      var R = google.maps.routes && google.maps.routes.Route;
+      if (!R || !R.computeRoutes) return Promise.reject(new Error("no routes lib"));
+      return R.computeRoutes({ origin: first, destination: last, travelMode: "DRIVING", fields: ["path", "distanceMeters"] }).then(function (res) {
+        var r = res.routes && res.routes[0];
+        if (!r || !r.path) throw new Error("no route");
+        line(r.path, false);
+        if (r.distanceMeters && gm.sig === sig && info.custom) s4MapNote("Google road distance: " + Math.round(r.distanceMeters / 1000) + " km. Compare it with the survey distance above.");
+      });
+    };
+    // Try the newer Routes library, then the older Directions service. If neither is switched on for the key, draw a dashed line.
+    return viaRoutes().catch(function () { return viaDirections(); }).catch(function () { line(pts, true); });
+  }
   function s4BuildMap() {
     gm.el = document.createElement("div");
     gm.el.className = "gm";
-    return new Promise(function (resolve) {
-      // The element must be in the page before the map is created.
-      var host = $("#s4MapHost");
-      host.appendChild(gm.el);
-      gm.map = new google.maps.Map(gm.el, {
-        center: { lat: 22.4, lng: 71.6 }, zoom: 7, mapTypeControl: false, streetViewControl: false,
-        fullscreenControl: false, gestureHandling: "cooperative", clickableIcons: false
-      });
-      var bounds = new google.maps.LatLngBounds();
-      var pts = [S4_ROUTE.start, S4_ROUTE.check, S4_ROUTE.end];
-      pts.forEach(function (p) {
-        bounds.extend(p);
-        new google.maps.Marker({ position: p, map: gm.map, title: p.title, icon: s4PinIcon(p.color) });
-      });
-      gm.map.fitBounds(bounds, 32);
-      var line = function (path, dashed) {
-        new google.maps.Polyline({
-          map: gm.map, path: path, strokeColor: "#1026e5", strokeOpacity: dashed ? 0 : 0.9, strokeWeight: 4,
-          icons: dashed ? [{ icon: { path: "M 0,-1 0,1", strokeOpacity: 1, scale: 3 }, offset: "0", repeat: "14px" }] : null
-        });
-      };
-      new google.maps.DirectionsService().route({
-        origin: S4_ROUTE.start, destination: S4_ROUTE.end, travelMode: google.maps.TravelMode.DRIVING
-      }).then(function (res) {
-        line(res.routes[0].overview_path, false);
-        resolve();
-      }).catch(function () {
-        // Directions may not be switched on for this key. Draw a dashed line between the pins instead.
-        line(pts, true);
-        resolve();
-      });
+    var host = $("#s4MapHost");
+    host.appendChild(gm.el); // the element must be in the page before the map is created
+    gm.map = new google.maps.Map(gm.el, {
+      center: { lat: 22.4, lng: 71.6 }, zoom: 7, mapTypeControl: false, streetViewControl: false,
+      fullscreenControl: false, gestureHandling: "cooperative", clickableIcons: false
     });
+    return s4Draw();
   }
   function s4InitMap() {
     var host = $("#s4MapHost");
     if (!host || gm.failed) { s4MapFallback(); return; }
     if (gm.el) {
       host.appendChild(gm.el);
-      var sp = host.querySelector("span"); if (sp) sp.hidden = true;
-      var sv = host.querySelector("svg"); if (sv) sv.hidden = true;
+      s4HideFallback();
       google.maps.event.trigger(gm.map, "resize");
+      if (gm.sig !== s4Points().sig) s4Draw();
+      else if (gm.note) s4MapNote(gm.note);
       return;
     }
     s4LoadMaps().then(function () {
       var h = $("#s4MapHost");
       if (!h || gm.el) return;
-      return s4BuildMap().then(function () {
-        var h2 = $("#s4MapHost");
-        if (h2) { var sp2 = h2.querySelector("span"); if (sp2) sp2.hidden = true; var sv2 = h2.querySelector("svg"); if (sv2) sv2.hidden = true; }
-      });
+      return s4BuildMap().then(s4HideFallback);
     }).catch(function () { gm.failed = true; s4MapFallback(); });
   }
 
