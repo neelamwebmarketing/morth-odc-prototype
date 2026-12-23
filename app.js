@@ -2333,7 +2333,7 @@
         INCOTERM_CODES.map(function (o) { return '<option value="' + o + '">' + o + '</option>'; }).join("") + '</select>' +
         '<input class="s1-inline-input" type="text" data-field-input="place" placeholder="Named place, e.g. Mundra Port (optional)" aria-label="Named place">';
     } else if (def.type === "money") {
-      input = '<input class="s1-inline-input" type="text" maxlength="3" data-field-input="currency" placeholder="Currency, e.g. USD" aria-label="Currency">' +
+      input = '<input class="s1-inline-input" type="text" maxlength="3" data-field-input="currency" value="INR" placeholder="Currency, e.g. INR" aria-label="Currency">' +
         '<input class="s1-inline-input" type="number" min="0" step="0.01" data-field-input="main" placeholder="Amount" aria-label="Cargo value amount">';
     } else if (def.type === "count") {
       input = '<input class="s1-inline-input" type="number" min="1" step="1" data-field-input="main" placeholder="Number of packages" aria-label="Number of packages">';
@@ -2407,7 +2407,7 @@
         doc.data.meta.incoterms = main;
       } else if (def.type === "money") {
         var cur = ctl("currency").toUpperCase(), amount = num(main);
-        if (!/^[A-Z]{3}$/.test(cur)) { showToast("Enter the 3-letter currency, for example USD."); return; }
+        if (!/^[A-Z]{3}$/.test(cur)) { showToast("Enter the 3-letter currency, for example INR."); return; }
         if (amount == null || amount <= 0) { showToast("Enter an amount greater than zero."); return; }
         f.cargoValue = maker(cur + " " + fmt(amount, 2), { number: amount, currency: cur });
       } else {
