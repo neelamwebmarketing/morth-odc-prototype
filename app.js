@@ -2755,6 +2755,9 @@
   var s4 = { cur: "A", A: "nopermit", B: "empty", C: "nocg", touched: {}, puller: "MH46H1063", trailer: "MH06AQ7352", crane: "", err: {}, notes: {}, noteOpen: "" };
 
   function s4Defaults() {
+    // A sample chip is only a preview. When the Stage 3 documents change, go back to what they say.
+    var sig = (s3State.permit ? "p" : "-") + "|" + ((s3State.oem && s3State.oem.status) || "-");
+    if (sig !== s4.sig) { s4.touched = {}; s4.sig = sig; }
     if (!s4.touched.A) s4.A = s3State.permit ? "differ" : "nopermit";
     if (!s4.touched.C) { var o = s3State.oem; s4.C = (o && o.status === "read") ? "cg" : "nocg"; }
   }
