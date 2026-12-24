@@ -2685,7 +2685,7 @@
   var S4_STEPS = {
     A: { title: "4A · Route check", sub: "We read the route survey, place its points on the map and compare it with the permit you added.", back: "Back to planning documents", next: "Continue to vehicles and crew" },
     B: { title: "4B · Vehicles and crew", sub: "Cranes, puller, trailer and crew papers. We check vehicle numbers on Vahan where we can.", back: "Back to route check", next: "Continue to weights and sizes" },
-    C: { title: "4C · Weights and sizes", sub: "Fix what is open first. The values below are what the inspection is checked against.", back: "Back to vehicles and crew", next: "Continue to inspection" }
+    C: { title: "4C · Weights and sizes", sub: "The values the inspection is checked against. Each one links to its source.", back: "Back to vehicles and crew", next: "Continue to inspection" }
   };
   var S4_SAMPLES = {
     A: [["differ", "Bridge span differs"], ["point", "Survey point to check"], ["agree", "Survey and permit agree"]],
@@ -2756,7 +2756,7 @@
   }
   function isCrew(k) { return B_CREW.some(function (d) { return d.key === k; }); }
 
-  var s4 = { cur: "A", A: "differ", C: "nocg", touched: {}, seen: {}, notes: {}, noteOpen: "", b: {}, checked: false, result: "bad", extra: {}, typing: null, typed: "", typeErr: "", saddle: "", saddleOpen: false, saddleErr: "", lift: null, grp: {}, pick: null, bRows: false, sorting: 0, loose: [], looseId: 0, run: 0 };
+  var s4 = { cur: "A", A: "differ", C: "nocg", touched: {}, seen: {}, notes: {}, noteOpen: "", b: {}, checked: false, result: "bad", extra: {}, typing: null, typed: "", typeErr: "", saddle: "", saddleOpen: false, saddleErr: "", lift: null, pick: null, bRows: false, sorting: 0, loose: [], looseId: 0, run: 0 };
 
   function s4Defaults() {
     var o = s3State.oem, sig = (s3State.permit ? "p" : "-") + "|" + (o ? o.status + (o.noCg ? "-nocg" : "") : "-");
@@ -3189,7 +3189,7 @@
   function docNum(x) { return x.n != null ? x.n : (pdNumKg(x.v) != null ? pdNumKg(x.v) : pdNumM(x.v)); }
   function cGroups() {
     var nocg = s4.C === "nocg", chart = bOk("load1") || bOk("load2"), ck = bOk("load1") ? "load1" : "load2", conf = bOk("config"), axle = bVal("config", "Axle lines"), sad = s4.saddle;
-    var P = ["none", "Provisional", "provisional"], W = ["warn", "Conflict", "conflict"], M = ["warn", "Missing", "missing"];
+    var P = ["none", "Provisional", "provisional"], W = ["warn", "Conflict", "conflict"], M = ["bad", "Missing", "missing"];
     if (anyReal()) {
       var one = function (name, key, label) { var x = s3V(key, label); return x.v ? [name, x.v, x.src, P, ["s3", key, label]] : [name, "", x.src, M]; };
       var cmp = function (name, list, tol) { // the same value in several documents
@@ -3248,14 +3248,38 @@
     if (!bOk("config")) l.push(["config", "Trailer configuration is missing", "Shows the axle lines and axle loads", ["Add trailer configuration", 'data-b-pick="config"']]);
     return l;
   }
-  function openRow(o) {
-    var extra = "", act;
-    if (o[3] === "note") { act = noteBtn(o[0]); extra = noteBox(o[0]); }
-    else if (o[3] === "saddle") {
-      act = s4.saddleOpen ? "" : secBtn("Add saddle height", 'data-c-saddle="open"');
-      if (s4.saddleOpen) extra = '<label class="type-l" for="cSaddle">Saddle height in metres</label><div class="sheet-pick"><input id="cSaddle" type="number" min="0" step="0.01" inputmode="decimal"' + (s4.saddleErr ? ' aria-invalid="true" aria-describedby="cSaddleE"' : "") + '>' + secBtn("Use this height", 'data-c-saddle="save"') + linkBtn("Cancel", 'data-c-saddle="cancel"') + '</div>' + (s4.saddleErr ? '<small class="s4-err" id="cSaddleE">' + escapeHtml(s4.saddleErr) + '</small>' : "");
-    } else act = secBtn(o[3][0], o[3][1]);
-    return '<div class="op" data-op="' + o[0] + '"><div class="op-t"><b>' + escapeHtml(o[1]) + '</b><span>' + escapeHtml(o[2]) + '</span></div><div class="op-a">' + act + '</div>' + (extra ? '<div class="op-x">' + extra + '</div>' : "") + '</div>';
+  // The open item of a row, shown in the row itself: what is wrong, the one thing to do, and its form.
+  var C_OPEN = { width: ["Cargo width", "Cargo length × width × height"], weight: ["Cargo weight"], tweight: ["Trailer weight"], saddle: ["Loaded height"], lift: ["Load share between the two cranes"], chart: ["What the crane can lift at this distance"], config: ["Axle lines"] };
+  function cAct(o) {
+    if (o[3] === "note") return { act: s4.noteOpen === o[0] ? "" : linkBtn(s4.notes[o[0]] ? "Edit note" : "Add a note for the Checker", 'data-s4-note="' + o[0] + '"'), extra: noteBox(o[0]) };
+    if (o[3] !== "saddle") return { act: linkBtn(o[3][0], o[3][1]), extra: "" };
+    return { act: s4.saddleOpen ? "" : linkBtn("Add saddle height", 'data-c-saddle="open"'), extra: !s4.saddleOpen ? "" :
+      '<label class="type-l" for="cSaddle">Saddle height in metres</label><div class="sheet-pick"><input id="cSaddle" type="number" min="0" step="0.01" inputmode="decimal"' + (s4.saddleErr ? ' aria-invalid="true" aria-describedby="cSaddleE"' : "") + '>' + secBtn("Use this height", 'data-c-saddle="save"') + linkBtn("Cancel", 'data-c-saddle="cancel"') + '</div>' + (s4.saddleErr ? '<small class="s4-err" id="cSaddleE">' + escapeHtml(s4.saddleErr) + '</small>' : "") };
+  }
+  // Each document named in the source opens at its own page.
+  function cSource(r) {
+    var at = r[4], same;
+    if (!at) return escapeHtml(r[2]);
+    var link = function (text, view) { return '<button type="button" class="src-lk rc-src" data-c-view="' + escapeHtml(view.join("|")) + '" aria-label="' + escapeHtml("Open the source of " + r[0].toLowerCase() + ": " + text) + '">' + escapeHtml(text) + '</button>'; };
+    if (at[0] !== "s3") return link(r[2], at);
+    same = Object.keys(CMP).map(function (k) { return CMP[k]; }).filter(function (l) { return l.some(function (x) { return x[0] === at[1] && x[1] === at[2]; }); })[0] || [];
+    return r[2].split(" · ").map(function (part) {
+      var d = S3_DOCS.filter(function (x) { return part.toLowerCase().indexOf(x.short.toLowerCase() + " p.") === 0; })[0], hit;
+      if (!d) return escapeHtml(part);
+      hit = same.filter(function (x) { return x[0] === d.key; })[0];
+      return link(part, ["s3", d.key, hit ? hit[1] : at[2]]);
+    }).join(" · ");
+  }
+  // Value, Document says, Where it comes from, State: the A3 page 10 table (Neelam, 24 Dec).
+  function cTable(label, rows, open, heads) {
+    heads = heads || ["Value", "Document says", "Where it comes from", "State"];
+    var cell = function (i, html, cls) { return '<td role="cell"' + (cls ? ' class="' + cls + '"' : "") + ' data-l="' + heads[i] + '">' + html + '</td>'; };
+    return '<table class="rc rc-c' + (heads.length === 3 ? " rc-c3" : "") + '" role="table" aria-label="' + escapeHtml(label) + '"><thead role="rowgroup"><tr role="row">' + heads.map(function (h) { return '<th role="columnheader" scope="col">' + h + '</th>'; }).join("") + '</tr></thead><tbody role="rowgroup">' + rows.map(function (r) {
+      var o = (open || []).filter(function (x) { return C_OPEN[x[0]].indexOf(r[0]) > -1; })[0], a = o ? cAct(o) : null, state = st(r[3][0], r[3][1]);
+      var says = (r[1] ? escapeHtml(r[1]) : '<span class="rc-n">No value</span>') + (o && o[3] === "note" ? '<small>' + escapeHtml(o[2]) + '</small>' : "") + (a && a.act ? '<div class="rc-act">' + a.act + '</div>' : "");
+      return '<tr role="row"' + (o ? ' data-op="' + o[0] + '"' : "") + (a && a.extra ? ' class="rc-has-x"' : "") + '><th role="rowheader" scope="row">' + escapeHtml(r[0]) + '</th>' + (heads.length === 3 ? cell(1, escapeHtml(r[2])) + cell(2, state, "rc-st") : cell(1, says) + cell(2, cSource(r)) + cell(3, state, "rc-st")) + '</tr>' +
+        (a && a.extra ? '<tr role="row" class="rc-xr"><td role="cell" colspan="4">' + a.extra + '</td></tr>' : "");
+    }).join("") + '</tbody></table>';
   }
   // CG of cargo and trailer together: (cargo weight x its CG height + trailer weight x its CG height) / total weight.
   // Formula from the master map (5A), confirmed 24 Dec. All heights start from the ground, so the deck and saddle go under the cargo CG.
@@ -3268,7 +3292,7 @@
       return x.v ? [label, x.v + " from the ground", conf.from, ["none", "Provisional"], ["b", "config"]] : [label, "", conf ? "Not found in the trailer configuration" : "Trailer configuration not added in 4B", need];
     };
     return [pick("Cargo weight", "Cargo weight"), cg, pick("Trailer weight", "Trailer weight"), trailer("Trailer CG height"), trailer("Trailer deck height"),
-      s4.saddle ? ["Saddle or packing height", s4.saddle + " m", "Added by you", ["info", "Added by you"]] : ["Saddle or packing height", "", "Add the saddle height above", need]];
+      s4.saddle ? ["Saddle or packing height", s4.saddle + " m", "Added by you", ["info", "Added by you"]] : ["Saddle or packing height", "", "Add the saddle height in the Vehicle group", need]];
   }
   function cgResult(rows) {
     if (rows.some(function (r) { return !r[1] || r[3][1] === "Conflict"; })) return null;
@@ -3281,34 +3305,15 @@
     var nocg = s4.C === "nocg", groups = cGroups(), all = [], open = cOpen(), n = {};
     groups.forEach(function (g) { all = all.concat(g.rows); });
     all.forEach(function (r) { n[r[3][2]] = (n[r[3][2]] || 0) + 1; });
-    var cgIn = cgInputs(all), cgRes = cgResult(cgIn), cgMiss = cgIn.filter(function (r) { return !r[1]; }).length, cgDiff = cgIn.filter(function (r) { return r[3][1] === "Conflict"; }).length;
-    n[cgRes ? "done" : "cannot"] = 1; // the CG of cargo and trailer together
-    var counts = [["verified", "Verified", "v"], ["provisional", "Provisional", ""], ["conflict", "Conflicts", "c"], ["missing", "Missing", "c"], ["cannot", "Cannot assess", ""], ["done", "Calculated", ""], ["later", "Calculated later", ""]].filter(function (c) { return n[c[0]]; });
-    var isOpen = function (k) { return s4.grp[k] == null ? k === (nocg ? "cargo" : "cg") : s4.grp[k]; };
-    var group = function (key, name, count, sum, warn, inner) {
-      var o = isOpen(key);
-      return '<div class="gr"><h3><button type="button" class="gr-b" data-c-grp="' + key + '" aria-expanded="' + o + '">' + icon("chev", o ? "" : "shut") + '<b>' + name + '</b><span>' + count + '</span><em class="' + (warn ? "warn" : "") + '">' + sum + '</em></button></h3>' + (o ? '<div class="gr-x">' + inner + '</div>' : "") + '</div>';
-    };
-    var html = '<div class="c-col">';
-    if (nocg) html += '<section class="hold"><div>' + s4Icon("bad", 20) + '<div><b>Engineering Hold: cargo centre of gravity (CG) is missing</b><p>The OEM drawing does not mark it. You can continue, but Stage 5 cannot release this move until it is added.</p></div></div>' + secBtn("Add OEM drawing", 'data-b-pick="oem"') + '</section>';
-    html += '<section class="s4-block">' + s4Sec((nocg ? "Also open" : "Open") + " · " + open.length, "We show both values when two documents differ. We do not pick one.") + '<div class="ops">' + open.map(openRow).join("") + '</div></section>';
-    html += '<section class="s4-block">' + s4Sec("All values · " + (all.length + 1), anyReal() ? "Verified means two documents agree, or the OEM drawing gives the CG. Provisional means only one document gives it. This screen never releases anything." : "Provisional means the source is not final yet. The stowage plan is still ‘For approval’. This screen never releases anything.") +
-      '<div class="s4-kpis s4-counts">' + counts.map(function (c) { return '<div class="' + c[2] + '"><b>' + n[c[0]] + '</b><span>' + c[1] + '</span></div>'; }).join("") + '</div><div class="grs">' +
-      groups.map(function (g) {
-        var op = g.rows.filter(function (r) { return r[3][2] === "conflict" || r[3][2] === "missing"; }).length, ca = g.rows.filter(function (r) { return r[3][2] === "cannot"; }).length;
-        return group(g.key, g.name, g.rows.length + " values", (op ? op + " open" : "Nothing open") + (ca ? " · " + ca + " cannot be assessed" : ""), op, g.rows.map(function (r) {
-          return valRow({ name: r[0], value: r[1], source: r[2], status: [r[3][0], r[3][1]], action: r[4] ? linkBtn("View", 'data-c-view="' + r[4].join("|") + '"', "View source for " + r[0].toLowerCase()) : "" });
-        }).join(""));
-      }).join("") +
-      group("cg", "CG of cargo and trailer together", "6 inputs", cgRes ? "Calculated" : "Cannot assess" + (cgMiss ? " · " + cgMiss + " missing" : "") + (cgDiff ? " · " + cgDiff + " in conflict" : ""), !cgRes,
-        '<p class="cg-how">On the trailer, the cargo sits higher, so the two share one balance point. We work it out from the weight and CG height of each, measured from the ground. The higher it is, the more easily the load can tip.</p>' +
-        cgIn.concat([cgRes ? ["Result", cgRes.v, cgRes.how, ["none", "Calculated"]] : ["Result", "", cgMiss ? "Worked out only when all six inputs are known" : "Two documents give different values. Fix that first", ["none", "Cannot assess"]]]).map(function (r) {
-          return valRow({ name: r[0], value: r[1], source: r[2], status: [r[3][0], r[3][1]], action: r[4] ? linkBtn("View", 'data-c-view="' + r[4].join("|") + '"', "View source for " + r[0].toLowerCase()) : "" });
-        }).join("")) +
-      group("safety", "Safety checks", "5 checks", "1 cannot be assessed · 4 calculated later", false, [["Sideways stability", cgRes ? "The limit is not set yet" : "Needs the CG of cargo and trailer together"], ["Forward and braking", "Needs the lashing plan and trailer weight"], ["Hold-down", "Needs the lashing plan"], ["Combined weight", "Cargo, trailer and puller, against the permit"], ["Width on each stretch", "Cargo width against the lanes on the route"]].map(function (c, i) {
-        return valRow({ name: c[0], value: "", source: c[1], status: ["none", !i ? "Cannot assess" : "Calculated later"] });
-      }).join("")) + '</div></section></div>';
-    return html;
+    var cgIn = cgInputs(all), cgRes = cgResult(cgIn), cgMiss = cgIn.some(function (r) { return !r[1]; });
+    var card = function (key, name, desc, table) { return '<section class="s2n-card c-card" data-c-card="' + key + '"><h2>' + name + '</h2>' + (desc ? '<p class="s2n-desc">' + desc + '</p>' : "") + table + '</section>'; };
+    return '<div class="c-kpis s4-counts">' + [["verified", "Verified", "v"], ["provisional", "Provisional", ""], ["conflict", "Conflicts", "c"], ["missing", "Missing", "m"]].map(function (c) { return '<div class="' + (n[c[0]] ? c[2] : "") + '"><span>' + c[1] + '</span><b>' + (n[c[0]] || 0) + '</b></div>'; }).join("") + '</div>' +
+      (nocg ? '<section class="hold"><div>' + s4Icon("bad", 20) + '<div><b>Engineering Hold: cargo centre of gravity (CG) is missing</b><p>The OEM drawing does not mark it. The Hold is shown in Stage 5 and blocks release there.</p></div></div>' + secBtn("Add OEM drawing", 'data-b-pick="oem"') + '</section>' : "") +
+      '<p class="c-note">' + (anyReal() ? "Verified: two documents agree, or the OEM drawing gives the CG. Provisional: only one document gives it." : "Provisional: the source is not final yet. The stowage plan is still ‘For approval’.") + " Conflict: two documents differ, and we show both. This screen never releases anything.</p>" +
+      groups.map(function (g) { return card(g.key, g.name, "", cTable(g.name, g.rows, open)); }).join("") +
+      card("cg", "CG of cargo and trailer together", "On the trailer, the cargo sits higher, so the two share one balance point. We work it out from the weight and CG height of each, measured from the ground. The higher it is, the more easily the load can tip.",
+        cTable("CG of cargo and trailer together", cgIn.concat([cgRes ? ["Result", cgRes.v, cgRes.how, ["none", "Calculated"]] : ["Result", "", cgMiss ? "Worked out only when all six inputs are known" : "Two documents give different values. Fix that first", ["none", "Cannot assess"]]]))) +
+      card("safety", "Safety checks", "", cTable("Safety checks", [["Sideways stability", cgRes ? "The limit is not set yet" : "The CG of cargo and trailer together"], ["Forward and braking", "The lashing plan and trailer weight"], ["Hold-down", "The lashing plan"], ["Combined weight", "Cargo, trailer and puller, against the permit"], ["Width on each stretch", "Cargo width against the lanes on the route"]].map(function (c, i) { return [c[0], "", c[1], ["none", !i ? "Cannot assess" : "Calculated later"]]; }), null, ["Check", "What it needs", "State"]));
   }
 
   function s4Hint() {
@@ -3579,7 +3584,7 @@
     $("#s4Continue").textContent = cfg.next;
     $("#s4Hint").textContent = s4Hint();
     var cur = step === "B" ? (s4.checked ? s4.result : null) : s4[step];
-    $("#s4Body").innerHTML = '<div class="s4-panel"><div class="s4-tabs-row">' + s4Tabs() + '</div>' + (step === "A" ? s4ViewA() : (step === "B" ? s4ViewB() : s4ViewC())) + '</div>' +
+    $("#s4Body").innerHTML = '<div class="s4-panel"><div class="s4-tabs-row">' + s4Tabs() + '</div>' + (step === "A" ? s4ViewA() : (step === "B" ? s4ViewB() : "")) + '</div>' + (step === "C" ? s4ViewC() : "") +
       ((step === "A" && realRoute()) || (step === "C" && s3Real("oem")) ? "" : sampleChips("data-s4-sample", S4_SAMPLES[step], cur || "none")) + '<p class="s4-foot">' + s4Foot(step) + '</p>';
     if (step === "A" && $("#s4MapHost")) s4InitMap();
   }
@@ -3603,7 +3608,7 @@
       s4.noteOpen = "";
       if (s4.cur === "B") loadStage4B(d.s4Sample);
       else { s4[s4.cur] = d.s4Sample; s4.touched[s4.cur] = true; }
-      if (s4.cur === "C") { s4.saddle = ""; s4.lift = null; s4.saddleOpen = false; s4.grp = {}; if (!s4.b.load1 || !s4.b.config) loadStage4B("clean"); }
+      if (s4.cur === "C") { s4.saddle = ""; s4.lift = null; s4.saddleOpen = false; if (!s4.b.load1 || !s4.b.config) loadStage4B("clean"); }
       renderStage4();
     }
     else if (d.s4Note) { s4.noteOpen = d.s4Note; renderStage4(); s4Focus("#s4n-" + d.s4Note); }
@@ -3639,7 +3644,6 @@
       s4.saddle = String(n); s4.saddleOpen = false; renderStage4(); showToast("Saddle height added.");
     }
     else if (d.s4Stops) { s4.stopsOpen = !s4.stopsOpen; renderStage4(); s4Focus("[data-s4-stops]"); }
-    else if (d.cGrp) { var open = t.getAttribute("aria-expanded") === "true"; s4.grp[d.cGrp] = !open; renderStage4(); s4Focus('[data-c-grp="' + d.cGrp + '"]'); }
     else if (d.cView) {
       var p = d.cView.split("|");
       if (p[0] === "s3") s3Check(p[1], true, p[2]); else { var e = s4.b[p[1]], was = e.confirmed; e.confirmed = true; bCheck(p[1]); e.confirmed = was; }
