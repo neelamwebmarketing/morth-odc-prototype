@@ -2005,14 +2005,7 @@
     var tendered = stage2State.movementType === "tendered";
     $("#s2Caption").textContent = (tendered ? "A contract repeats movements on the same corridor" : "One cargo · one permit · one journey") + (DOCS.inv.sample ? " · Sample data" : "");
     document.querySelectorAll(".steps-4").forEach(function (n) { n.textContent = tendered ? "4A · 4B · 4C · 4D" : "4A · 4B · 4C"; });
-    $("#s2TrackBadge").innerHTML = "<i></i>" + (tendered ? "Tendered · repeat corridor" : "Standalone movement");
-    $("#s2StandaloneHead").classList.toggle("selected-col", !tendered);
-    $("#s2TenderedHead").classList.toggle("selected-col", tendered);
-    document.querySelectorAll(".s2-impact-table tbody tr").forEach(function (row) {
-      var cells = row.querySelectorAll("th, td");
-      if (cells[1]) cells[1].classList.toggle("selected-col", !tendered);
-      if (cells[2]) cells[2].classList.toggle("selected-col", tendered);
-    });
+    $("#s2TrackBadge").innerHTML = "<i></i>" + (tendered ? "Tendered · repeat corridor" : "One-time movement");
     updateStage2Hint();
   }
 
@@ -2267,10 +2260,6 @@
     if (target.closest("#s1SheetCancel")) { s1.changeSheet = false; renderStage1(); }
     if (context) { stage2State.tradeContext = context.dataset.context; stage2State.tradeContextConfirmed = true; stage2State.tradeManual = true; stage2State.tradeOpen = false; renderStage2(); }
     if (target.closest("#s2TradeChange")) { stage2State.tradeOpen = !stage2State.tradeOpen; renderStage2(); }
-    if (target.closest("#s2CompareBtn")) {
-      var cmp = $("#s2Compare"), btn = $("#s2CompareBtn"), willOpen = cmp.hidden;
-      cmp.hidden = !willOpen; btn.setAttribute("aria-expanded", willOpen ? "true" : "false"); btn.classList.toggle("open", willOpen);
-    }
     if (site) { stage2State.inspectionSite = site.dataset.site; renderStage2(); }
     if (movement) { stage2State.movementType = movement.dataset.movement; renderStage2(); }
     if (target.id === "close-source") $("#sourceDialog").close();
@@ -2714,6 +2703,8 @@
     { key: "cert2", name: "Operator certificate · unloading crane", why: "Shows the operator is trained for this crane.", got: "Validity date read", src: "Certificate p.1", v: [["Valid until", "[date]", 1]] },
     { key: "config", name: "Trailer configuration", why: "Axle lines, axle loads, saddles, stoppers.", got: "Axle lines and declared axle loads read", src: "Trailer configuration p.1", v: [["Axle lines", "8 lines", 1], ["Declared axle load", "[load]", 1]] }
   ];
+  // Two groups: the road vehicles and the cranes (Varun, 24 Dec).
+  var B_ROAD = ["puller", "trailer", "driver", "config"], B_CRANE = ["crane1", "op1", "load1", "cert1", "crane2", "op2", "load2", "cert2"];
   var B_ALL = B_VEH.concat(B_CREW, B_DOCS);
   function bDef(k) { return B_ALL.filter(function (d) { return d.key === k; })[0]; }
   function isVeh(k) { return B_VEH.some(function (d) { return d.key === k; }); }
@@ -2960,17 +2951,17 @@
     var left, right, aside = '<div class="s4-aside"><b>Not decided here</b><p>Release is decided in Stage 5. This step only records what each paper says.</p></div>';
     if (!s4.checked) {
       var ready = B_VEH.some(function (d) { var e = bOk(d.key); return e && !e.permit; }) || B_CREW.some(function (d) { return bOk(d.key); });
-      left = '<section class="s4-block">' + s4Sec("Vehicles", "Upload the RC or take a photo. We read the number and check the papers on Vahan.") + '<div class="drs">' + B_VEH.map(function (d) { return bRow(d); }).join("") + '</div>' + typeLink(B_VEH, "No RC? Type the number instead") + '</section>' +
-        '<section class="s4-block">' + s4Sec("Crew licences", "Upload the licence or take a photo. We check Sarathi only after the person agrees.") + '<div class="drs">' + B_CREW.map(function (d) { return bRow(d); }).join("") + '</div>' + typeLink(B_CREW, "No licence copy? Type the number instead") +
-        (ready ? '<div class="type-link">' + secBtn("Check vehicles and licences", 'data-b-run="1"') + '</div>' : "") + '</section>' +
-        '<section class="s4-block">' + s4Sec("Crane and trailer documents", "Vahan does not hold these, so add them here. You can add them later.") + '<div class="drs">' +
-        (bOk("crane2") || s4.b.load2 || s4.b.cert2 ? ["load1", "load2", "cert1", "cert2"].map(function (k) { return bRow(bDef(k)); }).join("") : bRow(bDef("load1"), { empty: "Crane load chart", why: "Lifting capacity. One for each crane." }) + bRow(bDef("cert1"), { empty: "Crane operator certificate", why: "One for each crane operator." })) + bRow(bDef("config")) + '</div></section>';
+      var rows = function (keys) { return '<div class="drs">' + keys.map(function (k) { return bRow(bDef(k)); }).join("") + '</div>'; }, defs = function (keys) { return keys.map(bDef); };
+      left = '<section class="s4-block">' + s4Sec("Puller and trailer", "Upload each paper or take a photo. We check vehicle numbers on Vahan, and the licence on Sarathi only if the driver agrees.") + rows(B_ROAD) + typeLink(defs(B_ROAD.slice(0, 3)), "No RC or licence copy? Type the number instead") + '</section>' +
+        '<section class="s4-block">' + s4Sec("Cranes", "Only if a crane loads or unloads the cargo. Vahan does not hold the load chart or the operator certificate.") + (bOk("crane2") || s4.b.load2 || s4.b.cert2 ? rows(B_CRANE) : '<div class="drs">' + ["crane1", "op1"].map(function (k) { return bRow(bDef(k)); }).join("") + bRow(bDef("load1"), { empty: "Crane load chart", why: "Lifting capacity. One for each crane." }) + bRow(bDef("cert1"), { empty: "Crane operator certificate", why: "One for each crane operator." }) + ["crane2", "op2"].map(function (k) { return bRow(bDef(k)); }).join("") + '</div>') + typeLink(defs(["crane1", "op1", "crane2", "op2"]), "No crane RC or licence copy? Type the number instead") + '</section>' +
+        (ready ? '<div class="type-link">' + secBtn("Check vehicles and licences", 'data-b-run="1"') + '</div>' : "");
       right = s4Block("What we check", "", s4Li("Vahan", "Registration, fitness, insurance, road tax, pollution certificate and weights for each vehicle.") + s4Li("FASTag", "Tag status and vehicle class for the puller.") +
-        s4Li("Sarathi", "Driver and crane operator licences, only if they agree.") + s4Li("Your documents", "We read the numbers from the RC and licence. The load chart, certificate and trailer configuration are read too.")) + aside;
+        s4Li("Sarathi", "Driver and crane operator licences, only if they agree.") + s4Li("Your documents", "The trailer configuration, crane load chart and operator certificate.")) + aside;
     } else {
-      var items = bItems(), docs = B_DOCS.filter(function (d) { return !(/2$/.test(d.key) && !bOk("crane2") && !s4.b[d.key]) && !(/1$/.test(d.key) && !bOk("crane1") && !s4.b[d.key]); });
-      left = '<section class="s4-block"><div class="sec-row">' + s4Sec("Vehicles and crew", "Government records checked for each vehicle and person.") + linkBtn("Edit details", 'data-b-edit="1"') + '</div><div class="s4-assets">' + B_VEH.map(bAsset).join("") + '</div></section>' +
-        '<section class="s4-block">' + s4Sec("Crane and trailer documents", "Vahan does not hold these. One load chart and one certificate for each crane.") + '<div class="drs">' + docs.map(function (d) { return bRow(d); }).join("") + '</div></section>';
+      var items = bItems(), docs = function (keys) { return '<div class="drs b-docs">' + keys.map(function (k) { return bRow(bDef(k)); }).join("") + '</div>'; }, craneDocs = [];
+      ["1", "2"].forEach(function (n) { if (bOk("crane" + n) || s4.b["load" + n] || s4.b["cert" + n]) craneDocs.push("load" + n, "cert" + n); });
+      left = '<section class="s4-block"><div class="sec-row">' + s4Sec("Puller and trailer", "Government records checked for each vehicle and the driver.") + linkBtn("Edit details", 'data-b-edit="1"') + '</div><div class="s4-assets">' + bAsset(bDef("puller")) + bAsset(bDef("trailer")) + '</div>' + docs(["config"]) + '</section>' +
+        '<section class="s4-block">' + s4Sec("Cranes", craneDocs.length ? "Government records for each crane and operator, with its load chart and certificate." : "No crane added. If a crane loads or unloads the cargo, add it with Edit details.") + '<div class="s4-assets">' + bAsset(bDef("crane1")) + bAsset(bDef("crane2")) + '</div>' + (craneDocs.length ? docs(craneDocs) : "") + '</section>';
       right = '<section class="s4-block s4-need">' + (items.length ? s4Sec("Needs a person", items.length + (items.length === 1 ? " item" : " items")) + items.map(function (i) { return s4Band(i.kind, i.t, i.p, '<div class="s4-band-act">' + secBtn(i.act[0], i.act[1]) + '</div>'); }).join("") : s4Sec("Needs a person") + s4Band("ok", "Nothing to fix here", "Nothing on this screen is approved yet.")) + '</section>' + aside;
     }
     return s4Cols(left, right);
@@ -3063,8 +3054,7 @@
         { key: "vehicle", name: "Vehicle", rows: [one("Trailer", "stowage", "Trailer"), one("Trailer arrangement", "stowage", "Trailer arrangement"),
           conf ? (conf.vals && !axle.v ? ["Axle lines", "", "Not found in the trailer configuration", M] : ["Axle lines", conf.vals ? axle.v : "8 lines", conf.vals ? conf.from : "Trailer configuration (4B) · sample", P, ["b", "config"]]) : ["Axle lines", "", "Trailer configuration not added in 4B", M],
           cmp("Trailer weight", CMP.tweight, 1),
-          sad ? ["Loaded height", "", "Saddle height " + sad + " m, added by you", ["none", "Calculated later", "later"]] : ["Loaded height", "", "Needs the saddle height", M],
-          nocg ? ["CG of cargo and trailer together", "", "Needs the cargo CG first", ["none", "Cannot assess", "cannot"]] : ["CG of cargo and trailer together", "", "Worked out from the cargo CG and the trailer", ["none", "Calculated later", "later"]]] },
+          sad ? ["Loaded height", "", "Saddle height " + sad + " m, added by you", ["none", "Calculated later", "later"]] : ["Loaded height", "", "Needs the saddle height", M]] },
         { key: "securing", name: "Securing", rows: [one("Lashing points", "lashing", "Lashing points"), one("Stoppers", "lashing", "Stoppers"), one("Support under the cargo", "stowage", "Support under the cargo")] }
       ];
     }
@@ -3080,8 +3070,7 @@
         ["Trailer", "Goldhofer THP/SL", "Stowage plan p.2", P, ["s3", "stowage", "Trailer"]],
         conf ? (conf.vals && !axle.v ? ["Axle lines", "", "Not found in the trailer configuration", M] : ["Axle lines", conf.vals ? axle.v : "8 lines", conf.vals ? conf.from : "Trailer configuration (4B)", P, ["b", "config"]]) : ["Axle lines", "", "Trailer configuration not added in 4B", M],
         ["Trailer weight", "26 t or 26.4 t", "Stowage plan p.2 · Lashing plan p.2", W, ["s3", "stowage", "Trailer weight"]],
-        sad ? ["Loaded height", "", "Saddle height " + sad + " m, added by you", ["none", "Calculated later", "later"]] : ["Loaded height", "", "Needs the saddle height", M],
-        nocg ? ["CG of cargo and trailer together", "", "Needs the cargo CG first", ["none", "Cannot assess", "cannot"]] : ["CG of cargo and trailer together", "", "Worked out from the cargo CG and the trailer", ["none", "Calculated later", "later"]]] },
+        sad ? ["Loaded height", "", "Saddle height " + sad + " m, added by you", ["none", "Calculated later", "later"]] : ["Loaded height", "", "Needs the saddle height", M]] },
       { key: "securing", name: "Securing", rows: [
         ["Lashing points", "Front and rear chain points", "Lashing plan p.2", P, ["s3", "lashing", "Lashing points"]],
         ["Wheel seated in saddle", "Required", "Stowage plan p.5", P, ["s3", "stowage", "Wheel seated in saddle"]]] }
@@ -3113,12 +3102,23 @@
     } else act = secBtn(o[3][0], o[3][1]);
     return '<div class="op" data-op="' + o[0] + '"><div class="op-t"><b>' + escapeHtml(o[1]) + '</b><span>' + escapeHtml(o[2]) + '</span></div><div class="op-a">' + act + '</div>' + (extra ? '<div class="op-x">' + extra + '</div>' : "") + '</div>';
   }
+  // CG of cargo and trailer together: (cargo weight x its CG height + trailer weight x its CG height) / total weight, all heights from the ground.
+  // We show each input and never fill in a missing one, so the result stays "Cannot assess".
+  function cgInputs(all) {
+    var pick = function (label, name) { var x = all.filter(function (r) { return r[0] === label; })[0]; return [name, x[1], x[2], x[3], x[4]]; }, need = ["warn", "Needs source"];
+    var cg = pick("Cargo centre of gravity (CG)", "Cargo CG height"); cg[1] = cg[1].replace(/ height$/, " above the cargo base");
+    return [pick("Cargo weight", "Cargo weight"), cg, pick("Trailer weight", "Trailer weight"),
+      ["Trailer CG height", "", "Not asked for in any document yet", need], ["Trailer deck height", "", "Not asked for in any document yet", need],
+      s4.saddle ? ["Saddle or packing height", s4.saddle + " m", "Added by you", ["info", "Added by you"]] : ["Saddle or packing height", "", "Add the saddle height above", need]];
+  }
   function s4ViewC() {
     var nocg = s4.C === "nocg", groups = cGroups(), all = [], open = cOpen(), n = {};
     groups.forEach(function (g) { all = all.concat(g.rows); });
     all.forEach(function (r) { n[r[3][2]] = (n[r[3][2]] || 0) + 1; });
+    n.cannot = (n.cannot || 0) + 1; // the CG of cargo and trailer together
+    var cgIn = cgInputs(all), cgMiss = cgIn.filter(function (r) { return !r[1]; }).length;
     var counts = [["verified", "Verified", "v"], ["provisional", "Provisional", ""], ["conflict", "Conflicts", "c"], ["missing", "Missing", "c"], ["cannot", "Cannot assess", ""], ["later", "Calculated later", ""]].filter(function (c) { return n[c[0]]; });
-    var isOpen = function (k) { return s4.grp[k] == null ? k === (nocg ? "cargo" : "vehicle") : s4.grp[k]; };
+    var isOpen = function (k) { return s4.grp[k] == null ? k === (nocg ? "cargo" : "cg") : s4.grp[k]; };
     var group = function (key, name, count, sum, warn, inner) {
       var o = isOpen(key);
       return '<div class="gr"><h3><button type="button" class="gr-b" data-c-grp="' + key + '" aria-expanded="' + o + '">' + icon("chev", o ? "" : "shut") + '<b>' + name + '</b><span>' + count + '</span><em class="' + (warn ? "warn" : "") + '">' + sum + '</em></button></h3>' + (o ? '<div class="gr-x">' + inner + '</div>' : "") + '</div>';
@@ -3126,7 +3126,7 @@
     var html = '<div class="c-col">';
     if (nocg) html += '<section class="hold"><div>' + s4Icon("bad", 20) + '<div><b>Engineering Hold: cargo centre of gravity (CG) is missing</b><p>The OEM drawing does not mark it. You can continue, but Stage 5 cannot release this move until it is added.</p></div></div>' + secBtn("Add OEM drawing", 'data-b-pick="oem"') + '</section>';
     html += '<section class="s4-block">' + s4Sec((nocg ? "Also open" : "Open") + " · " + open.length, "We show both values when two documents differ. We do not pick one.") + '<div class="ops">' + open.map(openRow).join("") + '</div></section>';
-    html += '<section class="s4-block">' + s4Sec("All values · " + all.length, anyReal() ? "Verified means two documents agree, or the OEM drawing gives the CG. Provisional means only one document gives it. This screen never releases anything." : "Provisional means the source is not final yet. The stowage plan is still ‘For approval’. This screen never releases anything.") +
+    html += '<section class="s4-block">' + s4Sec("All values · " + (all.length + 1), anyReal() ? "Verified means two documents agree, or the OEM drawing gives the CG. Provisional means only one document gives it. This screen never releases anything." : "Provisional means the source is not final yet. The stowage plan is still ‘For approval’. This screen never releases anything.") +
       '<div class="s4-kpis s4-counts">' + counts.map(function (c) { return '<div class="' + c[2] + '"><b>' + n[c[0]] + '</b><span>' + c[1] + '</span></div>'; }).join("") + '</div><div class="grs">' +
       groups.map(function (g) {
         var op = g.rows.filter(function (r) { return r[3][2] === "conflict" || r[3][2] === "missing"; }).length, ca = g.rows.filter(function (r) { return r[3][2] === "cannot"; }).length;
@@ -3134,8 +3134,13 @@
           return valRow({ name: r[0], value: r[1], source: r[2], status: [r[3][0], r[3][1]], action: r[4] ? linkBtn("View", 'data-c-view="' + r[4].join("|") + '"', "View source for " + r[0].toLowerCase()) : "" });
         }).join(""));
       }).join("") +
-      group("safety", "Safety checks", "5 checks", nocg ? "1 cannot be assessed · 4 calculated later" : "Calculated later", false, [["Sideways stability", "Needs the CG of cargo and trailer together"], ["Forward and braking", "Needs the lashing plan and trailer weight"], ["Hold-down", "Needs the lashing plan"], ["Combined weight", "Cargo, trailer and puller, against the permit"], ["Width on each stretch", "Cargo width against the lanes on the route"]].map(function (c, i) {
-        return valRow({ name: c[0], value: "", source: c[1], status: ["none", !i && nocg ? "Cannot assess" : "Calculated later"] });
+      group("cg", "CG of cargo and trailer together", "6 inputs", "Cannot assess · " + cgMiss + " missing", true,
+        '<p class="cg-how">On the trailer, the cargo sits higher, so the two share one balance point. We work it out from the weight and CG height of each, measured from the ground. The higher it is, the more easily the load can tip.</p>' +
+        cgIn.concat([["Result", "", "Worked out only when all six inputs are known", ["none", "Cannot assess"]]]).map(function (r) {
+          return valRow({ name: r[0], value: r[1], source: r[2], status: [r[3][0], r[3][1]], action: r[4] ? linkBtn("View", 'data-c-view="' + r[4].join("|") + '"', "View source for " + r[0].toLowerCase()) : "" });
+        }).join("")) +
+      group("safety", "Safety checks", "5 checks", "1 cannot be assessed · 4 calculated later", false, [["Sideways stability", "Needs the CG of cargo and trailer together"], ["Forward and braking", "Needs the lashing plan and trailer weight"], ["Hold-down", "Needs the lashing plan"], ["Combined weight", "Cargo, trailer and puller, against the permit"], ["Width on each stretch", "Cargo width against the lanes on the route"]].map(function (c, i) {
+        return valRow({ name: c[0], value: "", source: c[1], status: ["none", !i ? "Cannot assess" : "Calculated later"] });
       }).join("")) + '</div></section></div>';
     return html;
   }

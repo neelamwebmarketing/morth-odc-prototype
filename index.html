@@ -77,7 +77,7 @@
     </header>
 
     <div class="s2-track-row">
-      <span class="s2-track-badge" id="s2TrackBadge"><i></i>Standalone movement</span>
+      <span class="s2-track-badge" id="s2TrackBadge"><i></i>One-time movement</span>
       <span class="s2-track-caption" id="s2Caption">One cargo · one permit · one journey</span>
     </div>
 
@@ -146,27 +146,10 @@
         <h2>Movement type</h2>
         <p class="s2n-desc">Decides when the MoRTH permit is asked for. Choose it before any document is uploaded.</p>
         <div class="s2n-grid s2n-grid-2" role="group" aria-label="Movement type">
-          <button type="button" class="s2n-choice s2n-move selected" data-movement="standalone" aria-pressed="true"><span class="s2n-radio"></span><span class="s2n-choice-copy"><b>Standalone movement</b><small>One cargo, one permit, one journey.</small>
+          <button type="button" class="s2n-choice s2n-move selected" data-movement="standalone" aria-pressed="true"><span class="s2n-radio"></span><span class="s2n-choice-copy"><b>One-time movement</b><small>One cargo, one permit, one journey.</small>
             <ul><li><svg class="s2n-check" viewBox="0 -960 960 960" aria-hidden="true"><path d="M378-246 154-470l43-43 181 181 384-384 43 43-427 427Z"/></svg>Permit is uploaded in Stage 3 with the planning documents</li><li><svg class="s2n-check" viewBox="0 -960 960 960" aria-hidden="true"><path d="M378-246 154-470l43-43 181 181 384-384 43 43-427 427Z"/></svg>Permit and route are checked at Stage 4A</li><li><svg class="s2n-check" viewBox="0 -960 960 960" aria-hidden="true"><path d="M378-246 154-470l43-43 181 181 384-384 43 43-427 427Z"/></svg>Route survey is for this one move</li></ul></span></button>
           <button type="button" class="s2n-choice s2n-move" data-movement="tendered" aria-pressed="false"><span class="s2n-radio"></span><span class="s2n-choice-copy"><b>Tendered · repeat corridor</b><small>A contract repeats movements on the same corridor.</small>
             <ul><li><svg class="s2n-check" viewBox="0 -960 960 960" aria-hidden="true"><path d="M378-246 154-470l43-43 181 181 384-384 43 43-427 427Z"/></svg>Permit is uploaded in Stage 6, one per movement</li><li><svg class="s2n-check" viewBox="0 -960 960 960" aria-hidden="true"><path d="M378-246 154-470l43-43 181 181 384-384 43 43-427 427Z"/></svg>Permit and route are checked at Stage 6, when the permit arrives</li><li><svg class="s2n-check" viewBox="0 -960 960 960" aria-hidden="true"><path d="M378-246 154-470l43-43 181 181 384-384 43 43-427 427Z"/></svg>Route survey is set once and reused by every movement</li></ul></span></button>
-        </div>
-        <button type="button" class="s2n-textbtn s2n-compare-btn" id="s2CompareBtn" aria-expanded="false" aria-controls="s2Compare">Compare both movement types<svg class="s2n-chev" viewBox="0 -960 960 960" aria-hidden="true"><path d="M480-344 240-584l43-43 197 197 197-197 43 43-240 240Z"/></svg></button>
-        <div class="s2-compare s2n-compare" id="s2Compare" aria-label="What changes with each movement type" hidden>
-          <table class="s2-impact-table">
-            <thead><tr><th><span class="s2-visually-hidden">Workflow item</span></th><th id="s2StandaloneHead" class="selected-col">Standalone movement</th><th id="s2TenderedHead">Tendered · repeat corridor</th></tr></thead>
-            <tbody>
-              <tr class="grp"><th scope="colgroup">Permit and route</th><td class="selected-col"></td><td></td></tr>
-              <tr><th scope="row">MoRTH permit</th><td class="selected-col">Uploaded in Stage 3. Needed before Stage 4.</td><td>Uploaded in Stage 6. One per movement.</td></tr>
-              <tr><th scope="row">Permit and route check</th><td class="selected-col">At Stage 4A</td><td>At Stage 6, when the permit arrives</td></tr>
-              <tr><th scope="row">Route survey and planning documents</th><td class="selected-col">For this one move</td><td>Set once, reused by every movement</td></tr>
-              <tr class="grp"><th scope="colgroup">Papers and checks</th><td class="selected-col"></td><td></td></tr>
-              <tr><th scope="row">Crane, puller and trailer papers</th><td class="selected-col">Once, in Stage 4B</td><td>Per movement (Stages 4B and 4D)</td></tr>
-              <tr><th scope="row">Loading and unloading inspection</th><td class="selected-col">Once</td><td>On every movement</td></tr>
-              <tr class="grp"><th scope="colgroup">Handoff</th><td class="selected-col"></td><td></td></tr>
-              <tr><th scope="row">E-way bill, LR and challan</th><td class="selected-col">Stage 6</td><td>Stage 6, per movement</td></tr>
-            </tbody>
-          </table>
         </div>
         <p class="s2n-note">You can change this later. It resets the permit-dependent checks in Stage 3 and 4. Confirmed information stays in the audit history.</p>
       </section>
@@ -191,7 +174,7 @@
     </header>
 
     <div class="s2-track-row">
-      <span class="s2-track-badge"><i></i>Standalone movement</span>
+      <span class="s2-track-badge"><i></i>One-time movement</span>
       <span class="s2-track-caption">One cargo · one permit · one journey</span>
     </div>
 
@@ -227,7 +210,7 @@
     </header>
 
     <div class="s2-track-row">
-      <span class="s2-track-badge"><i></i>Standalone movement</span>
+      <span class="s2-track-badge"><i></i>One-time movement</span>
       <span class="s2-track-caption">One cargo · one permit · one journey · Sample data</span>
     </div>
 
@@ -262,7 +245,7 @@
     </header>
 
     <div class="s2-track-row">
-      <span class="s2-track-badge"><i></i>Standalone movement</span>
+      <span class="s2-track-badge"><i></i>One-time movement</span>
       <span class="s2-track-caption" id="s5Caption"></span>
     </div>
 
