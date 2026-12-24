@@ -1380,6 +1380,8 @@
   function secBtn(label, attrs, ic) { return '<button type="button" class="btn sec b44" ' + attrs + '>' + (ic ? icon(ic) : "") + escapeHtml(label) + '</button>'; }
 
   /* o: id, name, values, muted, source, status [kind, label], action html, menu "ns:key", extra html, drop attrs */
+  // Every read document asks to be confirmed. A warning stays visible after confirming.
+  function confStatus(warn, done) { return warn ? ["warn", (done ? "Confirmed · " : "") + warn] : (done ? ["ok", "Confirmed"] : ["none", "Not confirmed"]); }
   function docRow(o) {
     return '<div class="dr" data-dr="' + escapeHtml(o.id) + '"' + (o.drop ? " " + o.drop : "") + '><span class="dr-ico">' + icon("doc") + '</span>' +
       '<div class="dr-t"><b>' + escapeHtml(o.name) + '</b><span class="' + (o.muted ? "mut" : "") + '">' + escapeHtml(o.values) + '</span><small>' + escapeHtml(o.source) + '</small></div>' +
@@ -1454,7 +1456,7 @@
   function chkRender() {
     var o = chk, pages = chkPages(), pi = pages.indexOf(o.page), real = o.file && o.file.url;
     $("#checkTitle").textContent = o.title;
-    $("#checkSub").textContent = o.fromFile ? "We read these values from your file. Compare each one with the page shown." : real ? "The values are samples. They are not read from your file in this prototype." : "Compare each value with the document. Select a page number to see the value in the document.";
+    $("#checkSub").textContent = o.fromFile ? o.readOnly ? "We read these values from your file." : "We read these values from your file. Compare each one with the page shown. If they match, select Confirm values." : real ? "The values are samples. They are not read from your file in this prototype." : "Compare each value with the document. Select a page number to see the value in the document.";
     $("#checkFile").textContent = (o.file && o.file.name || "Document") + (real ? "" : " · sample");
     $("#checkPage").textContent = "Page " + o.page;
     $("#checkPrev").disabled = pi <= 0; $("#checkNext").disabled = pi < 0 || pi >= pages.length - 1;
@@ -2587,6 +2589,7 @@
     openCheck({ title: (readOnly ? "" : "Check the ") + (readOnly ? d.name : d.short), paper: d.name.toUpperCase(), file: { name: e.name, url: e.sample ? "" : e.url }, values: vals, on: hit ? hit.l : null, page: hit ? hit.p : null, readOnly: readOnly, fromFile: !e.sample,
       confirm: function () { e.confirmed = true; s3Refresh(); showToast(d.name + " values confirmed."); }, replace: function () { s3Pick(key); } });
   }
+  function s3Act(d, e) { return e.confirmed ? linkBtn("View", 'data-s3-view="' + d.key + '"', "View " + d.short) : secBtn("Confirm values", 'data-s3-check="' + d.key + '" aria-label="Confirm values in the ' + d.short + '"'); }
   function s3Row(d) {
     var e = s3State[d.key], o = { id: d.key, name: d.name, drop: 'data-s3="' + d.key + '"' };
     if (!e) { o.values = d.purpose; o.muted = true; o.source = "No file added"; o.status = ["none", "Not added"]; o.action = secBtn("Upload", 'data-s3-pick="' + d.key + '" aria-label="Upload ' + d.short + '"', "upfile"); return docRow(o); }
@@ -2597,16 +2600,19 @@
       var got = e.vals.filter(function (v) { return v.v; }), miss = e.vals.length - got.length;
       o.values = got.length ? got.slice(0, 2).map(function (v) { return v.l + " " + v.v; }).join(" · ") : "We could not find the values we need. Check that this is the right file.";
       o.source = e.name + " · " + got.length + " of " + e.vals.length + " values found";
-      o.status = d.key === "oem" && e.noCg ? ["warn", "CG not marked"] : (miss ? ["warn", miss + " not found"] : (e.confirmed ? ["ok", "Confirmed"] : ["none", "Read · confirm"]));
-      o.action = linkBtn(e.confirmed ? "View" : "Check values", (e.confirmed ? "data-s3-view" : "data-s3-check") + '="' + d.key + '"', (e.confirmed ? "View " : "Check values in ") + d.short);
+      o.status = d.key === "oem" && e.noCg ? confStatus("CG not marked", e.confirmed) : confStatus(miss ? miss + " not found" : "", e.confirmed);
+      o.action = s3Act(d, e);
       return docRow(o);
     }
     o.values = d.key === "oem" && e.noCg ? "7.2 m length · CG not marked. Ask the OEM for a drawing that shows it." : d.line;
     o.source = e.sample ? d.src : e.name;
-    o.status = d.key === "oem" && e.noCg ? ["warn", "CG not marked"] : (d.key === "survey" ? ["warn", "2 to check in 4A"] : (d.key === "lashing" ? ["warn", "1 value missing"] : (e.confirmed ? ["ok", "Confirmed"] : ["none", "Read · confirm"])));
-    var view = e.confirmed || d.key === "survey";
-    o.action = linkBtn(view ? "View" : "Check values", (view ? "data-s3-view" : "data-s3-check") + '="' + d.key + '"', (view ? "View " : "Check values in ") + d.short);
+    o.status = d.key === "oem" && e.noCg ? confStatus("CG not marked", e.confirmed) : confStatus(d.key === "survey" ? "2 to check in 4A" : (d.key === "lashing" ? "1 value missing" : ""), e.confirmed);
+    o.action = s3Act(d, e);
     return docRow(o);
+  }
+  function s3ToConfirm() {
+    var n = S3_DOCS.filter(function (d) { return !s3State[d.key].confirmed; }).length;
+    return n ? n + (n === 1 ? " document" : " documents") + " still to confirm. You can also do this later." : "All five are confirmed. Open items carry forward to Stage 4.";
   }
   function s3Status() {
     var missing = [], failed = [], reading = false;
@@ -2616,7 +2622,7 @@
     if (missing.length === 1 && !reading) return { hint: "Add the " + missing[0] + " to continue." };
     if (missing.length) return { hint: "Still needed: " + joinAnd(missing) + "." };
     if (reading) return { hint: "Reading your documents." };
-    return { ok: true, hint: s3State.oem.noCg ? "You can continue. The Engineering Hold stays until the OEM sends the CG." : "All five are read. Open items carry forward to Stage 4." };
+    return { ok: true, hint: s3State.oem.noCg ? "You can continue. The Engineering Hold stays until the OEM sends the CG." : s3ToConfirm() };
   }
   function joinAnd(a) { return a.length > 1 ? a.slice(0, -1).join(", ") + " and " + a[a.length - 1] : a[0]; }
 
@@ -2630,10 +2636,10 @@
         S3_DOCS.map(function (d) { return '<div class="s3-what-item">' + icon("doc") + '<div><b>' + escapeHtml(d.name) + '</b><span>' + escapeHtml(d.purpose) + '</span></div></div>'; }).join("") + '</aside></div>';
     } else {
       var all = S3_DOCS.map(function (d) { return s3State[d.key]; }).filter(Boolean), real = all.some(function (e) { return !e.sample; });
-      html = '<section class="s2n-card doc-card"><div class="doc-h"><div><h2>Planning documents</h2><p class="s2n-desc">The route survey and the MoRTH permit are compared on the next screen.</p></div><span>' +
-        all.filter(function (e) { return e.status === "read"; }).length + ' of 5 read · ' + all.filter(function (e) { return e.confirmed; }).length + ' confirmed' + (real ? "" : " · Sample data") + '</span></div><div class="drs">' + S3_DOCS.map(s3Row).join("") + '</div></section>' +
+      html = '<section class="s2n-card doc-card"><div class="doc-h"><div><h2>Planning documents</h2><p class="s2n-desc">Open each document, compare the values with the page, then confirm them.</p></div><span>' +
+        (all.filter(function (e) { return e.status === "read"; }).length === 5 ? all.filter(function (e) { return e.confirmed; }).length + ' of 5 confirmed' : all.filter(function (e) { return e.status === "read"; }).length + ' of 5 read') + (real ? "" : " · Sample data") + '</span></div><div class="drs">' + S3_DOCS.map(s3Row).join("") + '</div></section>' +
         '<section class="s2n-card later"><h2>Comes later in this move</h2><dl><dt>Stage 4B</dt><dd>Crane, puller and trailer papers</dd><dt>Stage 6</dt><dd>E-way bill, LR and challan</dd></dl></section>' +
-        '<p class="pg-note">A value stays “Read” until you confirm it. Nothing here is approved yet.' + (real ? " The values are read from your files. What we cannot find says Not found." : "") + '</p>';
+        '<p class="pg-note">Confirming means the values match the document. Nothing here is approved yet.' + (real ? " The values are read from your files. What we cannot find says Not found." : "") + '</p>';
     }
     $("#s3Body").innerHTML = html + sampleChips("data-s3-sample", S3_SAMPLES);
     var r = s3Status();
@@ -2925,8 +2931,8 @@
       else if (/^cert/.test(d.key)) r.values = e.vals[0].v ? "Valid until " + e.vals[0].v : "Trained for " + e.vals[1].v;
       else if (d.key === "config") r.values = [e.vals[0].v && (/^\d+$/.test(e.vals[0].v) ? e.vals[0].v + " axle lines" : e.vals[0].v.replace(/^(\d+) lines?$/i, "$1 axle lines")), e.vals[1].v && e.vals[1].v + " per axle line"].filter(Boolean).join(" · ") || "Saddles and stoppers read";
     }
-    r.status = e.confirmed ? ["ok", "Confirmed"] : miss ? ["warn", miss + " not found"] : (e.typed ? ["info", "Added by you"] : ["none", "Read · confirm"]);
-    if (!e.typed) r.action = linkBtn(e.confirmed ? "View" : "Check values", 'data-b-check="' + d.key + '"', (e.confirmed ? "View " : "Check values in ") + d.name.toLowerCase());
+    r.status = e.typed ? ["info", "Added by you"] : confStatus(miss ? miss + " not found" : "", e.confirmed);
+    if (!e.typed) r.action = e.confirmed ? linkBtn("View", 'data-b-check="' + d.key + '"', "View " + d.name.toLowerCase()) : secBtn("Confirm values", 'data-b-check="' + d.key + '" aria-label="Confirm values for ' + escapeHtml(d.name.toLowerCase()) + '"');
     if (isCrew(d.key)) r.extra = '<label class="agree"><input type="checkbox" data-b-agree="' + d.key + '"' + (e.consent ? " checked" : "") + '>' + d.agree + '</label>';
     return docRow(r);
   }
