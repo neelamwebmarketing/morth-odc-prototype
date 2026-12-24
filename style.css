@@ -1747,9 +1747,6 @@ button.s5-ph:hover{box-shadow:0 0 0 2px #c3c9f7}
 .drop-zone p,.s3-drop p{font-size:12px;line-height:18px;color:var(--mut);max-width:420px}
 .drop-zone .btn,.s3-drop .btn{margin-top:8px}
 .need h3{font-size:14px;line-height:20px;font-weight:500;color:var(--mut);margin-bottom:4px}
-.need-i{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:0 16px;align-items:center;padding:12px 0;border-bottom:1px solid var(--line)}
-.need-i:last-child{border-bottom:0}
-.need-i b{font-size:14px;line-height:20px;font-weight:500}.need-i span{display:block;font-size:13px;line-height:18px;color:var(--mut)}
 .s3-empty{background:#fff;border:1px solid var(--line);border-radius:8px;padding:24px;grid-template-columns:minmax(0,560px) minmax(0,1fr)}
 .s3-what{border:0;padding:0}.s3-what h2{font-size:14px;line-height:20px;color:var(--mut)}
 /* Stage 5 */

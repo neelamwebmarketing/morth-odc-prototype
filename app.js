@@ -1613,14 +1613,14 @@
   function renderUpload() {
     var any = DOCS.inv.status !== "none" || DOCS.pl.status !== "none", html;
     if (!any) {
-      var need = function (key, title, text, label) {
-        return '<div class="need-i"><div><b>' + title + '</b><span>' + text + '</span></div>' + linkBtn("Upload", 'data-pick="' + key + '"', label) + '</div>';
+      var need = function (title, text) {
+        return '<div class="s3-what-item">' + icon("doc") + '<div><b>' + title + '</b><span>' + text + '</span></div></div>';
       };
       html = '<section class="s2n-card up-card"><div class="doc-h"><h2>Documents</h2><span>0 of 2 added</span></div><div class="up-in">' +
         '<div class="drop-zone" data-doc="any">' + icon("upfile") + '<b>Drag and drop both files here, or click to browse</b><p>Invoice as a PDF with selectable text. Packing list as Excel (best), CSV or PDF.</p><button type="button" class="btn pri b44" data-pick="any">Browse files</button></div>' +
         '<div class="need"><h3>Required documents</h3>' +
-        need("inv", "Commercial invoice", "Should show: seller, buyer, Incoterm, cargo, HSN code and cargo value.", "Upload commercial invoice") +
-        need("pl", "Packing list", "Should show: packages, size of each, net weight and gross weight.", "Upload packing list") +
+        need("Commercial invoice", "Should show: seller, buyer, Incoterm, cargo, HSN code and cargo value.") +
+        need("Packing list", "Should show: packages, size of each, net weight and gross weight.") +
         '</div></div></section>';
     } else {
       var read = (isRead(DOCS.inv) ? 1 : 0) + (isRead(DOCS.pl) ? 1 : 0), toCheck = 0, left, right;
