@@ -1616,12 +1616,12 @@
       var need = function (title, text) {
         return '<div class="s3-what-item">' + icon("doc") + '<div><b>' + title + '</b><span>' + text + '</span></div></div>';
       };
-      html = '<section class="s2n-card up-card"><div class="doc-h"><h2>Documents</h2><span>0 of 2 added</span></div><div class="up-in">' +
-        '<div class="drop-zone" data-doc="any">' + icon("upfile") + '<b>Drag and drop both files here, or click to browse</b><p>Invoice as a PDF with selectable text. Packing list as Excel (best), CSV or PDF.</p><button type="button" class="btn pri b44" data-pick="any">Browse files</button></div>' +
-        '<div class="need"><h3>Required documents</h3>' +
-        need("Commercial invoice", "Should show: seller, buyer, Incoterm, cargo, HSN code and cargo value.") +
-        need("Packing list", "Should show: packages, size of each, net weight and gross weight.") +
-        '</div></div></section>';
+      html = '<div class="s3-empty"><div class="s3-drop" data-doc="any">' + icon("upfile") + '<h2>Drag and drop both documents here, or click to browse</h2>' +
+        '<p>Drop both files here at once. We put each one in the right place. The invoice must be a PDF with selectable text. The packing list can be Excel (best), CSV or PDF.</p>' +
+        '<button type="button" class="btn pri b44" data-pick="any">Browse files</button></div>' +
+        '<aside class="s3-what"><h2>Required documents</h2><p>Two documents are needed. We read them when both are added.</p>' +
+        need("Commercial invoice", "Gives the seller, buyer, Incoterm, cargo, HSN code and cargo value.") +
+        need("Packing list", "Gives the packages, the size of each, net weight and gross weight.") + '</aside></div>';
     } else {
       var read = (isRead(DOCS.inv) ? 1 : 0) + (isRead(DOCS.pl) ? 1 : 0), toCheck = 0, left, right;
       // Until both files are added there is nothing to show, so only the two document rows appear.
