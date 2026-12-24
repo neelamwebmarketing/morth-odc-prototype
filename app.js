@@ -2440,6 +2440,8 @@
       var low = null;
       pdRows(doc, /clearance[^\d]{0,16}[\d.]+\s*(mm|m)\b/i).forEach(function (r) { var m = r.t.match(/clearance[^\d]{0,16}([\d.]*\d)\s*(mm|m)\b/i), n = m && pdM(m[1], m[2]); if (n && (!low || n < low.n)) low = { n: n, v: pdShow(n) + (/^km/i.test(r.cells[0].s) ? " at " + r.cells[0].s + (r.cells[1] ? ", " + r.cells[1].s : "") : ""), p: r.p }; });
       add("Lowest clearance", low, low && low.n);
+      var kmh = /\d\s*(km\s*\/\s*h|kmph|km\/hr|km per hour)/i, sr = pdRows(doc, kmh)[0];
+      add("Speed", pdFind(doc, /speed/i, function (v) { return kmh.test(v); }) || (sr && { v: sr.t, p: sr.p }));
       list.stops = stops; list.from = from ? from.v : ""; list.to = to ? to.v : ""; list.loadedH = size ? size.n[2] : null;
       if (!list.from && one) { var ft = one.v.match(/^(.+?)\s+(?:to|→|–|-)\s+(.+)$/i); if (ft) { list.from = ft[1]; list.to = ft[2]; } }
     }
@@ -2511,6 +2513,7 @@
     var dl = function (rows) { return '<dl>' + rows.map(function (r) { return '<div><dt>' + escapeHtml(r[0]) + '</dt><dd>' + escapeHtml(r[1]) + '</dd></div>'; }).join("") + '</dl>'; }, list = [];
     if (!realRoute()) {
       if (s4.A === "differ") list.push({ key: "bridges", t: "Bridge span differs", s: "Permit C-07 and route survey p.12 give different spans", btn: "View both", short: "bridge span", dl: dl([["MoRTH permit C-07", "[m]"], ["Route survey p.12", "[m]"]]) });
+      if (s4.A === "point") list.push({ key: "point", t: "Check where Point [no.] is", s: "The coordinates on route survey [page] put the underpass about 10 km off the route.", btn: "View", short: "survey point", dl: dl([["Route survey [page]", "Coordinates about 10 km off the route"]]) });
       list.push({ key: "line", t: "Overhead line: owner to confirm", s: "Wire lifting arranged by the transporter · route survey p.9", btn: "View", short: "overhead line", dl: dl([["Route survey p.9", "Wire lifting arranged by the transporter"], ["Owner of the line", "Not confirmed yet"]]) });
       return list;
     }
@@ -2679,7 +2682,7 @@
     C: { title: "4C · Weights and sizes", sub: "Fix what is open first. The values below are what the inspection is checked against.", back: "Back to vehicles and crew", next: "Continue to inspection" }
   };
   var S4_SAMPLES = {
-    A: [["differ", "Bridge span differs"], ["agree", "Survey and permit agree"]],
+    A: [["differ", "Bridge span differs"], ["point", "Survey point to check"], ["agree", "Survey and permit agree"]],
     B: [["start", "Start"], ["ready", "Numbers read"], ["bad", "Two papers need a person"], ["wait", "Not checked yet"], ["clean", "All papers valid"]],
     C: [["nocg", "CG missing"], ["cg", "CG on the OEM drawing"]]
   };
@@ -2705,6 +2708,39 @@
   var B_ALL = B_VEH.concat(B_CREW, B_DOCS);
   function bDef(k) { return B_ALL.filter(function (d) { return d.key === k; })[0]; }
   function isVeh(k) { return B_VEH.some(function (d) { return d.key === k; }); }
+  function bOk(k) { var e = s4.b[k]; return e && !e.fail && !e.reading ? e : null; } // a file we could use, or a typed number
+  function bReal() { return Object.keys(s4.b).some(function (k) { return s4.b[k].vals; }); }
+  function bVal(k, label) { var e = bOk(k); return (e && e.vals && e.vals.filter(function (v) { return v.l === label; })[0]) || { v: "", p: null }; }
+  // Crane capacity as the chart gives it. The working distance comes from the lift plan, so we show the range and do not pick one.
+  function bRange(k) { var e = bOk(k), t = (e && e.vals && e.vals.table) || []; return t.length ? t[0].w + " at " + t[0].r + (t.length > 1 ? " to " + t[t.length - 1].w + " at " + t[t.length - 1].r : "") : ""; }
+  function bExtract(key, doc) {
+    var list = [], given = function (v) { return !/^\[|^(not given|nil|n\/?a|-+)$/i.test(v.trim()); };
+    var add = function (l, re, test) { var h = pdFind(doc, re, function (v) { return given(v) && (!test || test(v)); }); list.push({ l: l, v: h ? h.v : "", p: h ? h.p : null }); return h; };
+    var date = function (v) { return /\d{4}|\d{1,2}[\/.-]\d{1,2}[\/.-]\d{2}/.test(v); };
+    if (isVeh(key)) {
+      var plate = /\b[A-Z]{2}[\s-]?\d{1,2}[\s-]?[A-Z]{1,3}[\s-]?\d{4}\b/i, h = pdFind(doc, /^(vehicle )?reg(istration|n|d)?\.?( (no|number|mark))?\.?$|^vehicle (no|number)\.?$/i, function (v) { return plate.test(v); });
+      list.push({ l: "Registration number", v: h ? h.v.match(plate)[0].toUpperCase().replace(/[\s-]/g, "") : "", p: h ? h.p : null });
+    } else if (isCrew(key)) {
+      var dl = /\b[A-Z]{2}[\s-]?\d{2}[\s-]?\d{4,13}\b/i, n = pdFind(doc, /^(driving )?(licen[cs]e|dl)( (no|number))?\.?$/i, function (v) { return dl.test(v); });
+      list.push({ l: "Licence number", v: n ? n.v.match(dl)[0].toUpperCase() : "", p: n ? n.p : null });
+      add("Valid until", /^(transport.*(valid|validity).*|valid(ity)?( (until|till|up ?to|to))?|(date of )?expiry( date)?)$/i, date);
+      add("Vehicle classes", /^(vehicle class(es)?|class(es)? of vehicles?|cov)$/i);
+    } else if (/^load/.test(key)) {
+      add("Maximum capacity", /^(max(imum|\.)?|rated|crane) (lifting )?capacity$/i, function (v) { return /\d/.test(v); });
+      var t = [], pg = null;
+      pdRows(doc, /^[\d.]+\s*m\b/i).forEach(function (x) { if (/^[\d.]+\s*m$/i.test(x.cells[0].s) && x.cells[1] && /^[\d.]+\s*(t|tonnes?|kg)$/i.test(x.cells[1].s)) { t.push({ r: x.cells[0].s, w: x.cells[1].s }); pg = pg || x.p; } });
+      list.push({ l: "Capacity by distance", v: t.map(function (x) { return x.r + ": " + x.w; }).join(", "), p: pg });
+      list.table = t;
+    } else if (/^cert/.test(key)) {
+      add("Valid until", /^(valid(ity)?( (until|till|up ?to|to))?|(date of )?expiry( date)?)$/i, date);
+      add("Trained for", /^(trained|certified|competent|qualified) (for|to operate|on)$|^crane type$/i);
+    } else {
+      add("Axle lines", /^((no\.?|number) of )?axle lines?$/i, function (v) { return /\d/.test(v); });
+      add("Declared axle load", /load per axle|axle load/i, function (v) { return /\d/.test(v); });
+      add("Saddles", /^saddles?( type)?$/i); add("Stoppers", /^(stoppers?|chocks?)$/i);
+    }
+    return list;
+  }
   function isCrew(k) { return B_CREW.some(function (d) { return d.key === k; }); }
 
   var s4 = { cur: "A", A: "differ", C: "nocg", touched: {}, seen: {}, notes: {}, noteOpen: "", b: {}, checked: false, result: "bad", fixed: {}, typing: null, typed: "", typeErr: "", saddle: "", saddleOpen: false, saddleErr: "", lift: null, grp: {}, pick: null };
@@ -2721,14 +2757,14 @@
     } else if (!s4.b.puller && !s4.pullerGone && s3State.permit) s4.b.puller = { num: "MH46H1063", from: "From MoRTH permit p.1", permit: true };
   }
   function bItems() {
-    var list = [], b = s4.b, r = s4.result;
+    var list = [], r = s4.result;
     if (!s4.checked) return list;
     if (r === "bad" && !s4.fixed.fitness) list.push({ kind: "bad", t: "Puller fitness expired", p: "The puller cannot be used for this move until renewed papers are added.", act: ["Add renewed papers", 'data-b-fix="fitness"'] });
-    if (r === "bad" && b.trailer && !s4.fixed.policy) list.push({ kind: "warn", t: "Trailer insurance not found", p: "Add the policy copy. We read the dates from it.", act: ["Add the policy", 'data-b-fix="policy"'] });
-    if (!b.trailer) list.push({ kind: "warn", t: "Trailer RC not added", p: "We need the trailer number to check its papers.", act: ["Add the trailer RC", 'data-b-pick="trailer"'] });
-    if (r === "wait" && b.trailer) list.push({ kind: "warn", t: "Trailer not checked yet", p: "Vahan did not answer. This does not mean the papers are invalid.", act: ["Check again", 'data-b-again="1"'] });
+    if (r === "bad" && bOk("trailer") && !s4.fixed.policy) list.push({ kind: "warn", t: "Trailer insurance not found", p: "Add the policy copy. We read the dates from it.", act: ["Add the policy", 'data-b-fix="policy"'] });
+    if (!bOk("trailer")) list.push({ kind: "warn", t: "Trailer RC not added", p: "We need the trailer number to check its papers.", act: ["Add the trailer RC", 'data-b-pick="trailer"'] });
+    if (r === "wait" && bOk("trailer")) list.push({ kind: "warn", t: "Trailer not checked yet", p: "Vahan did not answer. This does not mean the papers are invalid.", act: ["Check again", 'data-b-again="1"'] });
     B_CREW.forEach(function (c) {
-      var e = b[c.key], who = c.key === "driver" ? "driver" : "operator";
+      var e = bOk(c.key), who = c.key === "driver" ? "driver" : "operator";
       if (e && !e.consent) list.push({ kind: "warn", t: (c.key === "driver" ? "Driver licence" : c.name + " licence") + " not checked", p: "We need the " + who + " to agree before we check Sarathi.", act: ["Record consent", 'data-b-consent="' + c.key + '"'] });
       else if (!e && c.key === "driver") list.push({ kind: "warn", t: "Driver licence not added", p: "Add the licence so we can check it on Sarathi, if the driver agrees.", act: ["Add the licence", 'data-b-pick="driver"'] });
     });
@@ -2736,7 +2772,7 @@
   }
   function s4Tone(step) {
     if (step !== s4.cur && !s4.seen[step]) return "none";
-    if (step === "A") return (realRoute() ? routeOpen().length : s4.A === "differ") ? "warn" : "ok";
+    if (step === "A") return (realRoute() ? routeOpen().length : s4.A !== "agree") ? "warn" : "ok";
     if (step === "B") return !s4.checked ? "none" : (bItems().length ? "warn" : "ok");
     return s4.C === "nocg" ? "bad" : (cOpen().length ? "warn" : "ok");
   }
@@ -2764,17 +2800,21 @@
   }
 
   /* 4A: one value in each cell, the permit beside the route survey */
-  function rcCell(main, sub, page) {
+  // view = "permit|Conditions" makes the page open that document
+  function rcSrc(text, view) { return view ? '<button type="button" class="src-lk rc-src" data-c-view="s3|' + escapeHtml(view) + '" aria-label="' + escapeHtml("Open the " + s3Doc(view.split("|")[0]).short + ", " + text.replace(/^.*p\./, "page ")) + '">' + escapeHtml(text) + '</button>' : escapeHtml(text); }
+  function rcCell(main, sub, page, view) {
     if (!main) return '<span class="rc-n">Not found</span>';
-    sub = [String(sub || "").replace(/\.$/, ""), page ? "p." + page : ""].filter(Boolean).join(" · ");
-    return escapeHtml(main) + (sub ? '<small>' + escapeHtml(sub) + '</small>' : "");
+    sub = [escapeHtml(String(sub || "").replace(/\.$/, "")), page ? rcSrc("p." + page, view) : ""].filter(Boolean).join(" · ");
+    return escapeHtml(main) + (sub ? '<small>' + sub + '</small>' : "");
   }
-  // rows: [item, permit cell or null, survey cell, status kind, status words]
+  // rows: [item, permit cell, survey cell, status kind, status words], or [item, what it says, source, status kind, status words]
   function rcTable(rows, compare, label) {
-    var heads = compare ? ["Item", "Permit", "Route survey", "Status"] : ["Item", "Route survey", "Status"];
+    var heads = compare ? ["Item", "Permit", "Route survey", "Status"] : ["Item", "What the document says", "Status", "Source"];
+    var cell = function (l, html) { return '<td role="cell" data-l="' + l + '">' + html + '</td>'; };
     return '<table class="rc' + (compare ? "" : " rc-one") + '" role="table" aria-label="' + label + '"><thead role="rowgroup"><tr role="row">' + heads.map(function (h) { return '<th role="columnheader" scope="col">' + h + '</th>'; }).join("") + '</tr></thead><tbody role="rowgroup">' +
       rows.map(function (r) {
-        return '<tr role="row"><th role="rowheader" scope="row">' + r[0] + '</th>' + (compare ? '<td role="cell" data-l="Permit">' + r[1] + '</td>' : "") + '<td role="cell" data-l="Route survey">' + r[2] + '</td><td role="cell" class="rc-st">' + st(r[3], r[4]) + '</td></tr>';
+        var stat = '<td role="cell" class="rc-st">' + st(r[3], r[4]) + '</td>';
+        return '<tr role="row"><th role="rowheader" scope="row">' + r[0] + '</th>' + (compare ? cell("Permit", r[1]) + cell("Route survey", r[2]) + stat : '<td role="cell">' + r[1] + '</td>' + stat + cell("Source", r[2])) + '</tr>';
       }).join("") + '</tbody></table>';
   }
   function rcOrder(rows) { return rows.filter(function (r) { return r[3] === "warn"; }).concat(rows.filter(function (r) { return r[3] !== "warn"; })); }
@@ -2790,6 +2830,8 @@
   function rcHead(title, sub, warn, km, mapHtml) {
     return '<section class="s4-block"><div class="rc-route"><div class="s4-sec-h"><h2>' + escapeHtml(title) + '</h2><p>' + escapeHtml(sub) + '</p>' + (warn ? '<p class="rc-warn">' + escapeHtml(warn) + '</p>' : "") + '</div><dl><div><dt>Route survey</dt><dd>' + escapeHtml(km || "Not found") + '</dd></div><div id="s4Gkm" hidden><dt>Google Maps</dt><dd></dd></div></dl></div>' + mapHtml + '</section>';
   }
+  function rcAttention(rows) { return '<section class="s4-block">' + s4Sec("Stops and stretches that need attention", "From the route survey.") + rcTable(rows, false, "Stops and stretches that need attention") + '</section>'; }
+  function rcSurvey(hit, label) { return hit.p ? rcSrc("Route survey p." + hit.p, "survey|" + label) : '<span class="rc-n">—</span>'; }
   function rcStops(list, sub) {
     var open = !!s4.stopsOpen;
     if (!list.length) return s4Block("Stops along the route", "", s4Li("No stops found", "We look for rows that start with km in the route survey."));
@@ -2807,40 +2849,43 @@
     return { town: parts[parts.length - 1] || String(t), place: all.length > 1 && parts.length > 1 ? parts[0] : "" };
   }
   function s4ViewReal() {
-    var ends = routeEnds(), open = routeOpen(), v = s3State.survey.vals, pv = (s3State.permit && s3State.permit.vals) || [], ph = s3V("permit", "Permitted height"), size = s3V("survey", "Loaded size"), len = s3V("survey", "Route length"), pr = s3V("permit", "National highway route"), low = s3V("survey", "Lowest clearance"), br = s3V("survey", "Bridge"), ol = s3V("survey", "Overhead line"), co = s3V("permit", "Conditions"), no = s3V("permit", "Permit number"), rt = s3V("survey", "Route");
+    var ends = routeEnds(), open = routeOpen(), v = s3State.survey.vals, pv = (s3State.permit && s3State.permit.vals) || [], ph = s3V("permit", "Permitted height"), size = s3V("survey", "Loaded size"), len = s3V("survey", "Route length"), pr = s3V("permit", "National highway route"), low = s3V("survey", "Lowest clearance"), br = s3V("survey", "Bridge"), ol = s3V("survey", "Overhead line"), co = s3V("permit", "Conditions"), no = s3V("permit", "Permit number"), rt = s3V("survey", "Route"), sp = s3V("survey", "Speed");
     var is = function (k) { return open.some(function (i) { return i.key === k; }); }, NF = '<span class="rc-n">Not found</span>';
     var bs = routeBridges(), cb = pv.bridge, one = bs[0], limit = one && (one.note.match(/limit[^\d]{0,12}([\d.]+)\s*t\b/i) || [])[1], pkm = (pr.v.match(/[\d.,]*\d\s*km\b/i) || [])[0], sn = parseFloat(String(len.v).replace(/,/g, "")), pn = parseFloat(String(pkm || "").replace(/,/g, ""));
-    var bridge = !br.v ? NF : (bs.length === 1 ? rcCell(limit ? limit + " t limit" : one.name, one.km + (limit ? ", " + one.name.replace(/^bridge,\s*/i, "") : ""), br.p) : (bs.length ? rcCell(bs.length + " bridges", bs.map(function (x) { return x.km; }).join(", "), br.p) : rcCell(br.v, "", br.p)));
+    var bridge = !br.v ? NF : (bs.length === 1 ? rcCell(limit ? limit + " t limit" : one.name, one.km + (limit ? ", " + one.name.replace(/^bridge,\s*/i, "") : ""), br.p, "survey|Bridge") : (bs.length ? rcCell(bs.length + " bridges", bs.map(function (x) { return x.km; }).join(", "), br.p, "survey|Bridge") : rcCell(br.v, "", br.p, "survey|Bridge")));
     var lenSt = !len.v || !pkm ? ["warn", "Not found"] : (pn <= sn ? ["none", "Explained"] : ["warn", "To check"]);
     var rows = rcOrder([
-      ["Bridges", cb ? rcCell(cb.v, cb.d, cb.p) : NF, bridge, "warn", br.v ? "To check" : "Not found"],
-      ["Route length", rcCell(pkm, "national highway only", pr.p), rcCell(len.v, "", len.p)].concat(lenSt),
-      ["Height", rcCell(ph.v, "", ph.p), rcCell(v.loadedH ? pdShow(v.loadedH) : "", "", size.p)].concat(!ph.v || !v.loadedH ? ["warn", "Not found"] : (is("height") ? ["warn", "Above the permit"] : ["none", "Checked at inspection"]))
+      ["Bridges", cb ? rcCell(cb.v, cb.d, cb.p, "permit|Conditions") : NF, bridge, "warn", br.v ? "To check" : "Not found"],
+      ["Route length", rcCell(pkm, "national highway only", pr.p, "permit|National highway route"), rcCell(len.v, "", len.p, "survey|Route length")].concat(lenSt),
+      ["Height", rcCell(ph.v, "", ph.p, "permit|Permitted height"), rcCell(v.loadedH ? pdShow(v.loadedH) : "", "", size.p, "survey|Loaded size")].concat(!ph.v || !v.loadedH ? ["warn", "Not found"] : (is("height") ? ["warn", "Above the permit"] : ["none", "Checked at inspection"]))
     ]);
     var lp = String(low.v).split(" at "), only = rcOrder([
-      ["Overhead line", "", rcCell(ol.v, "", ol.p), "warn", ol.v ? "To check" : "Not found"],
-      ["Lowest clearance", "", rcCell(lp[0], lp.slice(1).join(" at "), low.p)].concat(!low.v ? ["warn", "Not found"] : (is("clear") ? ["warn", "Load does not fit"] : ["none", "Checked at inspection"]))
+      ["Overhead line", rcCell(ol.v), rcSurvey(ol, "Overhead line"), "warn", ol.v ? "To check" : "Not found"],
+      ["Speed", rcCell(sp.v), rcSurvey(sp, "Speed")].concat(sp.v ? ["ok", "Read"] : ["warn", "Not found"]),
+      ["Lowest clearance", rcCell(lp[0], lp.slice(1).join(" at ")), rcSurvey(low, "Lowest clearance")].concat(!low.v ? ["warn", "Not found"] : (is("clear") ? ["warn", "Load does not fit"] : ["none", "Checked at inspection"]))
     ]);
     var a = rcPlace(ends.start), z = rcPlace(ends.end), both = s4Points().both;
     var left = rcHead(a.town + " to " + z.town, [a.place && z.place ? a.place + " to " + z.place : "", "Route survey" + (rt.p ? " p." + rt.p : "")].filter(Boolean).join(" · "), is("start") ? "Stage 2 has a different start: " + stage2State.siteName : "", len.v,
       both ? '<div class="s4-map" id="s4MapHost" role="img" aria-label="Route map"><span>Loading the map</span></div><p class="s4-quiet">The map uses the addresses from Stage 2.</p><p class="s4-quiet" id="s4MapNote" aria-live="polite"></p>' : '<p class="s4-quiet">Pick the start and the destination from the list in Stage 2 to see this route on the map.</p>') +
       rcCompare(no.v ? escapeHtml(no.v) : NF, co.v ? escapeHtml(co.v) : NF, rows) +
-      '<section class="s4-block">' + s4Sec("Only in the route survey", "") + rcTable(only, false, "Values found only in the route survey") + '</section>';
+      rcAttention(only);
     return s4Cols(left, rcNeed(open) + rcStops(ends.stops.map(function (x) { return [x.km + " · " + x.name, x.note]; }), ends.stops.length ? "Route survey p." + ends.stops[0].p : ""));
   }
   function s4ViewA() {
     if (realRoute()) return s4ViewReal();
     var differ = s4.A === "differ", start = s4Names().start;
     var rows = [
-      ["Bridges", rcCell("[m]", "C-07, longest span", 2), rcCell("[m]", "span", 12)].concat(differ ? ["warn", "Differs"] : ["ok", "Matches"]),
-      ["Route length", rcCell("[km]", "national highway only", 1), rcCell("[km]", "", 1), "none", "Explained"],
-      ["Height", rcCell("5.48 m", "", 1), rcCell("[m]"), "none", "Checked at inspection"]
+      ["Bridges", rcCell("[m]", "C-07, longest span", 2, "permit|Conditions"), rcCell("[m]", "span", 12, "survey|Bridge span")].concat(differ ? ["warn", "Differs"] : ["ok", "Matches"]),
+      ["Route length", rcCell("[km]", "national highway only", 1, "permit|National highway route"), rcCell("[km]", "", 1, "survey|Route length"), "none", "Explained"],
+      ["Height", rcCell("5.48 m", "", 1, "permit|Permitted height"), rcCell("[m]"), "none", "Checked at inspection"]
     ];
     var left = rcHead(start + " to Shahapur (VS-2)", "Leg 1 · route survey", "", "[km]",
       '<div class="s4-map" id="s4MapHost" role="img" aria-label="Route map"><svg viewBox="0 0 500 200" preserveAspectRatio="none" aria-hidden="true"><path d="M30 160 C120 150 150 60 250 90 S400 40 470 36" fill="none" stroke="#1216f2" stroke-width="3" stroke-linecap="round" stroke-dasharray="1 8"/><circle cx="30" cy="160" r="6" fill="#17693a"/><circle cx="470" cy="36" r="6" fill="#a3221b"/></svg><span>Map · sample route</span></div><p class="s4-quiet">' + (s4Points().custom ? "The map uses the addresses from Stage 2." : "Sample route. Pick the start and destination in Stage 2 to show them here.") + '</p><p class="s4-quiet" id="s4MapNote" aria-live="polite"></p>') +
       rcCompare("2026/HT5/20271", "C-03, C-07, C-11", rows) +
-      '<section class="s4-block">' + s4Sec("Only in the route survey", "") + rcTable([["Overhead line", "", rcCell("Wire lifting arranged by the transporter", "", 9), "warn", "Owner to confirm"]], false, "Values found only in the route survey") + '</section>';
-    var right = rcNeed(differ ? [{ key: "bridges", t: "Bridge span differs", s: "Permit C-07 and route survey p.12 give different spans. We show both and do not pick one." }] : []) +
+      rcAttention((s4.A === "point" ? [["Point [no.] · Underpass", rcCell("Coordinates about 10 km off the route"), "Route survey [page]", "warn", "Needs a look"]] : []).concat([
+        ["Overhead line", rcCell("Wire lifting arranged by the transporter"), rcSurvey({ p: 9 }, "Overhead line"), "warn", "Owner to confirm"],
+        ["Speed", rcCell("[km/h]"), "Route survey [page]", "none", "Read"]]));
+    var right = rcNeed(s4.A === "point" ? routeOpen().filter(function (x) { return x.key === "point"; }) : differ ? [{ key: "bridges", t: "Bridge span differs", s: "Permit C-07 and route survey p.12 give different spans. We show both and do not pick one." }] : []) +
       rcStops([["P01 · " + start, "Loading inspection"], ["Overhead line", "Route survey p.9"], ["Bridge", "Span check · route survey p.12"], ["Shahapur (VS-2)", "Trailer is reconfigured here"]], "Leg 1 · " + start + " to Shahapur") +
       '<div class="s4-aside"><b>Leg 2 is not covered here</b><p>The trailer changes at Shahapur. Leg 2 needs its own inspection and release.</p></div>';
     return s4Cols(left, right);
@@ -2848,19 +2893,36 @@
   function s4Cols(l, r) { return '<div class="s4-cols"><div class="s4-left">' + l + '</div><div class="s4-right">' + r + '</div></div>'; }
 
   /* 4B */
+  function bTypeBox(d) {
+    return '<label class="type-l" for="bType">' + escapeHtml(d.name + (isCrew(d.key) ? " · licence number" : " registration number")) + '</label><div class="sheet-pick"><input id="bType" type="text" autocomplete="off" spellcheck="false" value="' + escapeHtml(s4.typed) + '"' + (s4.typeErr ? ' aria-invalid="true" aria-describedby="bTypeE"' : "") + '>' + secBtn("Use this number", 'data-b-type="1"') + linkBtn("Cancel", 'data-b-typecancel="1"') + '</div>' + (s4.typeErr ? '<small class="s4-err" id="bTypeE">' + escapeHtml(s4.typeErr) + '</small>' : "");
+  }
   function bRow(d, o) {
     var e = s4.b[d.key]; o = o || {};
     var r = { id: d.key, name: o.name || d.name, drop: 'data-b-drop="' + d.key + '"' };
     if (!e) {
       r.name = o.empty || d.rc || d.opt || r.name; r.values = o.why || d.why; r.muted = true; r.source = "No file added"; r.status = ["none", "Not added"];
       r.action = secBtn("Upload", 'data-b-pick="' + d.key + '" aria-label="Upload ' + escapeHtml(r.name) + '"', "upfile");
-      if (s4.typing === d.key) r.extra = '<label class="type-l" for="bType">' + escapeHtml(d.name + (isCrew(d.key) ? " · licence number" : " registration number")) + '</label><div class="sheet-pick"><input id="bType" type="text" autocomplete="off" spellcheck="false" value="' + escapeHtml(s4.typed) + '"' + (s4.typeErr ? ' aria-invalid="true" aria-describedby="bTypeE"' : "") + '>' + secBtn("Use this number", 'data-b-type="1"') + linkBtn("Cancel", 'data-b-typecancel="1"') + '</div>' + (s4.typeErr ? '<small class="s4-err" id="bTypeE">' + escapeHtml(s4.typeErr) + '</small>' : "");
+      if (s4.typing === d.key) r.extra = bTypeBox(d);
       return docRow(r);
     }
     if (e.reading) { r.values = "Reading the file"; r.muted = true; r.source = e.name; r.status = ["info", "Reading"]; return docRow(r); }
+    if (e.fail) {
+      r.name = o.empty || d.rc || d.opt || r.name; r.values = e.fail; r.muted = true; r.source = e.name; r.status = ["bad", "Could not read"]; r.menu = "b:" + d.key;
+      r.action = linkBtn("Replace", 'data-b-pick="' + d.key + '"', "Replace " + r.name);
+      if (isVeh(d.key) || isCrew(d.key)) r.extra = s4.typing === d.key ? bTypeBox(d) : '<div class="type-link">' + linkBtn("Type the number instead", 'data-b-typefor="' + d.key + '"') + '</div>';
+      return docRow(r);
+    }
     r.values = isVeh(d.key) ? e.num : (isCrew(d.key) ? (e.typed ? "Licence number typed" : "Licence number read") : d.got);
     r.source = e.from; r.menu = "b:" + d.key;
-    r.status = e.confirmed ? ["ok", "Confirmed"] : (e.typed ? ["info", "Added by you"] : ["none", "Read · confirm"]);
+    var miss = 0;
+    if (e.vals) {
+      miss = e.vals.filter(function (v) { return !v.v; }).length;
+      if (isCrew(d.key)) r.values = "Licence number read" + (e.vals[1].v ? " · valid until " + e.vals[1].v : "");
+      else if (/^load/.test(d.key)) r.values = bRange(d.key) || "Maximum " + e.vals[0].v;
+      else if (/^cert/.test(d.key)) r.values = e.vals[0].v ? "Valid until " + e.vals[0].v : "Trained for " + e.vals[1].v;
+      else if (d.key === "config") r.values = [e.vals[0].v && (/^\d+$/.test(e.vals[0].v) ? e.vals[0].v + " axle lines" : e.vals[0].v.replace(/^(\d+) lines?$/i, "$1 axle lines")), e.vals[1].v && e.vals[1].v + " per axle line"].filter(Boolean).join(" · ") || "Saddles and stoppers read";
+    }
+    r.status = e.confirmed ? ["ok", "Confirmed"] : miss ? ["warn", miss + " not found"] : (e.typed ? ["info", "Added by you"] : ["none", "Read · confirm"]);
     if (!e.typed) r.action = linkBtn(e.confirmed ? "View" : "Check values", 'data-b-check="' + d.key + '"', (e.confirmed ? "View " : "Check values in ") + d.name.toLowerCase());
     if (isCrew(d.key)) r.extra = '<label class="agree"><input type="checkbox" data-b-agree="' + d.key + '"' + (e.consent ? " checked" : "") + '>' + d.agree + '</label>';
     return docRow(r);
@@ -2872,32 +2934,32 @@
   }
   function bPaper(name, detail, kind, label) { return '<div class="s4-li"><div class="s4-li-t"><b>' + escapeHtml(name) + '</b><span>' + escapeHtml(detail) + '</span></div>' + st(kind, label, true) + '</div>'; }
   function bLicence(k, name) {
-    var e = s4.b[k];
+    var e = bOk(k);
     if (!e) return bPaper(name, "No licence added", "none", "Not added");
-    return e.consent ? bPaper(name, "Sarathi, with consent", "ok", "Valid") : bPaper(name, (k === "driver" ? "Driver" : "Operator") + " has not agreed yet", "none", "Not checked");
+    return e.consent ? bPaper(name, "Sarathi, with consent" + (bReal() ? " · sample result" : ""), "ok", "Valid") : bPaper(name, (k === "driver" ? "Driver" : "Operator") + " has not agreed yet", "none", "Not checked");
   }
   function bAsset(d) {
-    var e = s4.b[d.key], rows = "", r = s4.result;
+    var e = bOk(d.key), rows = "", r = s4.result, VA = bReal() ? "Vahan · sample result" : "Vahan";
     if (!e) return "";
-    if (d.key === "puller") rows = bPaper("RC and insurance", "Vahan", "ok", "Valid") + (r === "bad" ? (s4.fixed.fitness ? bPaper("Fitness", s4.fixed.fitness + " · added by you", "none", "Not checked again") : bPaper("Fitness", "Vahan · 06 Jul 2026", "bad", "Expired")) : bPaper("Fitness", "Vahan", "ok", "Valid")) + bLicence("driver", "Driver licence") + bPaper("FASTag", "Tag active, commercial class", "ok", "Linked");
+    if (d.key === "puller") rows = bPaper("RC and insurance", VA, "ok", "Valid") + (r === "bad" ? (s4.fixed.fitness ? bPaper("Fitness", s4.fixed.fitness + " · added by you", "none", "Not checked again") : bPaper("Fitness", VA + " · 06 Jul 2026", "bad", "Expired")) : bPaper("Fitness", VA, "ok", "Valid")) + bLicence("driver", "Driver licence") + bPaper("FASTag", "Tag active, commercial class" + (bReal() ? " · sample result" : ""), "ok", "Linked");
     else if (d.key === "trailer") rows = r === "wait" ? bPaper("RC and insurance", "Vahan did not answer", "none", "Not checked") + bPaper("Fitness", "Vahan did not answer", "none", "Not checked")
-      : (r === "bad" ? (s4.fixed.policy ? bPaper("RC and insurance", s4.fixed.policy + " · added by you", "none", "Not checked again") : bPaper("RC and insurance", "Vahan · insurance not found", "warn", "Needs source")) : bPaper("RC and insurance", "Vahan", "ok", "Valid")) + bPaper("Fitness", "Vahan", "ok", "Valid");
-    else rows = bPaper("RC and insurance", "Vahan", "ok", "Valid") + bPaper("Fitness", "Vahan", "ok", "Valid") + bLicence(d.key === "crane1" ? "op1" : "op2", "Operator licence");
+      : (r === "bad" ? (s4.fixed.policy ? bPaper("RC and insurance", s4.fixed.policy + " · added by you", "none", "Not checked again") : bPaper("RC and insurance", VA + " · insurance not found", "warn", "Needs source")) : bPaper("RC and insurance", VA, "ok", "Valid")) + bPaper("Fitness", VA, "ok", "Valid");
+    else rows = bPaper("RC and insurance", VA, "ok", "Valid") + bPaper("Fitness", VA, "ok", "Valid") + bLicence(d.key === "crane1" ? "op1" : "op2", "Operator licence");
     return '<section class="s4-asset"><div class="s4-asset-h"><b>' + escapeHtml(d.name) + '</b><span>' + escapeHtml(e.num + " · " + e.from.replace(/^From/, "from").replace(/^Typed/, "typed")) + '</span></div><div class="s4-list">' + rows + '</div></section>';
   }
   function s4ViewB() {
     var left, right, aside = '<div class="s4-aside"><b>Not decided here</b><p>Release is decided in Stage 5. This step only records what each paper says.</p></div>';
     if (!s4.checked) {
-      var ready = B_VEH.some(function (d) { var e = s4.b[d.key]; return e && !e.reading && !e.permit; }) || B_CREW.some(function (d) { return s4.b[d.key] && !s4.b[d.key].reading; });
+      var ready = B_VEH.some(function (d) { var e = bOk(d.key); return e && !e.permit; }) || B_CREW.some(function (d) { return bOk(d.key); });
       left = '<section class="s4-block">' + s4Sec("Vehicles", "Upload the RC or take a photo. We read the number and check the papers on Vahan.") + '<div class="drs">' + B_VEH.map(function (d) { return bRow(d); }).join("") + '</div>' + typeLink(B_VEH, "No RC? Type the number instead") + '</section>' +
         '<section class="s4-block">' + s4Sec("Crew licences", "Upload the licence or take a photo. We check Sarathi only after the person agrees.") + '<div class="drs">' + B_CREW.map(function (d) { return bRow(d); }).join("") + '</div>' + typeLink(B_CREW, "No licence copy? Type the number instead") +
         (ready ? '<div class="type-link">' + secBtn("Check vehicles and licences", 'data-b-run="1"') + '</div>' : "") + '</section>' +
         '<section class="s4-block">' + s4Sec("Crane and trailer documents", "Vahan does not hold these, so add them here. You can add them later.") + '<div class="drs">' +
-        bRow(bDef("load1"), { empty: "Crane load chart", why: "Lifting capacity. One for each crane." }) + bRow(bDef("cert1"), { empty: "Crane operator certificate", why: "One for each crane operator." }) + bRow(bDef("config")) + '</div></section>';
+        (bOk("crane2") || s4.b.load2 || s4.b.cert2 ? ["load1", "load2", "cert1", "cert2"].map(function (k) { return bRow(bDef(k)); }).join("") : bRow(bDef("load1"), { empty: "Crane load chart", why: "Lifting capacity. One for each crane." }) + bRow(bDef("cert1"), { empty: "Crane operator certificate", why: "One for each crane operator." })) + bRow(bDef("config")) + '</div></section>';
       right = s4Block("What we check", "", s4Li("Vahan", "Registration, fitness, insurance, road tax, pollution certificate and weights for each vehicle.") + s4Li("FASTag", "Tag status and vehicle class for the puller.") +
         s4Li("Sarathi", "Driver and crane operator licences, only if they agree.") + s4Li("Your documents", "We read the numbers from the RC and licence. The load chart, certificate and trailer configuration are read too.")) + aside;
     } else {
-      var items = bItems(), docs = B_DOCS.filter(function (d) { return !(/2$/.test(d.key) && !s4.b.crane2) && !(/1$/.test(d.key) && !s4.b.crane1 && !s4.b[d.key]); });
+      var items = bItems(), docs = B_DOCS.filter(function (d) { return !(/2$/.test(d.key) && !bOk("crane2") && !s4.b[d.key]) && !(/1$/.test(d.key) && !bOk("crane1") && !s4.b[d.key]); });
       left = '<section class="s4-block"><div class="sec-row">' + s4Sec("Vehicles and crew", "Government records checked for each vehicle and person.") + linkBtn("Edit details", 'data-b-edit="1"') + '</div><div class="s4-assets">' + B_VEH.map(bAsset).join("") + '</div></section>' +
         '<section class="s4-block">' + s4Sec("Crane and trailer documents", "Vahan does not hold these. One load chart and one certificate for each crane.") + '<div class="drs">' + docs.map(function (d) { return bRow(d); }).join("") + '</div></section>';
       right = '<section class="s4-block s4-need">' + (items.length ? s4Sec("Needs a person", items.length + (items.length === 1 ? " item" : " items")) + items.map(function (i) { return s4Band(i.kind, i.t, i.p, '<div class="s4-band-act">' + secBtn(i.act[0], i.act[1]) + '</div>'); }).join("") : s4Sec("Needs a person") + s4Band("ok", "Nothing to fix here", "Nothing on this screen is approved yet.")) + '</section>' + aside;
@@ -2912,20 +2974,29 @@
     if (target === "oem") { s3ReadFile("oem", file); return; }
     if (target === "fitness" || target === "policy") { s4.fixed[target] = file.name; renderStage4(); showToast("Added. It is not checked again in this prototype."); return; }
     if (target === "lift") { s4.lift = file.name; renderStage4(); showToast("Lift plan added."); return; }
-    var e = { name: file.name, url: URL.createObjectURL(file), image: !/\.pdf$/i.test(file.name), reading: true }, d = bDef(target);
+    var e = { name: file.name, url: URL.createObjectURL(file), image: !/\.pdf$/i.test(file.name), reading: true }, d = bDef(target), had = false;
+    Object.keys(s4.b).forEach(function (k) { if (s4.b[k].sample) { delete s4.b[k]; had = true; } }); // your files and the samples are never mixed
+    if (had) { s4.checked = false; s4.fixed = {}; s4.typing = null; showToast("The sample papers are cleared, so only your files show."); }
     if (target === "puller") s4.pullerGone = false;
     bSet(target, e); renderStage4();
-    setTimeout(function () {
+    var fail = function (why) { if (s4.b[target] !== e) return; e.reading = false; e.fail = why; renderStage4(); };
+    if (e.image) { setTimeout(function () { fail("This prototype reads PDFs, not photos. Add a PDF" + (isVeh(target) || isCrew(target) ? " or type the number." : ".")); }, 300); return; }
+    file.arrayBuffer().then(pdRead).then(function (doc) {
       if (s4.b[target] !== e) return;
-      e.reading = false;
-      if (isVeh(target)) { e.num = d.num; e.from = "From RC p.1"; } else e.from = isCrew(target) ? "From licence, front" : d.src;
+      var vals = bExtract(target, doc);
+      if (isVeh(target) && !vals[0].v) return fail("We could not find a registration number. Check that this is the right file.");
+      if (isCrew(target) && !vals[0].v) return fail("We could not find a licence number. Check that this is the right file.");
+      if (!vals.some(function (v) { return v.v; })) return fail("We could not find the values we need. Check that this is the right file.");
+      var at = (vals.filter(function (v) { return v.v; })[0] || {}).p;
+      e.reading = false; e.vals = vals;
+      if (isVeh(target)) { e.num = vals[0].v; e.from = "From RC p." + at; } else e.from = isCrew(target) ? "From licence p." + at : d.src.replace(/ p\.\d+$/, "") + " p." + at;
       renderStage4();
-    }, 700);
+    }).catch(function (err) { fail(/scan or a picture|reader did not load/.test(err && err.message) ? err.message : "We could not read this file. Add a clearer PDF copy."); });
   }
   function bCheck(key) {
     var d = bDef(key), e = s4.b[key];
-    var vals = isVeh(key) ? [{ l: "Registration number", v: e.num, p: 1 }] : (isCrew(key) ? [{ l: "Licence number", v: "[licence number]", p: 1 }] : d.v.map(function (v) { return { l: v[0], v: v[1], p: v[2] }; }));
-    openCheck({ title: (e.confirmed ? "" : "Check · ") + d.name, paper: e.permit ? "MORTH PERMIT" : d.name.toUpperCase(), file: { name: e.permit ? "MoRTH-permit.pdf" : (e.name || (isVeh(key) ? "RC.pdf" : (isCrew(key) ? "Licence.jpg" : d.src.replace(/ p\.\d+$/, "").replace(/ /g, "-") + ".pdf"))), url: e.url || "", image: e.image }, values: vals, readOnly: !!e.confirmed,
+    var vals = e.vals ? e.vals : isVeh(key) ? [{ l: "Registration number", v: e.num, p: 1 }] : (isCrew(key) ? [{ l: "Licence number", v: "[licence number]", p: 1 }] : d.v.map(function (v) { return { l: v[0], v: v[1], p: v[2] }; }));
+    openCheck({ title: (e.confirmed ? "" : "Check · ") + d.name, paper: e.permit ? "MORTH PERMIT" : d.name.toUpperCase(), file: { name: e.permit ? "MoRTH-permit.pdf" : (e.name || (isVeh(key) ? "RC.pdf" : (isCrew(key) ? "Licence.jpg" : d.src.replace(/ p\.\d+$/, "").replace(/ /g, "-") + ".pdf"))), url: e.url || "", image: e.image }, values: vals, readOnly: !!e.confirmed, fromFile: !!e.vals,
       confirm: function () { e.confirmed = true; renderStage4(); showToast(d.name + " confirmed."); }, replace: function () { bPick(key); } });
   }
   MENU.b = {
@@ -2941,14 +3012,17 @@
   function loadStage4B(kind) {
     s4.b = {}; s4.fixed = {}; s4.typing = null; s4.typeMenu = ""; s4.pullerGone = false; s4.checked = false;
     s4.b.puller = { num: "MH46H1063", from: "From MoRTH permit p.1", permit: true };
+    if (s3Real("permit")) delete s4.b.puller; // renderStage4 reads it from your permit again
     if (kind === "start") return;
     s4.b.trailer = { num: "MH06AQ7352", from: "From RC p.1" }; s4.b.crane1 = { num: "MH04LH3544", from: "From RC p.1" };
     s4.b.driver = { from: "From licence, front", consent: kind !== "wait" }; s4.b.op1 = { from: "From licence, front", consent: kind !== "ready" };
-    if (kind === "ready") return;
+    if (kind === "ready") { bMark(); return; }
     s4.b.crane2 = { num: "GJ03HE7659", from: "Typed, no RC added", typed: true }; s4.b.op2 = { from: "From licence, front", consent: true };
     s4.checked = true; s4.result = kind;
     B_DOCS.forEach(function (d) { if (kind === "bad" && /2$/.test(d.key)) return; s4.b[d.key] = { from: d.src, confirmed: kind !== "bad" }; });
+    bMark();
   }
+  function bMark() { Object.keys(s4.b).forEach(function (k) { if (!(k === "puller" && s3State.permit)) s4.b[k].sample = true; }); }
 
   /* 4C. Every row: name, value, source, status, label, bucket, view target [where, key, value label] */
   // The documents that state the same value. We compare them and never pick one.
@@ -2959,7 +3033,7 @@
   };
   function docNum(x) { return x.n != null ? x.n : (pdNumKg(x.v) != null ? pdNumKg(x.v) : pdNumM(x.v)); }
   function cGroups() {
-    var nocg = s4.C === "nocg", chart = s4.b.load1 || s4.b.load2, conf = s4.b.config, sad = s4.saddle;
+    var nocg = s4.C === "nocg", chart = bOk("load1") || bOk("load2"), ck = bOk("load1") ? "load1" : "load2", conf = bOk("config"), axle = bVal("config", "Axle lines"), sad = s4.saddle;
     var P = ["none", "Provisional", "provisional"], W = ["warn", "Conflict", "conflict"], M = ["warn", "Missing", "missing"];
     if (anyReal()) {
       var one = function (name, key, label) { var x = s3V(key, label); return x.v ? [name, x.v, x.src, P, ["s3", key, label]] : [name, "", x.src, M]; };
@@ -2975,10 +3049,10 @@
         { key: "cargo", name: "Cargo", rows: [one("Cargo length", "oem", "Cargo length"), cmp("Cargo width", CMP.width, 0.005), one("Cargo height", "oem", "Cargo height"), cmp("Cargo weight", CMP.weight, 1),
           nocg ? ["Cargo centre of gravity (CG)", "", "Not marked on the OEM drawing", ["bad", "Missing · Hold", "missing"]] : ["Cargo centre of gravity (CG)", cgv.v + " height", cgv.src, ["ok", "Verified", "verified"], ["s3", "oem", "CG height"]]] },
         { key: "lifting", name: "Lifting", rows: [
-          chart ? ["What the crane can lift at this distance", "[capacity]", "Load chart (4B) · sample", P, ["b", s4.b.load1 ? "load1" : "load2"]] : ["What the crane can lift at this distance", "", "Load chart not added in 4B", M],
+          chart ? ["What the crane can lift at this distance", chart.vals ? bRange(ck) || "Maximum " + chart.vals[0].v : "[capacity]", chart.vals ? chart.from + (bOk("load1") && bOk("load2") ? " · loading crane" : "") : "Load chart (4B) · sample", P, ["b", ck]] : ["What the crane can lift at this distance", "", "Load chart not added in 4B", M],
           s4.lift ? ["Load share between the two cranes", "[share]", s4.lift + " · added by you", P] : ["Load share between the two cranes", "", "Needs the lift plan", M]] },
         { key: "vehicle", name: "Vehicle", rows: [one("Trailer", "stowage", "Trailer"), one("Trailer arrangement", "stowage", "Trailer arrangement"),
-          conf ? ["Axle lines", "8 lines", "Trailer configuration (4B) · sample", P, ["b", "config"]] : ["Axle lines", "", "Trailer configuration not added in 4B", M],
+          conf ? (conf.vals && !axle.v ? ["Axle lines", "", "Not found in the trailer configuration", M] : ["Axle lines", conf.vals ? axle.v : "8 lines", conf.vals ? conf.from : "Trailer configuration (4B) · sample", P, ["b", "config"]]) : ["Axle lines", "", "Trailer configuration not added in 4B", M],
           cmp("Trailer weight", CMP.tweight, 1),
           sad ? ["Loaded height", "", "Saddle height " + sad + " m, added by you", ["none", "Calculated later", "later"]] : ["Loaded height", "", "Needs the saddle height", M],
           nocg ? ["CG of cargo and trailer together", "", "Needs the cargo CG first", ["none", "Cannot assess", "cannot"]] : ["CG of cargo and trailer together", "", "Worked out from the cargo CG and the trailer", ["none", "Calculated later", "later"]]] },
@@ -2991,11 +3065,11 @@
         ["Cargo weight", "62,000 kg", "Stowage plan p.2 · OEM drawing p.1", ["ok", "Verified", "verified"], ["s3", "stowage", "Cargo weight"]],
         nocg ? ["Cargo centre of gravity (CG)", "", "Not marked on the OEM drawing", ["bad", "Missing · Hold", "missing"]] : ["Cargo centre of gravity (CG)", "1.85 m height", "OEM drawing p.1", ["ok", "Verified", "verified"], ["s3", "oem", "CG height"]]] },
       { key: "lifting", name: "Lifting", rows: [
-        chart ? ["What the crane can lift at this distance", "[capacity] for 62 t", "Load chart (4B)", P, ["b", s4.b.load1 ? "load1" : "load2"]] : ["What the crane can lift at this distance", "", "Load chart not added in 4B", M],
+        chart ? ["What the crane can lift at this distance", chart.vals ? bRange(ck) || "Maximum " + chart.vals[0].v : "[capacity] for 62 t", chart.vals ? chart.from : "Load chart (4B)", P, ["b", ck]] : ["What the crane can lift at this distance", "", "Load chart not added in 4B", M],
         s4.lift ? ["Load share between the two cranes", "[share]", s4.lift + " · added by you", P] : ["Load share between the two cranes", "", "Needs the lift plan", M]] },
       { key: "vehicle", name: "Vehicle", rows: [
         ["Trailer", "Goldhofer THP/SL", "Stowage plan p.2", P, ["s3", "stowage", "Trailer"]],
-        conf ? ["Axle lines", "8 lines", "Trailer configuration (4B)", P, ["b", "config"]] : ["Axle lines", "", "Trailer configuration not added in 4B", M],
+        conf ? (conf.vals && !axle.v ? ["Axle lines", "", "Not found in the trailer configuration", M] : ["Axle lines", conf.vals ? axle.v : "8 lines", conf.vals ? conf.from : "Trailer configuration (4B)", P, ["b", "config"]]) : ["Axle lines", "", "Trailer configuration not added in 4B", M],
         ["Trailer weight", "26 t or 26.4 t", "Stowage plan p.2 · Lashing plan p.2", W, ["s3", "stowage", "Trailer weight"]],
         sad ? ["Loaded height", "", "Saddle height " + sad + " m, added by you", ["none", "Calculated later", "later"]] : ["Loaded height", "", "Needs the saddle height", M],
         nocg ? ["CG of cargo and trailer together", "", "Needs the cargo CG first", ["none", "Cannot assess", "cannot"]] : ["CG of cargo and trailer together", "", "Worked out from the cargo CG and the trailer", ["none", "Calculated later", "later"]]] },
@@ -3017,8 +3091,8 @@
     }
     if (!s4.saddle) l.push(["saddle", "Saddle height is missing", "Needed to work out the loaded height", "saddle"]);
     if (!s4.lift) l.push(["lift", "Load share between the two cranes is missing", "How much of the cargo each crane lifts. It comes from the lift plan.", ["Add lift plan", 'data-b-pick="lift"']]);
-    if (!s4.b.load1 && !s4.b.load2) l.push(["chart", "Crane load chart is missing", "Shows what the crane can lift at this distance", ["Add load chart", 'data-b-pick="load1"']]);
-    if (!s4.b.config) l.push(["config", "Trailer configuration is missing", "Shows the axle lines and axle loads", ["Add trailer configuration", 'data-b-pick="config"']]);
+    if (!bOk("load1") && !bOk("load2")) l.push(["chart", "Crane load chart is missing", "Shows what the crane can lift at this distance", ["Add load chart", 'data-b-pick="load1"']]);
+    if (!bOk("config")) l.push(["config", "Trailer configuration is missing", "Shows the axle lines and axle loads", ["Add trailer configuration", 'data-b-pick="config"']]);
     return l;
   }
   function openRow(o) {
@@ -3059,7 +3133,7 @@
 
   function s4Hint() {
     if (s4.cur === "A" && realRoute()) return routeOpen().length ? "You can continue. The Checker sees every open item." : "Nothing here is approved yet.";
-    if (s4.cur === "A") return s4.A === "differ" ? "You can continue. The Checker sees both values." : "Open items carry forward. Nothing here is approved yet.";
+    if (s4.cur === "A") return s4.A === "point" ? "You can continue. The Checker sees every open item." : s4.A === "differ" ? "You can continue. The Checker sees both values." : "Open items carry forward. Nothing here is approved yet.";
     if (s4.cur === "B") {
       if (!s4.checked) return Object.keys(s4.b).length > 1 ? "You can continue. Papers not checked stay open for the Checker." : "You can add these later. They are needed before the inspection.";
       return bItems().length ? "You can continue. The Checker sees every open item." : "Nothing here is approved yet.";
@@ -3304,6 +3378,12 @@
     }).catch(function () { gm.failed = true; s4MapFallback(); });
   }
 
+  function s4Foot(step) {
+    var smp = Object.keys(s4.b).some(function (k) { return s4.b[k].sample; }), none = " Vahan, Sarathi and FASTag are not connected in this prototype.", all = "Values are samples. They are not read from your files.";
+    if (step === "B") return bReal() ? "Numbers, dates and values are read from the PDFs you add. The Vahan, Sarathi and FASTag results are samples, because they are not connected in this prototype."
+      : smp ? (s3Real("permit") ? "The puller number is read from your permit. All other values are samples." : all) + none : "We read the PDFs you add." + none;
+    return (anyReal() ? "Values from the planning documents are read from your files." + (step === "C" && smp ? " Crane and trailer papers are samples." : "") : all) + none;
+  }
   function renderStage4() {
     s4Defaults();
     var step = s4.cur, cfg = S4_STEPS[step];
@@ -3316,7 +3396,7 @@
     $("#s4Hint").textContent = s4Hint();
     var cur = step === "B" ? (s4.checked ? s4.result : null) : s4[step];
     $("#s4Body").innerHTML = '<div class="s4-panel"><div class="s4-tabs-row">' + s4Tabs() + '</div>' + (step === "A" ? s4ViewA() : (step === "B" ? s4ViewB() : s4ViewC())) + '</div>' +
-      ((step === "A" && realRoute()) || (step === "C" && s3Real("oem")) ? "" : sampleChips("data-s4-sample", S4_SAMPLES[step], cur || "none")) + '<p class="s4-foot">' + (step !== "B" && anyReal() ? "Values from the planning documents are read from your files. Crane, vehicle and crew papers are still samples." : "Values are samples. They are not read from your files.") + ' Vahan, Sarathi and FASTag are not connected in this prototype.</p>';
+      ((step === "A" && realRoute()) || (step === "C" && s3Real("oem")) ? "" : sampleChips("data-s4-sample", S4_SAMPLES[step], cur || "none")) + '<p class="s4-foot">' + s4Foot(step) + '</p>';
     if (step === "A" && $("#s4MapHost")) s4InitMap();
   }
   function s4Go(step) { s4.cur = step; s4.noteOpen = ""; renderStage4(); window.scrollTo({ top: 0, behavior: "auto" }); }
