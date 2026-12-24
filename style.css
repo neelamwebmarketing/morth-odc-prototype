@@ -1794,3 +1794,13 @@ button.s5-ph:hover{box-shadow:0 0 0 2px #c3c9f7}
 .dr-s .st{white-space:normal}.dr-a .btn{white-space:nowrap}
 .cg-how{max-width:72ch;font-size:13px;line-height:20px;color:var(--mut);padding:4px 0 12px}
 .b-docs{margin-top:12px}
+.b-empty{border:0;padding:0;grid-template-columns:minmax(0,1fr) minmax(0,1fr)}
+.b-empty .s3-what{display:grid;grid-template-columns:1fr 1fr;gap:0 24px;align-content:start}
+.b-empty .s3-what h2{color:var(--ink);padding-bottom:8px}
+.b-more{display:flex;align-items:center;gap:12px;padding:12px 16px;margin-bottom:24px;border:1.5px dashed #c2c8d1;border-radius:8px;background:#f4f6f9}
+.b-more.over{background:#eeeffe;border-color:var(--blue)}
+.b-more>.ic{width:24px;height:24px;flex:none}
+.b-more div{flex:1;min-width:0;display:grid;gap:2px}
+.b-more b{font-size:14px;line-height:20px;font-weight:500}.b-more span{font-size:12px;line-height:18px;color:var(--mut)}
+@media(max-width:1000px){.b-empty{grid-template-columns:1fr}}
+@media(max-width:600px){.b-empty .s3-what{grid-template-columns:1fr;gap:16px}.b-more{flex-wrap:wrap}}

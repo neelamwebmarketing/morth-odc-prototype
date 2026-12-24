@@ -2748,7 +2748,7 @@
   }
   function isCrew(k) { return B_CREW.some(function (d) { return d.key === k; }); }
 
-  var s4 = { cur: "A", A: "differ", C: "nocg", touched: {}, seen: {}, notes: {}, noteOpen: "", b: {}, checked: false, result: "bad", fixed: {}, typing: null, typed: "", typeErr: "", saddle: "", saddleOpen: false, saddleErr: "", lift: null, grp: {}, pick: null };
+  var s4 = { cur: "A", A: "differ", C: "nocg", touched: {}, seen: {}, notes: {}, noteOpen: "", b: {}, checked: false, result: "bad", fixed: {}, typing: null, typed: "", typeErr: "", saddle: "", saddleOpen: false, saddleErr: "", lift: null, grp: {}, pick: null, bRows: false, sorting: 0, loose: [], looseId: 0, run: 0 };
 
   function s4Defaults() {
     var o = s3State.oem, sig = (s3State.permit ? "p" : "-") + "|" + (o ? o.status + (o.noCg ? "-nocg" : "") : "-");
@@ -2952,12 +2952,40 @@
     else rows = bPaper("RC and insurance", VA, "ok", "Valid") + bPaper("Fitness", VA, "ok", "Valid") + bLicence(d.key === "crane1" ? "op1" : "op2", "Operator licence");
     return '<section class="s4-asset"><div class="s4-asset-h"><b>' + escapeHtml(d.name) + '</b><span>' + escapeHtml(e.num + " · " + e.from.replace(/^From/, "from").replace(/^Typed/, "typed")) + '</span></div><div class="s4-list">' + rows + '</div></section>';
   }
+  // Nothing added yet: one drop area and the list of papers, the same as Stages 1 and 3 (Neelam, 24 Dec).
+  function bEmpty() {
+    return !s4.checked && !s4.bRows && !s4.typing && !s4.sorting && !s4.loose.length && !Object.keys(s4.b).some(function (k) { return !s4.b[k].permit; });
+  }
+  function s4ViewBEmpty() {
+    var need = function (n, t) { return '<div class="s3-what-item">' + icon("doc") + '<div><b>' + escapeHtml(n) + '</b><span>' + escapeHtml(t) + '</span></div></div>'; }, pu = s4.b.puller;
+    return '<div class="s3-empty b-empty"><div class="s3-drop" data-b-drop="all">' + icon("upfile") + '<h2>Drag and drop all vehicle and crew papers here, or click to browse</h2>' +
+      '<p>Drop all the files here at once. We read each one and put it in the right place. If we cannot tell what a paper is, we ask you.</p>' +
+      '<button type="button" class="btn pri b44" data-b-pick="all">Browse files</button>' + linkBtn("No copies? Type the numbers instead", 'data-b-rows="1"') + '</div>' +
+      '<aside class="s3-what"><div class="b-cat"><h2>Puller and trailer</h2>' +
+      need("Puller RC", pu ? "Not needed. " + pu.num + " is read from the MoRTH permit." : "Shows the puller registration number.") + need("Trailer RC", "Shows the trailer registration number.") + need("Driver licence", "Licence of the puller driver.") + need("Trailer configuration", "Axle lines, axle loads, saddles, stoppers.") + '</div>' +
+      '<div class="b-cat"><h2>Cranes, only if a crane is used</h2>' +
+      need("Crane RC (optional)", "One for each crane.") + need("Crane operator licence (optional)", "One for each crane operator.") + need("Crane load chart", "Lifting capacity. One for each crane.") + need("Crane operator certificate", "One for each crane operator.") + '</div></aside></div>';
+  }
+  function bOption(k, on) {
+    var d = bDef(k), e = s4.b[k];
+    return '<option value="' + k + '"' + (on === k ? " selected" : "") + '>' + escapeHtml(isVeh(k) ? d.name + " RC" : isCrew(k) && k !== "driver" ? d.name + " licence" : d.name) + (e && !e.sample ? (e.permit ? " (replaces the permit number)" : " (replaces the one added)") : "") + '</option>';
+  }
+  // Papers we could not place. The Maker chooses; nothing is guessed.
+  function bLooseView() {
+    if (!s4.loose.length) return "";
+    return '<section class="s4-block">' + s4Sec("Choose what these papers are · " + s4.loose.length, "We do not use a paper until it has a place.") + '<div class="drs">' + s4.loose.map(function (x) {
+      return docRow({ id: "loose-" + x.id, name: x.file.name, values: x.why, muted: true, source: "Not used yet", status: ["warn", "Needs a place"], action: linkBtn("Remove", 'data-b-loose-rm="' + x.id + '"', "Remove " + x.file.name),
+        extra: '<label class="type-l" for="loose' + x.id + '">This paper is</label><div class="sheet-pick"><select id="loose' + x.id + '" data-b-loose="' + x.id + '"><option value="">Choose</option><optgroup label="Puller and trailer">' + B_ROAD.map(function (k) { return bOption(k, x.pick); }).join("") + '</optgroup><optgroup label="Cranes">' + B_CRANE.map(function (k) { return bOption(k, x.pick); }).join("") + '</optgroup></select>' + secBtn("Use this", 'data-b-loose-use="' + x.id + '"') + '</div>' });
+    }).join("") + '</div></section>';
+  }
   function s4ViewB() {
+    if (bEmpty()) return s4ViewBEmpty();
     var left, right, aside = '<div class="s4-aside"><b>Not decided here</b><p>Release is decided in Stage 5. This step only records what each paper says.</p></div>';
     if (!s4.checked) {
       var ready = B_VEH.some(function (d) { var e = bOk(d.key); return e && !e.permit; }) || B_CREW.some(function (d) { return bOk(d.key); });
       var rows = function (keys) { return '<div class="drs">' + keys.map(function (k) { return bRow(bDef(k)); }).join("") + '</div>'; }, defs = function (keys) { return keys.map(bDef); };
-      left = '<section class="s4-block">' + s4Sec("Puller and trailer", "Upload each paper or take a photo. We check vehicle numbers on Vahan, and the licence on Sarathi only if the driver agrees.") + rows(B_ROAD) + typeLink(defs(B_ROAD.slice(0, 3)), "No RC or licence copy? Type the number instead") + '</section>' +
+      left = '<div class="b-more" data-b-drop="all">' + icon("upfile") + '<div><b>' + (s4.sorting ? "Reading " + s4.sorting + (s4.sorting === 1 ? " file" : " files") : "Add more papers") + '</b><span>' + (s4.sorting ? "We put each one in the right place." : "Drop them here, all at once. We put each one in the right place.") + '</span></div>' + (s4.sorting ? "" : secBtn("Browse files", 'data-b-pick="all"')) + '</div>' + bLooseView() +
+        '<section class="s4-block">' + s4Sec("Puller and trailer", "We check vehicle numbers on Vahan, and the licence on Sarathi only if the driver agrees.") + rows(B_ROAD) + typeLink(defs(B_ROAD.slice(0, 3)), "No RC or licence copy? Type the number instead") + '</section>' +
         '<section class="s4-block">' + s4Sec("Cranes", "Only if a crane loads or unloads the cargo. Vahan does not hold the load chart or the operator certificate.") + (bOk("crane2") || s4.b.load2 || s4.b.cert2 ? rows(B_CRANE) : '<div class="drs">' + ["crane1", "op1"].map(function (k) { return bRow(bDef(k)); }).join("") + bRow(bDef("load1"), { empty: "Crane load chart", why: "Lifting capacity. One for each crane." }) + bRow(bDef("cert1"), { empty: "Crane operator certificate", why: "One for each crane operator." }) + ["crane2", "op2"].map(function (k) { return bRow(bDef(k)); }).join("") + '</div>') + typeLink(defs(["crane1", "op1", "crane2", "op2"]), "No crane RC or licence copy? Type the number instead") + '</section>' +
         (ready ? '<div class="type-link">' + secBtn("Check vehicles and licences", 'data-b-run="1"') + '</div>' : "");
       right = s4Block("What we check", "", s4Li("Vahan", "Registration, fitness, insurance, road tax, pollution certificate and weights for each vehicle.") + s4Li("FASTag", "Tag status and vehicle class for the puller.") +
@@ -2972,7 +3000,55 @@
     return s4Cols(left, right);
   }
   function bSet(key, entry) { s4.b[key] = entry; if (s4.typing === key) s4.typing = null; }
-  function bPick(target) { s4.pick = target; var inp = $("#s4File"); inp.value = ""; inp.click(); }
+  function bPick(target) { s4.pick = target; var inp = $("#s4File"); inp.multiple = target === "all"; inp.value = ""; inp.click(); }
+
+  /* Several papers at once. The kind comes from the title of the paper, then the file name. The crane side comes from the same places,
+     then from the registration number. If neither says, the Maker chooses. */
+  var B_PLATE = /\b[A-Z]{2}[\s-]?\d{1,2}[\s-]?[A-Z]{1,3}[\s-]?\d{4}\b/i;
+  function bLook(file, doc) {
+    var rows = doc && doc[0] ? doc[0].rows : [], txt = function (rs) { return rs.map(function (r) { return r.map(function (c) { return c.s; }).join(" "); }).join(" \n "); };
+    var head = txt(rows.slice(0, 3)), name = file.name.replace(/\.[a-z0-9]+$/i, "").replace(/[-_.]+/g, " "), val = function (re) { var h = doc && pdFind(doc, re); return h ? h.v : ""; };
+    var first = function (texts, list) { for (var i = 0; i < texts.length; i++) for (var j = 0; j < list.length; j++) if (list[j][1].test(texts[i])) return list[j][0]; return ""; };
+    var o = { kind: first([head, name], [["load", /load chart|capacity (chart|table)|lifting capacity/i], ["cert", /(operator|training|competency)\b.{0,20}\bcertificate|certificate of competen/i], ["config", /trailer (config|arrangement)|axle arrangement/i], ["crew", /licen[cs]e|\bdl\b/i], ["veh", /registration certificate|certificate of registration|\brc\b/i]]) };
+    var role = val(/^role( on this move)?$/i), cls = val(/^(vehicle class|class of vehicle)$/i) + " " + val(/^body type$/i);
+    o.side = first([head, name, role], [["2", /\bunloading\b/i], ["1", /\bloading\b/i]]);
+    if (o.kind === "veh") o.who = first([head, name, cls], [["crane", /\bcrane\b/i], ["trailer", /\btrailer\b/i], ["puller", /\b(puller|prime mover|tractor)\b/i]]);
+    if (o.kind === "crew") o.who = first([head, name, role], [["op", /\b(crane|operator)\b/i], ["driver", /\bdriver\b/i]]);
+    var m = doc ? doc.map(function (pg) { return txt(pg.rows); }).join(" \n ").match(B_PLATE) : null;
+    o.num = o.kind && o.kind !== "crew" && m ? m[0].toUpperCase().replace(/[\s-]/g, "") : "";
+    return o;
+  }
+  function bPlace(o, sides) {
+    var pu = s4.b.puller, side = o.side || sides[o.num] || "";
+    if (o.kind === "config") return "config";
+    if (o.kind === "veh") return o.who === "trailer" || o.who === "puller" ? o.who : o.who === "crane" ? (side ? "crane" + side : "") : pu && pu.num && pu.num === o.num ? "puller" : "";
+    if (o.kind === "crew") return o.who === "driver" ? "driver" : o.who === "op" && side ? "op" + side : "";
+    return o.kind && side ? o.kind + side : "";
+  }
+  function bAddFiles(files) {
+    var bad = [], list = Array.prototype.slice.call(files || []).filter(function (f) { var ok = /\.(pdf|jpe?g|png|webp|heic)$/i.test(f.name) || /^image\/|pdf$/.test(f.type || ""); if (!ok) bad.push(f.name); return ok; });
+    if (bad.length) showToast(bad.join(", ") + " was not added. Add a PDF or a photo.");
+    if (!list.length) return;
+    var run = s4.run; s4.sorting += list.length; renderStage4();
+    Promise.all(list.map(function (f) {
+      return (/\.pdf$/i.test(f.name) ? f.arrayBuffer().then(pdRead).catch(function () { return null; }) : Promise.resolve(null)).then(function (doc) { return { file: f, look: bLook(f, doc) }; });
+    })).then(function (all) {
+      if (run !== s4.run) return;
+      s4.sorting -= list.length;
+      var sides = {}, taken = {};
+      ["1", "2"].forEach(function (n) { var e = bOk("crane" + n); if (e && !e.sample && e.num) sides[e.num] = n; });
+      all.forEach(function (x) { if (x.look.kind === "veh" && x.look.who === "crane" && x.look.side && x.look.num) sides[x.look.num] = x.look.side; });
+      all.forEach(function (x) {
+        var k = bPlace(x.look, sides), e = k && s4.b[k], why = "";
+        if (!k) why = x.look.kind === "crew" ? "We cannot tell whose licence this is." : x.look.kind === "veh" && x.look.who !== "crane" ? "We cannot tell which vehicle this RC is for." : x.look.kind ? "We cannot tell which crane this paper is for." : "We cannot tell what this paper is.";
+        else if (taken[k] || (e && !e.sample && !e.permit && !e.fail)) why = "There is already a file for " + bDef(k).name + ".";
+        else if (k === "puller" && e && e.permit && x.look.num && x.look.num !== e.num) why = "The permit gives puller " + e.num + ". This RC gives " + x.look.num + ".";
+        if (why) { s4.loose.push({ id: ++s4.looseId, file: x.file, why: why, pick: "" }); return; }
+        taken[k] = true; bFromFile(k, x.file);
+      });
+      renderStage4();
+    });
+  }
   function bFromFile(target, file) {
     var ok = /\.(pdf|jpe?g|png|webp|heic)$/i.test(file.name) || /^image\/|pdf$/.test(file.type || "");
     if (!ok) { showToast("Add a PDF or a photo."); return; }
@@ -3009,13 +3085,13 @@
     canRemove: function (k) { return !(s4.b[k] && s4.b[k].permit); },
     remove: function (k) {
       var keep = s4.b[k], was = s4.checked, d = bDef(k);
-      delete s4.b[k]; if (k === "puller") s4.pullerGone = true;
+      delete s4.b[k]; s4.bRows = true; if (k === "puller") s4.pullerGone = true;
       renderStage4();
       showUndo(d.name + " removed", function () { if (!s4.b[k]) { s4.b[k] = keep; s4.checked = was; if (k === "puller") s4.pullerGone = false; renderStage4(); } });
     }
   };
   function loadStage4B(kind) {
-    s4.b = {}; s4.fixed = {}; s4.typing = null; s4.typeMenu = ""; s4.pullerGone = false; s4.checked = false;
+    s4.b = {}; s4.fixed = {}; s4.typing = null; s4.typeMenu = ""; s4.pullerGone = false; s4.checked = false; s4.bRows = false; s4.sorting = 0; s4.loose = []; s4.run++;
     s4.b.puller = { num: "MH46H1063", from: "From MoRTH permit p.1", permit: true };
     if (s3Real("permit")) delete s4.b.puller; // renderStage4 reads it from your permit again
     if (kind === "start") return;
@@ -3165,6 +3241,7 @@
     if (s4.cur === "A" && realRoute()) return routeOpen().length ? "You can continue. The Checker sees every open item." : "Nothing here is approved yet.";
     if (s4.cur === "A") return s4.A === "point" ? "You can continue. The Checker sees every open item." : s4.A === "differ" ? "You can continue. The Checker sees both values." : "Open items carry forward. Nothing here is approved yet.";
     if (s4.cur === "B") {
+      if (s4.loose.length) return s4.loose.length === 1 ? "1 paper needs a place. It is not used yet." : s4.loose.length + " papers need a place. They are not used yet.";
       if (!s4.checked) return Object.keys(s4.b).length > 1 ? "You can continue. Papers not checked stay open for the Checker." : "You can add these later. They are needed before the inspection.";
       return bItems().length ? "You can continue. The Checker sees every open item." : "Nothing here is approved yet.";
     }
@@ -3462,6 +3539,14 @@
     else if (d.bPick) bPick(d.bPick);
     else if (d.bFix) bPick(d.bFix);
     else if (d.bCheck) bCheck(d.bCheck);
+    else if (d.bRows) { s4.bRows = true; s4.typeMenu = "No RC or licence copy? Type the number instead"; renderStage4(); s4Focus("[data-b-typefor]"); }
+    else if (d.bLooseRm || d.bLooseUse) {
+      var lid = d.bLooseRm || d.bLooseUse, lx = s4.loose.filter(function (x) { return String(x.id) === lid; })[0];
+      if (d.bLooseUse && !lx.pick) { showToast("Choose what this paper is first."); s4Focus("#loose" + lid); return; }
+      s4.loose = s4.loose.filter(function (x) { return x !== lx; }); s4.bRows = true;
+      if (d.bLooseUse) bFromFile(lx.pick, lx.file);
+      else { renderStage4(); showUndo(lx.file.name + " removed", function () { s4.loose.push(lx); renderStage4(); }); }
+    }
     else if (d.bTypemenu) { s4.typeMenu = d.bTypemenu; renderStage4(); s4Focus("[data-b-typefor]"); }
     else if (d.bTypefor) { s4.typing = d.bTypefor; s4.typeMenu = ""; s4.typed = ""; s4.typeErr = ""; renderStage4(); s4Focus("#bType"); }
     else if (d.bType) useTyped();
@@ -3493,14 +3578,15 @@
     if (event.target.id === "bType") { event.preventDefault(); useTyped(); }
     if (event.target.id === "cSaddle") { event.preventDefault(); document.querySelector('[data-c-saddle="save"]').click(); }
   });
-  $("#s4File").addEventListener("change", function (event) { var f = event.target.files && event.target.files[0]; if (f && s4.pick) bFromFile(s4.pick, f); });
+  $("#s4File").addEventListener("change", function (event) { var fs = event.target.files; if (!fs || !fs[0]) return; if (s4.pick === "all") bAddFiles(fs); else if (s4.pick) bFromFile(s4.pick, fs[0]); });
+  $("#s4Body").addEventListener("change", function (event) { var id = event.target.dataset.bLoose; if (id) s4.loose.forEach(function (x) { if (String(x.id) === id) x.pick = event.target.value; }); });
   ["dragover", "dragleave", "drop"].forEach(function (name) {
     $("#s4Body").addEventListener(name, function (event) {
       var t = event.target.closest("[data-b-drop]");
       if (!t) return;
       if (name !== "dragleave") event.preventDefault();
       t.classList.toggle("over", name === "dragover");
-      if (name === "drop" && event.dataTransfer.files[0]) bFromFile(t.dataset.bDrop, event.dataTransfer.files[0]);
+      if (name === "drop" && event.dataTransfer.files[0]) { if (t.dataset.bDrop === "all" || event.dataTransfer.files.length > 1) bAddFiles(event.dataTransfer.files); else bFromFile(t.dataset.bDrop, event.dataTransfer.files[0]); }
     });
   });
   $("#s4Back").addEventListener("click", function () { if (s4.cur === "A") setStage(3); else s4Go(s4.cur === "B" ? "A" : "B"); });
