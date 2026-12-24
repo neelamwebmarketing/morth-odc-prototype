@@ -1810,3 +1810,4 @@ button.s5-ph:hover{box-shadow:0 0 0 2px #c3c9f7}
   .rc-one tbody td{grid-column:1/-1}.rc .rc-st{grid-column:1/-1;margin-top:4px}
   .rc td[data-l]::before{content:attr(data-l);display:block;font-size:12px;line-height:18px;color:var(--mut)}
 }
+.vr-v .src-lk{position:relative;justify-self:start}.vr-v .src-lk::after{content:"";position:absolute;inset:-6px -24px -8px -8px}

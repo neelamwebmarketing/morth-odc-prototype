@@ -458,10 +458,12 @@
     if (v == null || !Number.isFinite(Number(v))) return "—";
     return new Intl.NumberFormat("en-IN", { maximumFractionDigits: digits == null ? 2 : digits }).format(Number(v));
   }
+  // Only the page or row. The card title already names the document.
   function sourceText(key, page, row, sheet) {
-    if (key === "inv" || DOCS.pl.fileType === "pdf") return (DOCS[key].name || "Source") + " · p." + (page || 1);
-    return (DOCS[key].name || "Packing list") + " · " + (sheet || s1.sheetName || "Sheet") + (row ? " · " + (typeof row === "string" ? row : "row " + row) : "");
+    if (key === "inv" || DOCS.pl.fileType === "pdf") return "p." + (page || 1);
+    return row ? (typeof row === "string" ? row : "row " + row) : "sheet " + (sheet || s1.sheetName || "1");
   }
+  function sourceAria(key, label) { return ' aria-label="' + escapeHtml("Open " + (DOCS[key].name || DOCS[key].label) + ", " + label.replace(/^p\./, "page ")) + '"'; }
   function sourceHTML(key, page, row, sheet) {
     if (!isRead(DOCS[key])) return "—";
     var label = sourceText(key, page, row, sheet);
@@ -1348,7 +1350,8 @@
       '<div class="s1t-wrap"><table class="s1t-table"><thead><tr><th>Field</th><th class="num">Packing list total</th><th class="num">Added up from rows</th><th class="num">Difference</th><th>Result</th><th>Source</th></tr></thead><tbody>';
     m.rows.forEach(function (r) {
       var diff = r.diff == null ? '<span class="s1t-dash">—</span>' : (Math.abs(r.diff) < 0.005 ? "0" + (r.unit ? " " + r.unit : "") : escapeHtml((r.diff < 0 ? "−" : "+") + fmt(Math.abs(r.diff), 2) + (r.unit ? " " + r.unit : "")));
-      var src = !r.source ? '<span class="s1t-dash">—</span>' : (r.source === "maker" ? "Added by you" : '<button type="button" class="src-lk" data-source="pl" data-page="' + ((m.data[r.key] && m.data[r.key].page) || 1) + '">' + escapeHtml((DOCS.pl.name || "Packing list") + (DOCS.pl.fileType === "excel" ? (decl.sourceRow ? " · row " + decl.sourceRow : "") : " · p." + ((m.data[r.key] && m.data[r.key].page) || 1))) + '</button>');
+      var at = sourceText("pl", m.data[r.key] && m.data[r.key].page, decl.sourceRow);
+      var src = !r.source ? '<span class="s1t-dash">—</span>' : (r.source === "maker" ? "Added by you" : '<button type="button" class="src-lk" data-source="pl" data-page="' + ((m.data[r.key] && m.data[r.key].page) || 1) + '"' + sourceAria("pl", at) + '>' + escapeHtml(at) + '</button>');
       html += '<tr><th scope="row">' + escapeHtml(r.label) + '</th><td class="num">' + (r.declared == null ? "Not stated" : escapeHtml(fmt(r.declared, 2) + (r.unit ? " " + r.unit : ""))) + '</td><td class="num">' + s1tNum(r.computed, r.unit) + '</td><td class="num' + (r.differs ? " warn" : "") + '">' + diff + '</td><td><span class="s1t-pill ' + r.kind + '">' + s1tIcon(r.kind === "ok" ? "check_circle" : (r.kind === "none" ? "info" : "error"), 16) + escapeHtml(r.result) + '</span></td><td class="s1t-src">' + src + '</td></tr>';
     });
     html += '</tbody></table></div>' + totalsPanel(m) + '<p class="s1t-foot">Each value keeps its source. This compares the packing list with its own rows. Nothing here is approved yet.</p></section>';
@@ -1537,7 +1540,7 @@
     else status = o.notStated ? ["none", "Not stated"] : ["warn", "Not found"];
     if (has) source = fieldSource(key, f);
     else source = key === "inv" ? "Not on the invoice" : "Not on the packing list";
-    var sourceHtml = has && f.source !== "maker" ? '<button type="button" class="src-lk" data-source="' + key + '" data-page="' + (f.page || 1) + '">' + escapeHtml(source) + '</button>' : "";
+    var sourceHtml = has && f.source !== "maker" ? '<button type="button" class="src-lk" data-source="' + key + '" data-page="' + (f.page || 1) + '"' + sourceAria(key, source) + '>' + escapeHtml(source) + '</button>' : "";
     return valRow({ id: slug, name: name, value: value, source: source, sourceHtml: sourceHtml, status: status, extra: o.extra,
       action: o.action || linkBtn(has ? "Edit" : "Add", 'data-update-field="' + slug + '"', (has ? "Edit " : "Add ") + name.toLowerCase()) });
   }
@@ -1558,7 +1561,7 @@
   function sizeRow(d) {
     var s = dimensionSummary(d), rows = getDimensionRows(d), lines = d.type === "pdf" && !d.perPackage;
     var maker = rows.some(function (r) { return r.dimensionSource === "maker" || (r.dimensions && r.dimensions.source === "maker"); });
-    var src = s.present && d.type === "excel" && rows.length ? DOCS.pl.name + " · rows " + rows[0].sourceRow + " to " + rows[rows.length - 1].sourceRow : (s.present ? (maker ? "Added by you" : sourceText("pl", rows[0] && rows[0].page)) : "Not on the packing list");
+    var src = s.present && d.type === "excel" && rows.length ? "rows " + rows[0].sourceRow + " to " + rows[rows.length - 1].sourceRow : (s.present ? (maker ? "Added by you" : sourceText("pl", rows[0] && rows[0].page)) : "Not on the packing list");
     return valRow({ id: "size", name: "Size per package", value: s.present ? s.present + " of " + s.total + (lines ? " lines" : "") + " have a size" : "", source: src,
       status: !s.present ? ["warn", "Not found"] : (!s.complete ? ["warn", "Some missing"] : (maker ? ["info", "Edited by you"] : ["ok", "Extracted"])),
       action: linkBtn(s.present ? "Edit" : "Add", 'data-open-view="packages"', "Edit size per package") });
