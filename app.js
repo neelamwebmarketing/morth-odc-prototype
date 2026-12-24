@@ -2381,6 +2381,7 @@
         if (m && re.test(m[1].trim())) hit = m[2];
         else if (cell.length < 60 && re.test(cell.replace(/[:*]\s*$/, ""))) {
           if (rows[j][k + 1]) hit = rows[j][k + 1].s;
+          else if (test && [1, 2].some(function (d) { low = (rows[j + d] || []).filter(function (c) { return Math.abs(c.x - rows[j][k].x) < 12; })[0]; return low && test(low.s); })) hit = low.s; // the value sits under its label
           else if (k === 0 && rows[j].length === 1 && rows[j + 1]) { low = rows[j + 1].filter(function (c) { return Math.abs(c.x - rows[j][k].x) < 12; })[0]; if (low && rows[j + 1].length === 1) hit = low.s; }
         }
         if (hit && (!test || test(hit))) return { v: hit.trim(), p: doc[i].p };
@@ -2404,7 +2405,7 @@
     return [pdM(m[1], m[2] || u), pdM(m[3], m[4] || u), pdM(m[5], m[6] || u)];
   }
   function pdFindSize(doc) { var f = pdFind(doc, /size|dimension|l\s*[×x]\s*[bw]\s*[×x]\s*h/i, pdSize); return f ? { n: pdSize(f.v), p: f.p } : null; }
-  var PD_WEIGHT = /^(cargo|gross|total|net|loaded|load|dry|declared|unit|package|item)?[\s-]*(cargo|gross|net|total)?[\s-]*(weight|mass)\b/i;
+  var PD_WEIGHT = /^(shipping|transport|cargo|gross|total|net|loaded|load|dry|declared|unit|package|item)?[\s-]*(cargo|gross|net|total)?[\s-]*(weight|mass)\b/i;
   function pdExtract(key, doc) {
     var size = pdFindSize(doc), list = [];
     var add = function (l, hit, n) { list.push({ l: l, v: hit && hit.v ? hit.v : "", p: hit && hit.v ? hit.p : null, n: n == null ? null : n }); };
@@ -2423,6 +2424,7 @@
         if (m) f = { v: pdShow(pdM(m[1], m[2])), p: r.p, n: pdM(m[1], m[2]) };
         return !!m;
       });
+      if (!f) { var g = pdFind(doc, /\b(CG|C\.G\.|COG|centre of gravity|center of gravity)\b/i, function (v) { return pdNumM(v) != null; }); if (g) f = { v: pdShow(pdNumM(g.v)), p: g.p, n: pdNumM(g.v) }; }
       add("CG height", f, f && f.n);
     };
     var from = pdFind(doc, /^(from|origin|start|starting point|loading point|route from)$/i), to = pdFind(doc, /^(to|destination|end|end point|unloading point|route to)$/i);
@@ -2446,19 +2448,20 @@
       if (!list.from && one) { var ft = one.v.match(/^(.+?)\s+(?:to|→|–|-)\s+(.+)$/i); if (ft) { list.from = ft[1]; list.to = ft[2]; } }
     }
     if (key === "stowage") {
-      add("Trailer arrangement", pdFind(doc, /(trailer|axle|module|modular)?\s*(arrangement|configuration)$|^axle lines?$|^(number|no\.?) of axle/i));
+      add("Trailer arrangement", pdFind(doc, /(trailer|axle|module|modular)?\s*(arrangement|configuration)$|^axle lines?$|^(number|no\.?) of axle/i) || (function () { var h = pdRows(doc, /\b\d+\s*axle lines?\b/i)[0]; return h && { v: h.t.match(/\b\d+\s*axle lines?\b/i)[0], p: h.p }; })());
       add("Trailer", pdFind(doc, /^(trailer|trailer (type|make|model|used|name)|transport vehicle|vehicle|vehicle type)$/i));
       kg("Trailer weight", /trailer.*(weight|tare|mass)|^tare( weight)?$/i); kg("Cargo weight", PD_WEIGHT);
-      add("Wheel seated in saddle", pdFind(doc, /saddle|support|bearer|dunnage|cradle/i));
+      add("Support under the cargo", pdFind(doc, /saddle|support|bearer|dunnage|cradle|packing under|sleepers?$/i));
     }
     if (key === "lashing") {
-      add("Lashing points", pdFind(doc, /^(lashing (points?|method|type|arrangement|material|equipment)|(number|no\.?) of (lashings?|chains?|(lashing )?points?)|lashings?|chains?|total lashings?)$/i));
+      var lp = pdFind(doc, /^(lashing (points?|method|type|arrangement|material|equipment)|(number|no\.?) of (lashings?|chains?|(lashing )?points?)|lashings?|chains?|total lashings?)$/i), ch = pdFind(doc, /^chain lashings?$|^chains?$/i, function (v) { return /\d/.test(v); });
+      add("Lashing points", lp && ch && lp.v !== ch.v ? { v: ch.v + " · " + lp.v, p: lp.p } : lp || ch);
       add("Stoppers", pdFind(doc, /stoppers?|chocks?|blocking/i));
       len("Cargo width", 1, /^(cargo |overall )?(width|breadth)/i); kg("Trailer weight", /trailer.*(weight|tare|mass)|^tare( weight)?$/i); cg();
     }
     if (key === "permit") {
       add("Permit number", pdFind(doc, /^(permit|permission|approval|reference|application|ref\.?)\s*(no\.?|number|id|ref\.?)?$/i, function (v) { return /\d/.test(v); }));
-      add("Valid until", pdFind(doc, /valid|expiry|expires/i, function (v) { return /\d/.test(v); }));
+      add("Valid until", pdFind(doc, /valid.*(until|till|up ?to|\bto\b|through)|expiry|expires/i, function (v) { return /\d/.test(v); }) || pdFind(doc, /^valid(ity)?( period)?$/i, function (v) { return /\d/.test(v); }));
       var hw = pdFind(doc, /^(?!.*(distance|length|km)).*national highway|^(approved |permitted )?route$|^nh\b/i), km = pdFind(doc, /distance|route length|\bkm\b/i, function (v) { return /\d\s*km/i.test(v); });
       var rt = hw || (from && to ? { v: from.v + " to " + to.v, p: from.p } : null);
       if (rt && km && !/\d\s*km/i.test(rt.v)) rt = { v: rt.v + " · " + km.v, p: rt.p };
@@ -2467,7 +2470,7 @@
       add("Vehicle on the permit", pdFind(doc, /^(vehicle|puller|tractor|prime mover|registration|truck).*$|vehicle (no|number|reg)/i, function (v) { return /\d/.test(v); }));
       var codes = [], first = null;
       pdRows(doc, /\bC-?\d{1,2}\b/).forEach(function (r) { (r.t.match(/\bC-?\d{1,2}\b/g) || []).forEach(function (c) { if (codes.indexOf(c) < 0) codes.push(c); }); first = first || r.p; });
-      add("Conditions", codes.length ? { v: codes.join(", "), p: first } : pdFind(doc, /^(special |permit )?conditions?$/i));
+      add("Conditions", codes.length ? { v: codes.join(", "), p: first } : pdFind(doc, /^(special |permit )?conditions?$/i) || pdFind(doc, /^(travel( time)?|(movement|travel) (restrictions?|hours|time)|restrictions?)$/i));
       var cb = pdRows(doc, /\b(bridge|culvert)\b/i)[0];
       list.bridge = cb ? { v: cb.cells.length > 1 ? cb.cells[0].s : cb.t, d: cb.cells.length > 1 ? cb.cells.slice(1).map(function (c) { return c.s; }).join(" ") : "", p: cb.p } : null;
     }
@@ -3056,7 +3059,7 @@
           cmp("Trailer weight", CMP.tweight, 1),
           sad ? ["Loaded height", "", "Saddle height " + sad + " m, added by you", ["none", "Calculated later", "later"]] : ["Loaded height", "", "Needs the saddle height", M],
           nocg ? ["CG of cargo and trailer together", "", "Needs the cargo CG first", ["none", "Cannot assess", "cannot"]] : ["CG of cargo and trailer together", "", "Worked out from the cargo CG and the trailer", ["none", "Calculated later", "later"]]] },
-        { key: "securing", name: "Securing", rows: [one("Lashing points", "lashing", "Lashing points"), one("Stoppers", "lashing", "Stoppers"), one("Support under the cargo", "stowage", "Wheel seated in saddle")] }
+        { key: "securing", name: "Securing", rows: [one("Lashing points", "lashing", "Lashing points"), one("Stoppers", "lashing", "Stoppers"), one("Support under the cargo", "stowage", "Support under the cargo")] }
       ];
     }
     return [
@@ -3547,7 +3550,7 @@
     var put = function (id, v, src) { var c = s5Check(id); if (!c.was) c.was = [c.d, c.src]; if (v == null) { c.d = c.was[0]; c.src = c.was[1]; } else { c.d = v || "Not found"; c.src = src; } };
     var from = function (id, key, label) { if (!s3Real(key)) { put(id, null); return; } var x = s3V(key, label); put(id, x.v, x.src); };
     ["puller", "trailer"].forEach(function (k, i) { var e = s4.b[k]; if (anyReal()) put(i ? "plateT" : "plateP", e && e.num ? e.num : "[not added in 4B]", "Vehicles and crew (4B)"); else put(i ? "plateT" : "plateP", null); });
-    from("front", "lashing", "Lashing points"); from("rear", "lashing", "Lashing points"); from("stop", "lashing", "Stoppers"); from("wheel", "stowage", "Wheel seated in saddle"); from("permH", "permit", "Permitted height"); from("clearH", "survey", "Lowest clearance");
+    from("front", "lashing", "Lashing points"); from("rear", "lashing", "Lashing points"); from("stop", "lashing", "Stoppers"); from("wheel", "stowage", "Support under the cargo"); s5Check("wheel").n = s3Real("stowage") && !/saddle/i.test(s3V("stowage", "Support under the cargo").v) ? "Support under the cargo" : "Wheel seated in saddle"; from("permH", "permit", "Permitted height"); from("clearH", "survey", "Lowest clearance");
     var lim = s5Limit("permH") + "|" + s5Limit("clearH");
     if (s5.lim !== lim) { s5.lim = lim; if (s5CanEdit() && Number(s5.height) > 0) s5Compare(); }
   }
