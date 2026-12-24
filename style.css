@@ -1507,8 +1507,7 @@ body:has(#stage1:not([hidden])) .s2-page{max-width:none}
 
 .up-grid{display:grid;grid-template-columns:minmax(0,1fr) 440px;gap:24px;align-items:start}
 .up-zones{display:grid;gap:16px}
-.up-zone{display:grid;justify-items:center;gap:6px;padding:28px 24px;text-align:center;border:1.5px dashed #9eabf5;border-radius:12px}
-.up-zone.pl{border-style:solid;background:#f7f8ff}
+.up-zone{display:grid;justify-items:center;gap:6px;padding:28px 24px;text-align:center;border:1.5px dashed #9eabf5;border-radius:12px;background:#f7f8ff}
 .up-zone.over{background:#eef0ff;border-color:var(--blue)}
 .up-zone h2{font-size:20px;line-height:28px;font-weight:600;letter-spacing:-.01em}
 .up-zone h2 em{font-style:normal;font-size:12px;font-weight:500;letter-spacing:0;background:var(--ok-bg);color:var(--ok);padding:3px 8px;border-radius:6px;margin-left:8px;vertical-align:3px}
