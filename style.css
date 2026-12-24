@@ -1804,3 +1804,5 @@ button.s5-ph:hover{box-shadow:0 0 0 2px #c3c9f7}
 .b-more b{font-size:14px;line-height:20px;font-weight:500}.b-more span{font-size:12px;line-height:18px;color:var(--mut)}
 @media(max-width:1000px){.b-empty{grid-template-columns:1fr}}
 @media(max-width:600px){.b-empty .s3-what{grid-template-columns:1fr;gap:16px}.b-more{flex-wrap:wrap}}
+.s1-inline-edit .s2n-combo .s1-inline-input{padding-left:40px}
+.s1-inline-edit .s2n-pick:empty{display:none}

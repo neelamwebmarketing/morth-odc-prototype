@@ -2090,6 +2090,7 @@
     showToast("Sizes added. The packing list stays unchanged.");
   }
 
+  var PIN_PATH = "M480-480q33 0 56.5-23.5T560-560q0-33-23.5-56.5T480-640q-33 0-56.5 23.5T400-560q0 33 23.5 56.5T480-480Zm0 294q122-112 181-203.5T720-552q0-109-69.5-178.5T480-800q-101 0-170.5 69.5T240-552q0 71 59 162.5T480-186Zm0 106Q319-217 239.5-334.5T160-552q0-150 96.5-239T480-880q127 0 223.5 89T800-552q0 100-79.5 217.5T480-80Zm0-480Z";
   var INCOTERM_CODES = ["EXW", "FCA", "FOB", "CFR", "CIF", "CPT", "CIP", "DAP", "DPU", "DDP"];
   function openInvoiceFieldEditor(field, button) {
     var def = FIELD_DEFS[field];
@@ -2104,7 +2105,8 @@
     } else if (def.type === "incoterm") {
       input = '<select class="s1-inline-input" data-field-input="main" aria-label="Incoterm"><option value="">Choose Incoterm</option>' +
         INCOTERM_CODES.map(function (o) { return '<option value="' + o + '">' + o + '</option>'; }).join("") + '</select>' +
-        '<input class="s1-inline-input" type="text" data-field-input="place" placeholder="Named place, e.g. Mundra Port (optional)" aria-label="Named place">';
+        '<div class="s2n-combo"><svg class="s2n-pin" viewBox="0 -960 960 960" aria-hidden="true"><path d="' + PIN_PATH + '"/></svg><input class="s1-inline-input" id="incPlace" type="text" data-field-input="place" role="combobox" aria-expanded="false" aria-autocomplete="list" aria-controls="incPlaceList" autocomplete="off" placeholder="Named place, e.g. Mundra Port (optional)" aria-label="Named place (optional)"><ul class="s2n-list" id="incPlaceList" role="listbox" aria-label="Named place suggestions" hidden></ul></div>' +
+        '<small class="s2n-pick" id="incPlaceNote" aria-live="polite"></small>';
     } else if (def.type === "money") {
       input = '<input class="s1-inline-input" type="text" maxlength="3" data-field-input="currency" value="INR" placeholder="Currency, e.g. INR" aria-label="Currency">' +
         '<input class="s1-inline-input" type="number" min="0" step="0.01" data-field-input="main" placeholder="Amount" aria-label="Cargo value amount">';
@@ -2129,6 +2131,7 @@
     var s2 = !!row.closest("#stage2");
     $(s2 ? "#s2Hint" : "#hint").textContent = "Save or cancel your change to continue.";
     $(s2 ? "#continue-stage3" : "#go").disabled = true;
+    if (def.type === "incoterm") { stage2State.incPlace = null; s2PlaceNotes(); }
     prefillFieldEditor(cell, def);
     var control = cell.querySelector("[data-field-input]");
     if (control) { control.focus(); if (control.select && control.type !== "number") { try { control.select(); } catch (e) {} } }
@@ -2143,7 +2146,7 @@
       var cur = f[def.key];
       if (!cur || !cur.value) return;
       if (def.type === "money") { set("currency", cur.currency); set("main", cur.number); }
-      else if (def.type === "incoterm") { set("main", cur.value); if (f.namedPlace) set("place", f.namedPlace.value); }
+      else if (def.type === "incoterm") { set("main", cur.value); if (f.namedPlace) { set("place", f.namedPlace.value); stage2State.incPlace = f.namedPlace.place || null; s2PlaceNotes(); } }
       else set("main", cur.value);
     } else {
       var d = doc.data, v = d[def.key];
@@ -2181,7 +2184,7 @@
       } else if (def.type === "incoterm") {
         f.incoterm = maker(main);
         var place = ctl("place");
-        if (place) f.namedPlace = maker(place);
+        if (place) f.namedPlace = maker(place, stage2State.incPlace ? { place: stage2State.incPlace } : {}); // the picked place keeps its latitude and longitude
         doc.data.meta = doc.data.meta || {};
         doc.data.meta.incoterms = main;
       } else if (def.type === "money") {
@@ -2292,6 +2295,11 @@
       updateStage2Hint();
       s2PlaceNotes();
       s2Suggest("start", event.target.value);
+    }
+    if (event.target.id === "incPlace") {
+      stage2State.incPlace = null;
+      s2PlaceNotes();
+      s2Suggest("inc", event.target.value);
     }
     if (event.target.id === "s2Destination") {
       stage2State.destination = event.target.value;
@@ -3252,7 +3260,8 @@
      If the key or the Places API is not available, the fields stay plain text boxes. */
   var S2_PLACE = {
     start: { input: "#s2SiteName", list: "#s2StartList", note: "#s2StartNote", state: "sitePlace", text: "siteName" },
-    dest: { input: "#s2Destination", list: "#s2DestList", note: "#s2DestNote", state: "destPlace", text: "destination" }
+    dest: { input: "#s2Destination", list: "#s2DestList", note: "#s2DestNote", state: "destPlace", text: "destination" },
+    inc: { input: "#incPlace", list: "#incPlaceList", note: "#incPlaceNote", state: "incPlace", text: "incPlaceText", world: true } // an Incoterm place can be a port in another country
   };
   var s2p = { token: null, timer: null, seq: 0, items: [], active: -1, which: null, down: false };
   var S2_CHECK = '<svg class="s2n-check" viewBox="0 -960 960 960" aria-hidden="true"><path d="M378-246 154-470l43-43 181 181 384-384 43 43-427 427Z"/></svg>';
@@ -3289,11 +3298,12 @@
     s2p.timer = setTimeout(function () {
       gmScript().then(function () { return google.maps.importLibrary("places"); }).then(function (lib) {
         if (!s2p.token) s2p.token = new lib.AutocompleteSessionToken();
-        return lib.AutocompleteSuggestion.fetchAutocompleteSuggestions({ input: q, sessionToken: s2p.token, includedRegionCodes: ["in"] });
+        return lib.AutocompleteSuggestion.fetchAutocompleteSuggestions(S2_PLACE[which].world ? { input: q, sessionToken: s2p.token } : { input: q, sessionToken: s2p.token, includedRegionCodes: ["in"] });
       }).then(function (res) {
         if (mine !== s2p.seq) return;
         s2p.down = false;
         var c = S2_PLACE[which], list = $(c.list);
+        if (!list) return; // the form was closed while Google answered
         s2p.items = (res.suggestions || []).filter(function (x) { return x.placePrediction; }).slice(0, 5);
         s2p.which = which; s2p.active = -1;
         if (!s2p.items.length) { s2CloseList(); return; }
@@ -3320,7 +3330,8 @@
     stage2State[c.state] = { text: label, placeId: pp.placeId || null, lat: null, lng: null };
     s2p.seq++; s2CloseList();
     s2p.token = null;
-    updateStage2Hint(); s2PlaceNotes();
+    if (which !== "inc") updateStage2Hint();
+    s2PlaceNotes();
     try {
       var place = pp.toPlace();
       place.fetchFields({ fields: ["location"] }).then(function () {
@@ -3334,7 +3345,7 @@
     if (o) { event.preventDefault(); s2Pick(s2p.which, Number(o.dataset.s2Opt)); }
   });
   document.addEventListener("keydown", function (event) {
-    var which = event.target.id === "s2SiteName" ? "start" : (event.target.id === "s2Destination" ? "dest" : null);
+    var which = event.target.id === "s2SiteName" ? "start" : (event.target.id === "s2Destination" ? "dest" : (event.target.id === "incPlace" ? "inc" : null));
     if (!which || !s2p.items.length || s2p.which !== which) return;
     if (event.key === "ArrowDown") { event.preventDefault(); s2Highlight((s2p.active + 1) % s2p.items.length); }
     else if (event.key === "ArrowUp") { event.preventDefault(); s2Highlight((s2p.active - 1 + s2p.items.length) % s2p.items.length); }
@@ -3342,7 +3353,7 @@
     else if (event.key === "Escape") { s2CloseList(); }
   });
   document.addEventListener("focusout", function (event) {
-    if (event.target.id === "s2SiteName" || event.target.id === "s2Destination") setTimeout(s2CloseList, 120);
+    if (event.target.id === "s2SiteName" || event.target.id === "s2Destination" || event.target.id === "incPlace") setTimeout(s2CloseList, 120);
   });
 
   /* Google Maps for 4A. The key comes from /api/maps-config (Vercel environment), never from the repo. */
