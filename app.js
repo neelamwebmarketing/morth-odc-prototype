@@ -2756,7 +2756,7 @@
   }
   function isCrew(k) { return B_CREW.some(function (d) { return d.key === k; }); }
 
-  var s4 = { cur: "A", A: "differ", C: "nocg", touched: {}, seen: {}, notes: {}, noteOpen: "", b: {}, checked: false, result: "bad", fixed: {}, typing: null, typed: "", typeErr: "", saddle: "", saddleOpen: false, saddleErr: "", lift: null, grp: {}, pick: null, bRows: false, sorting: 0, loose: [], looseId: 0, run: 0 };
+  var s4 = { cur: "A", A: "differ", C: "nocg", touched: {}, seen: {}, notes: {}, noteOpen: "", b: {}, checked: false, result: "bad", extra: {}, typing: null, typed: "", typeErr: "", saddle: "", saddleOpen: false, saddleErr: "", lift: null, grp: {}, pick: null, bRows: false, sorting: 0, loose: [], looseId: 0, run: 0 };
 
   function s4Defaults() {
     var o = s3State.oem, sig = (s3State.permit ? "p" : "-") + "|" + (o ? o.status + (o.noCg ? "-nocg" : "") : "-");
@@ -2772,8 +2772,9 @@
   function bItems() {
     var list = [], r = s4.result;
     if (!s4.checked) return list;
-    if (r === "bad" && !s4.fixed.fitness) list.push({ kind: "bad", t: "Puller fitness expired", p: "The puller cannot be used for this move until renewed papers are added.", act: ["Add renewed papers", 'data-b-fix="fitness"'] });
-    if (r === "bad" && bOk("trailer") && !s4.fixed.policy) list.push({ kind: "warn", t: "Trailer insurance not found", p: "Add the policy copy. We read the dates from it.", act: ["Add the policy", 'data-b-fix="policy"'] });
+    var fx = s4.extra["fit:puller"], px = s4.extra["pol:trailer"];
+    if (r === "bad" && !bCurrent(fx)) list.push({ kind: "bad", t: "Puller fitness expired", p: (fx ? (fx.until ? "The certificate you added ended on " + fx.until + ". " : "We could not find the end date on the certificate you added. ") : "") + "The puller cannot be used for this move until renewed papers are added.", act: ["Add renewed papers", 'data-b-fix="x:fit:puller"'] });
+    if (r === "bad" && bOk("trailer") && !bCurrent(px)) list.push({ kind: "warn", t: "Trailer insurance not found", p: px ? (px.until ? "The policy you added ended on " + px.until + "." : "We could not find the end date on the policy you added.") : "Add the policy copy. We read the dates from it.", act: ["Add the policy", 'data-b-fix="x:pol:trailer"'] });
     if (!bOk("trailer")) list.push({ kind: "warn", t: "Trailer RC not added", p: "We need the trailer number to check its papers.", act: ["Add the trailer RC", 'data-b-pick="trailer"'] });
     if (r === "wait" && bOk("trailer")) list.push({ kind: "warn", t: "Trailer not checked yet", p: "Vahan did not answer. This does not mean the papers are invalid.", act: ["Check again", 'data-b-again="1"'] });
     B_CREW.forEach(function (c) {
@@ -2909,7 +2910,8 @@
   function bTypeBox(d) {
     return '<label class="type-l" for="bType">' + escapeHtml(d.name + (isCrew(d.key) ? " · licence number" : " registration number")) + '</label><div class="sheet-pick"><input id="bType" type="text" autocomplete="off" spellcheck="false" value="' + escapeHtml(s4.typed) + '"' + (s4.typeErr ? ' aria-invalid="true" aria-describedby="bTypeE"' : "") + '>' + secBtn("Use this number", 'data-b-type="1"') + linkBtn("Cancel", 'data-b-typecancel="1"') + '</div>' + (s4.typeErr ? '<small class="s4-err" id="bTypeE">' + escapeHtml(s4.typeErr) + '</small>' : "");
   }
-  function bRow(d, o) {
+  function bRow(d, o) { return bRowMain(d, o) + (isVeh(d.key) ? bExtraRows(d.key) : ""); }
+  function bRowMain(d, o) {
     var e = s4.b[d.key]; o = o || {};
     var r = { id: d.key, name: o.name || d.name, drop: 'data-b-drop="' + d.key + '"' };
     if (!e) {
@@ -2954,37 +2956,75 @@
   function bAsset(d) {
     var e = bOk(d.key), rows = "", r = s4.result, VA = bReal() ? "Vahan · sample result" : "Vahan";
     if (!e) return "";
-    if (d.key === "puller") rows = bPaper("RC and insurance", VA, "ok", "Valid") + (r === "bad" ? (s4.fixed.fitness ? bPaper("Fitness", s4.fixed.fitness + " · added by you", "none", "Not checked again") : bPaper("Fitness", VA + " · 06 Jul 2026", "bad", "Expired")) : bPaper("Fitness", VA, "ok", "Valid")) + bLicence("driver", "Driver licence") + bPaper("FASTag", "Tag active, commercial class" + (bReal() ? " · sample result" : ""), "ok", "Linked");
+    if (d.key === "puller") rows = bPaper("RC and insurance", VA, "ok", "Valid") + (r === "bad" ? (bCurrent(s4.extra["fit:puller"]) ? bPaper("Fitness", "Renewed certificate p." + s4.extra["fit:puller"].p + " · valid until " + s4.extra["fit:puller"].until, "warn", "Expired, renewed") : bPaper("Fitness", VA + " · 06 Jul 2026", "bad", "Expired")) : bPaper("Fitness", VA, "ok", "Valid")) + bLicence("driver", "Driver licence") + bPaper("FASTag", "Tag active, commercial class" + (bReal() ? " · sample result" : ""), "ok", "Linked");
     else if (d.key === "trailer") rows = r === "wait" ? bPaper("RC and insurance", "Vahan did not answer", "none", "Not checked") + bPaper("Fitness", "Vahan did not answer", "none", "Not checked")
-      : (r === "bad" ? (s4.fixed.policy ? bPaper("RC and insurance", s4.fixed.policy + " · added by you", "none", "Not checked again") : bPaper("RC and insurance", VA + " · insurance not found", "warn", "Needs source")) : bPaper("RC and insurance", VA, "ok", "Valid")) + bPaper("Fitness", VA, "ok", "Valid");
+      : (r === "bad" ? (bCurrent(s4.extra["pol:trailer"]) ? bPaper("RC and insurance", "Policy p." + s4.extra["pol:trailer"].p + " · valid until " + s4.extra["pol:trailer"].until, "info", "Policy added") : bPaper("RC and insurance", VA + " · insurance not found", "warn", "Needs source")) : bPaper("RC and insurance", VA, "ok", "Valid")) + bPaper("Fitness", VA, "ok", "Valid");
     else rows = bPaper("RC and insurance", VA, "ok", "Valid") + bPaper("Fitness", VA, "ok", "Valid") + bLicence(d.key === "crane1" ? "op1" : "op2", "Operator licence");
+    ["fit", "pol"].forEach(function (k) { // papers the Maker added that no row above shows yet
+      var x = s4.extra[k + ":" + d.key]; if (!x || (r === "bad" && bCurrent(x) && /^(fit:puller|pol:trailer)$/.test(k + ":" + d.key))) return;
+      rows += bPaper(B_X[k].title + " added", x.until ? "Valid until " + x.until : "End date not found", bCurrent(x) ? "info" : "warn", bCurrent(x) ? "Added" : x.until ? "Expired" : "Needs source");
+    });
     return '<section class="s4-asset"><div class="s4-asset-h"><b>' + escapeHtml(d.name) + '</b><span>' + escapeHtml(e.num + " · " + e.from.replace(/^From/, "from").replace(/^Typed/, "typed")) + '</span></div><div class="s4-list">' + rows + '</div></section>';
   }
   // Nothing added yet: one drop area and the list of papers, the same as Stages 1 and 3 (Neelam, 24 Dec).
   function bEmpty() {
-    return !s4.checked && !s4.bRows && !s4.typing && !s4.sorting && !s4.loose.length && !Object.keys(s4.b).some(function (k) { return !s4.b[k].permit; });
+    return !s4.checked && !s4.bRows && !s4.typing && !s4.sorting && !s4.loose.length && !Object.keys(s4.extra).length && !Object.keys(s4.b).some(function (k) { return !s4.b[k].permit; });
   }
   function s4ViewBEmpty() {
     var need = function (n, t) { return '<div class="s3-what-item">' + icon("doc") + '<div><b>' + escapeHtml(n) + '</b><span>' + escapeHtml(t) + '</span></div></div>'; }, pu = s4.b.puller;
     return '<div class="s3-empty b-empty"><div class="s3-drop" data-b-drop="all">' + icon("upfile") + '<h2>Drag and drop all vehicle and crew papers here, or click to browse</h2>' +
-      '<p>Drop all the files here at once. We read each one and put it in the right place. If we cannot tell what a paper is, we ask you.</p>' +
+      '<p>Drop all the files here at once. We read each one and put it in the right place. Renewed fitness certificates and insurance policies can go here too.</p>' +
       '<button type="button" class="btn pri b44" data-b-pick="all">Browse files</button>' + linkBtn("No copies? Type the numbers instead", 'data-b-rows="1"') + '</div>' +
       '<aside class="s3-what"><div class="b-cat"><h2>Puller and trailer</h2>' +
       need("Puller RC", pu ? "Not needed. " + pu.num + " is read from the MoRTH permit." : "Shows the puller registration number.") + need("Trailer RC", "Shows the trailer registration number.") + need("Driver licence", "Licence of the puller driver.") + need("Trailer configuration", "Axle lines, axle loads, saddles, stoppers.") + '</div>' +
       '<div class="b-cat"><h2>Cranes, only if a crane is used</h2>' +
       need("Crane RC (optional)", "One for each crane.") + need("Crane operator licence (optional)", "One for each crane operator.") + need("Crane load chart", "Lifting capacity. One for each crane.") + need("Crane operator certificate", "One for each crane operator.") + '</div></aside></div>';
   }
-  function bOption(k, on) {
-    var d = bDef(k), e = s4.b[k];
-    return '<option value="' + k + '"' + (on === k ? " selected" : "") + '>' + escapeHtml(isVeh(k) ? d.name + " RC" : isCrew(k) && k !== "driver" ? d.name + " licence" : d.name) + (e && !e.sample ? (e.permit ? " (replaces the permit number)" : " (replaces the one added)") : "") + '</option>';
-  }
-  // Papers we could not place. The Maker chooses; nothing is guessed.
+  // Papers we did not use, with the reason. The Maker never matches files to a list (Neelam, 24 Dec).
   function bLooseView() {
-    if (!s4.loose.length) return "";
-    return '<section class="s4-block">' + s4Sec("Choose what these papers are · " + s4.loose.length, "We do not use a paper until it has a place.") + '<div class="drs">' + s4.loose.map(function (x) {
-      return docRow({ id: "loose-" + x.id, name: x.file.name, values: x.why, muted: true, source: "Not used yet", status: ["warn", "Needs a place"], action: linkBtn("Remove", 'data-b-loose-rm="' + x.id + '"', "Remove " + x.file.name),
-        extra: '<label class="type-l" for="loose' + x.id + '">This paper is</label><div class="sheet-pick"><select id="loose' + x.id + '" data-b-loose="' + x.id + '"><option value="">Choose</option><optgroup label="Puller and trailer">' + B_ROAD.map(function (k) { return bOption(k, x.pick); }).join("") + '</optgroup><optgroup label="Cranes">' + B_CRANE.map(function (k) { return bOption(k, x.pick); }).join("") + '</optgroup></select>' + secBtn("Use this", 'data-b-loose-use="' + x.id + '"') + '</div>' });
+    if (!s4.loose.length || bBusy()) return "";
+    return '<section class="s4-block">' + s4Sec("Not used · " + s4.loose.length, "We could not place these papers. The reason is on each one.") + '<div class="drs">' + s4.loose.map(function (x) {
+      return docRow({ id: "loose-" + x.id, name: x.file.name, values: x.why, muted: true, source: x.tip, status: ["warn", "Not used"], action: linkBtn("Remove", 'data-b-loose-rm="' + x.id + '"', "Remove " + x.file.name) });
     }).join("") + '</div></section>';
+  }
+  /* Renewed fitness certificates and insurance policies. Each belongs to the vehicle whose number is on it. */
+  var B_X = { fit: { name: "fitness certificate", title: "Fitness certificate", from: "From certificate p." }, pol: { name: "insurance policy", title: "Insurance policy", from: "From policy p." } };
+  function bBusy() { return s4.sorting > 0 || Object.keys(s4.b).some(function (k) { return s4.b[k].reading; }); }
+  function bDay(t) {
+    var m = String(t || "").match(/(\d{1,2})[\/.-](\d{1,2})[\/.-](\d{4})/), d = m ? new Date(+m[3], m[2] - 1, +m[1]) : new Date(String(t || "").replace(/(\d)(st|nd|rd|th)\b/, "$1"));
+    return isNaN(d) ? null : d;
+  }
+  function bCurrent(e) { var d = e && bDay(e.until), now = new Date(); now.setHours(0, 0, 0, 0); return !!(d && d >= now); }
+  function bOwner(num) { return num ? (B_VEH.filter(function (d) { var e = bOk(d.key); return e && e.num === num; })[0] || {}).key || "" : ""; }
+  function bSettle() {
+    if (bBusy()) return;
+    Object.keys(s4.extra).forEach(function (id) { // the vehicle was removed or changed
+      var e = s4.extra[id]; if (bOwner(e.look.num) !== id.split(":")[1]) { delete s4.extra[id]; bLeave(e.file, e.look, "", ""); }
+    });
+    s4.loose = s4.loose.filter(function (x) {
+      var X = B_X[x.look.kind], L = x.look, own, id;
+      if (!X) return true;
+      own = bOwner(L.num); id = L.kind + ":" + own;
+      if (own && !s4.extra[id]) { s4.extra[id] = bExtra(x.file, L); return false; }
+      x.why = own ? bDef(own).name + " already has " + (L.kind === "fit" ? "a " : "an ") + X.name + "." : L.num ? "This " + X.name + " is for " + L.num + ". No vehicle here has that number." : "We could not find a vehicle number on this " + X.name + ".";
+      x.tip = own ? "To change it, use Replace on its row" : L.num ? "Add the RC of that vehicle and we place this paper" : "Add a clearer PDF copy";
+      return true;
+    });
+  }
+  function bLeave(file, look, why, tip) { s4.loose.push({ id: ++s4.looseId, file: file, look: look, why: why, tip: tip }); }
+  function bExtra(file, L) { return { file: file, look: L, name: file.name, url: URL.createObjectURL(file), until: L.until, p: L.untilP || 1, vals: [{ l: "Registration number", v: L.num, p: 1 }, { l: "Valid until", v: L.until, p: L.untilP }] }; }
+  function bExtraRows(key) {
+    return ["fit", "pol"].map(function (k) {
+      var id = k + ":" + key, e = s4.extra[id], X = B_X[k]; if (!e) return "";
+      var name = bDef(key).name + " · " + X.name;
+      return docRow({ id: "x-" + k + "-" + key, name: name, values: e.until ? "Valid until " + e.until : "End date not found", source: X.from + e.p, status: confStatus(!e.until ? "1 not found" : bCurrent(e) ? "" : "Expired", e.confirmed), menu: "bx:" + id.replace(":", "-"),
+        action: e.confirmed ? linkBtn("View", 'data-b-xcheck="' + id + '"', "View " + name) : secBtn("Confirm values", 'data-b-xcheck="' + id + '" aria-label="Confirm values for ' + escapeHtml(name) + '"') });
+    }).join("");
+  }
+  function bExtraCheck(id) {
+    var e = s4.extra[id], X = B_X[id.split(":")[0]], name = bDef(id.split(":")[1]).name + " · " + X.name;
+    openCheck({ title: (e.confirmed ? "" : "Check · ") + name, paper: X.title.toUpperCase(), file: { name: e.name, url: e.url }, values: e.vals, readOnly: !!e.confirmed, fromFile: true,
+      confirm: function () { e.confirmed = true; renderStage4(); showToast(X.title + " confirmed."); }, replace: function () { bPick("x:" + id); } });
   }
   function s4ViewB() {
     if (bEmpty()) return s4ViewBEmpty();
@@ -3017,12 +3057,13 @@
     var rows = doc && doc[0] ? doc[0].rows : [], txt = function (rs) { return rs.map(function (r) { return r.map(function (c) { return c.s; }).join(" "); }).join(" \n "); };
     var head = txt(rows.slice(0, 3)), name = file.name.replace(/\.[a-z0-9]+$/i, "").replace(/[-_.]+/g, " "), val = function (re) { var h = doc && pdFind(doc, re); return h ? h.v : ""; };
     var first = function (texts, list) { for (var i = 0; i < texts.length; i++) for (var j = 0; j < list.length; j++) if (list[j][1].test(texts[i])) return list[j][0]; return ""; };
-    var o = { kind: first([head, name], [["load", /load chart|capacity (chart|table)|lifting capacity/i], ["cert", /(operator|training|competency)\b.{0,20}\bcertificate|certificate of competen/i], ["config", /trailer (config|arrangement)|axle arrangement/i], ["crew", /licen[cs]e|\bdl\b/i], ["veh", /registration certificate|certificate of registration|\brc\b/i]]) };
+    var o = { kind: first([head, name], [["fit", /\bfitness\b/i], ["pol", /\binsurance\b|\bpolicy\b/i], ["load", /load chart|capacity (chart|table)|lifting capacity/i], ["cert", /(operator|training|competency)\b.{0,20}\bcertificate|certificate of competen/i], ["config", /trailer (config|arrangement)|axle arrangement/i], ["crew", /licen[cs]e|\bdl\b/i], ["veh", /registration certificate|certificate of registration|\brc\b/i]]) };
     var role = val(/^role( on this move)?$/i), cls = val(/^(vehicle class|class of vehicle)$/i) + " " + val(/^body type$/i);
     o.side = first([head, name, role], [["2", /\bunloading\b/i], ["1", /\bloading\b/i]]);
     if (o.kind === "veh") o.who = first([head, name, cls], [["crane", /\bcrane\b/i], ["trailer", /\btrailer\b/i], ["puller", /\b(puller|prime mover|tractor)\b/i]]);
     if (o.kind === "crew") o.who = first([head, name, role], [["op", /\b(crane|operator)\b/i], ["driver", /\bdriver\b/i]]);
     var m = doc ? doc.map(function (pg) { return txt(pg.rows); }).join(" \n ").match(B_PLATE) : null;
+    if (B_X[o.kind]) { var u = doc && pdFind(doc, /^((fitness|insurance|policy|certificate) )?(valid(ity)?( (until|till|up ?to|to))?|(date of )?expiry( date)?|expires on)$/i, function (v) { return bDay(v); }); o.until = u ? u.v : ""; o.untilP = u ? u.p : null; }
     o.num = o.kind && o.kind !== "crew" && m ? m[0].toUpperCase().replace(/[\s-]/g, "") : "";
     return o;
   }
@@ -3037,6 +3078,7 @@
     var bad = [], list = Array.prototype.slice.call(files || []).filter(function (f) { var ok = /\.(pdf|jpe?g|png|webp|heic)$/i.test(f.name) || /^image\/|pdf$/.test(f.type || ""); if (!ok) bad.push(f.name); return ok; });
     if (bad.length) showToast(bad.join(", ") + " was not added. Add a PDF or a photo.");
     if (!list.length) return;
+    bClearSamples();
     var run = s4.run; s4.sorting += list.length; renderStage4();
     Promise.all(list.map(function (f) {
       return (/\.pdf$/i.test(f.name) ? f.arrayBuffer().then(pdRead).catch(function () { return null; }) : Promise.resolve(null)).then(function (doc) { return { file: f, look: bLook(f, doc) }; });
@@ -3047,25 +3089,44 @@
       ["1", "2"].forEach(function (n) { var e = bOk("crane" + n); if (e && !e.sample && e.num) sides[e.num] = n; });
       all.forEach(function (x) { if (x.look.kind === "veh" && x.look.who === "crane" && x.look.side && x.look.num) sides[x.look.num] = x.look.side; });
       all.forEach(function (x) {
-        var k = bPlace(x.look, sides), e = k && s4.b[k], why = "";
-        if (!k) why = x.look.kind === "crew" ? "We cannot tell whose licence this is." : x.look.kind === "veh" && x.look.who !== "crane" ? "We cannot tell which vehicle this RC is for." : x.look.kind ? "We cannot tell which crane this paper is for." : "We cannot tell what this paper is.";
-        else if (taken[k] || (e && !e.sample && !e.permit && !e.fail)) why = "There is already a file for " + bDef(k).name + ".";
-        else if (k === "puller" && e && e.permit && x.look.num && x.look.num !== e.num) why = "The permit gives puller " + e.num + ". This RC gives " + x.look.num + ".";
-        if (why) { s4.loose.push({ id: ++s4.looseId, file: x.file, why: why, pick: "" }); return; }
+        var L = x.look, k = bPlace(L, sides), e = k && s4.b[k], why = "", tip = "";
+        if (B_X[L.kind]) { bLeave(x.file, L, "", ""); return; } // placed by its number once the RCs are read
+        if (!k) {
+          why = L.kind === "crew" ? "This licence does not say if it is for the driver or a crane operator." : L.kind === "veh" && L.who !== "crane" ? "This RC does not say which vehicle it is for." : L.kind ? "This crane paper does not say loading or unloading." : /\.pdf$/i.test(x.file.name) ? "This does not look like a paper for this step." : "This prototype reads PDFs, not photos.";
+          tip = L.kind ? "Upload it on the right row below" : "If it is needed, upload it on its row below";
+        } else if (taken[k] || (e && !e.sample && !e.permit && !e.fail)) { why = "There is already a file for " + bDef(k).name + "."; tip = "To change it, use Replace on its row"; }
+        else if (k === "puller" && e && e.permit && L.num && L.num !== e.num) { why = "The permit gives puller " + e.num + ". This RC gives " + L.num + "."; tip = "To use this RC, use Replace on the puller row"; }
+        if (why) { bLeave(x.file, L, why, tip); return; }
         taken[k] = true; bFromFile(k, x.file);
       });
       renderStage4();
     });
   }
+  function bClearSamples() { // your files and the samples are never mixed
+    var had = false;
+    Object.keys(s4.b).forEach(function (k) { if (s4.b[k].sample) { delete s4.b[k]; had = true; } });
+    if (had) { s4.checked = false; s4.extra = {}; s4.typing = null; showToast("The sample papers are cleared, so only your files show."); }
+  }
+  // One fitness certificate or policy, added for one vehicle. A wrong paper or another vehicle's paper is not taken.
+  function bExtraFile(id, file) {
+    var kind = id.split(":")[0], own = id.split(":")[1], X = B_X[kind];
+    if (!/\.pdf$/i.test(file.name)) { showToast("This prototype reads PDFs, not photos. Add a PDF."); return; }
+    file.arrayBuffer().then(pdRead).then(function (doc) {
+      var L = bLook(file, doc), e = bOk(own);
+      if (L.kind !== kind) { showToast("Not added. This file is not " + (kind === "fit" ? "a " : "an ") + X.name + "."); return; }
+      if (!e || L.num !== e.num) { showToast("Not added. This " + X.name + " is for " + (L.num || "an unknown vehicle") + ". The " + bDef(own).name.toLowerCase() + " is " + (e ? e.num : "not added") + "."); return; }
+      s4.extra[id] = bExtra(file, L); renderStage4();
+      showToast(bCurrent(s4.extra[id]) ? X.title + " added. Valid until " + L.until + "." : X.title + " added, but " + (L.until ? "it ended on " + L.until + "." : "we could not find its end date."));
+    }).catch(function () { showToast("We could not read this file. Add a clearer PDF copy."); });
+  }
   function bFromFile(target, file) {
     var ok = /\.(pdf|jpe?g|png|webp|heic)$/i.test(file.name) || /^image\/|pdf$/.test(file.type || "");
     if (!ok) { showToast("Add a PDF or a photo."); return; }
     if (target === "oem") { s3ReadFile("oem", file); return; }
-    if (target === "fitness" || target === "policy") { s4.fixed[target] = file.name; renderStage4(); showToast("Added. It is not checked again in this prototype."); return; }
+    if (/^x:/.test(target)) { bExtraFile(target.slice(2), file); return; }
     if (target === "lift") { s4.lift = file.name; renderStage4(); showToast("Lift plan added."); return; }
-    var e = { name: file.name, url: URL.createObjectURL(file), image: !/\.pdf$/i.test(file.name), reading: true }, d = bDef(target), had = false;
-    Object.keys(s4.b).forEach(function (k) { if (s4.b[k].sample) { delete s4.b[k]; had = true; } }); // your files and the samples are never mixed
-    if (had) { s4.checked = false; s4.fixed = {}; s4.typing = null; showToast("The sample papers are cleared, so only your files show."); }
+    var e = { name: file.name, url: URL.createObjectURL(file), image: !/\.pdf$/i.test(file.name), reading: true }, d = bDef(target);
+    bClearSamples();
     if (target === "puller") s4.pullerGone = false;
     bSet(target, e); renderStage4();
     var fail = function (why) { if (s4.b[target] !== e) return; e.reading = false; e.fail = why; renderStage4(); };
@@ -3088,6 +3149,11 @@
     openCheck({ title: (e.confirmed ? "" : "Check · ") + d.name, paper: e.permit ? "MORTH PERMIT" : d.name.toUpperCase(), file: { name: e.permit ? "MoRTH-permit.pdf" : (e.name || (isVeh(key) ? "RC.pdf" : (isCrew(key) ? "Licence.jpg" : d.src.replace(/ p\.\d+$/, "").replace(/ /g, "-") + ".pdf"))), url: e.url || "", image: e.image }, values: vals, readOnly: !!e.confirmed, fromFile: !!e.vals,
       confirm: function () { e.confirmed = true; renderStage4(); showToast(d.name + " confirmed."); }, replace: function () { bPick(key); } });
   }
+  MENU.bx = { replace: function (m) { bPick("x:" + m.replace("-", ":")); }, remove: function (m) {
+    var id = m.replace("-", ":");
+    var keep = s4.extra[id]; delete s4.extra[id]; s4.bRows = true; renderStage4();
+    showUndo(B_X[id.split(":")[0]].title + " removed", function () { if (!s4.extra[id]) { s4.extra[id] = keep; renderStage4(); } });
+  } };
   MENU.b = {
     replace: function (k) { bPick(k); },
     canRemove: function (k) { return !(s4.b[k] && s4.b[k].permit); },
@@ -3099,7 +3165,7 @@
     }
   };
   function loadStage4B(kind) {
-    s4.b = {}; s4.fixed = {}; s4.typing = null; s4.typeMenu = ""; s4.pullerGone = false; s4.checked = false; s4.bRows = false; s4.sorting = 0; s4.loose = []; s4.run++;
+    s4.b = {}; s4.extra = {}; s4.typing = null; s4.typeMenu = ""; s4.pullerGone = false; s4.checked = false; s4.bRows = false; s4.sorting = 0; s4.loose = []; s4.run++;
     s4.b.puller = { num: "MH46H1063", from: "From MoRTH permit p.1", permit: true };
     if (s3Real("permit")) delete s4.b.puller; // renderStage4 reads it from your permit again
     if (kind === "start") return;
@@ -3249,7 +3315,7 @@
     if (s4.cur === "A" && realRoute()) return routeOpen().length ? "You can continue. The Checker sees every open item." : "Nothing here is approved yet.";
     if (s4.cur === "A") return s4.A === "point" ? "You can continue. The Checker sees every open item." : s4.A === "differ" ? "You can continue. The Checker sees both values." : "Open items carry forward. Nothing here is approved yet.";
     if (s4.cur === "B") {
-      if (s4.loose.length) return s4.loose.length === 1 ? "1 paper needs a place. It is not used yet." : s4.loose.length + " papers need a place. They are not used yet.";
+      if (s4.loose.length && !bBusy()) return s4.loose.length === 1 ? "You can continue. 1 paper is not used." : "You can continue. " + s4.loose.length + " papers are not used.";
       if (!s4.checked) return Object.keys(s4.b).length > 1 ? "You can continue. Papers not checked stay open for the Checker." : "You can add these later. They are needed before the inspection.";
       return bItems().length ? "You can continue. The Checker sees every open item." : "Nothing here is approved yet.";
     }
@@ -3503,7 +3569,7 @@
     return (anyReal() ? "Values from the planning documents are read from your files." + (step === "C" && smp ? " Crane and trailer papers are samples." : "") : all) + none;
   }
   function renderStage4() {
-    s4Defaults();
+    s4Defaults(); bSettle();
     var step = s4.cur, cfg = S4_STEPS[step];
     s4.seen[step] = true;
     $("#s4Title").textContent = cfg.title;
@@ -3551,12 +3617,11 @@
     else if (d.bFix) bPick(d.bFix);
     else if (d.bCheck) bCheck(d.bCheck);
     else if (d.bRows) { s4.bRows = true; s4.typeMenu = "No RC or licence copy? Type the number instead"; renderStage4(); s4Focus("[data-b-typefor]"); }
-    else if (d.bLooseRm || d.bLooseUse) {
-      var lid = d.bLooseRm || d.bLooseUse, lx = s4.loose.filter(function (x) { return String(x.id) === lid; })[0];
-      if (d.bLooseUse && !lx.pick) { showToast("Choose what this paper is first."); s4Focus("#loose" + lid); return; }
-      s4.loose = s4.loose.filter(function (x) { return x !== lx; }); s4.bRows = true;
-      if (d.bLooseUse) bFromFile(lx.pick, lx.file);
-      else { renderStage4(); showUndo(lx.file.name + " removed", function () { s4.loose.push(lx); renderStage4(); }); }
+    else if (d.bXcheck) bExtraCheck(d.bXcheck);
+    else if (d.bLooseRm) {
+      var lx = s4.loose.filter(function (x) { return String(x.id) === d.bLooseRm; })[0];
+      s4.loose = s4.loose.filter(function (x) { return x !== lx; }); s4.bRows = true; renderStage4();
+      showUndo(lx.file.name + " removed", function () { s4.loose.push(lx); renderStage4(); });
     }
     else if (d.bTypemenu) { s4.typeMenu = d.bTypemenu; renderStage4(); s4Focus("[data-b-typefor]"); }
     else if (d.bTypefor) { s4.typing = d.bTypefor; s4.typeMenu = ""; s4.typed = ""; s4.typeErr = ""; renderStage4(); s4Focus("#bType"); }
@@ -3590,7 +3655,6 @@
     if (event.target.id === "cSaddle") { event.preventDefault(); document.querySelector('[data-c-saddle="save"]').click(); }
   });
   $("#s4File").addEventListener("change", function (event) { var fs = event.target.files; if (!fs || !fs[0]) return; if (s4.pick === "all") bAddFiles(fs); else if (s4.pick) bFromFile(s4.pick, fs[0]); });
-  $("#s4Body").addEventListener("change", function (event) { var id = event.target.dataset.bLoose; if (id) s4.loose.forEach(function (x) { if (String(x.id) === id) x.pick = event.target.value; }); });
   ["dragover", "dragleave", "drop"].forEach(function (name) {
     $("#s4Body").addEventListener(name, function (event) {
       var t = event.target.closest("[data-b-drop]");
