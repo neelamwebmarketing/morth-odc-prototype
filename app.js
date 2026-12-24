@@ -132,20 +132,23 @@
   }
 
   async function readPdf(file) {
-    var response;
+    var response, stop = new AbortController(), timer = setTimeout(function () { stop.abort(); }, 90000);
     try {
       response = await fetch("/api/extract-pdf", {
         method: "POST",
+        signal: stop.signal,
         headers: { "Content-Type": "application/pdf" },
         body: file
       });
     } catch (error) {
-      throw new Error("Could not reach the secure PDF extraction service. Check your connection and try again.");
+      clearTimeout(timer);
+      throw new Error(stop.signal.aborted ? "Reading took too long. Replace the file to try again." : "We could not reach the reading service. Check your connection, then replace the file to try again.");
     }
 
     var payload;
     try { payload = await response.json(); }
-    catch (error) { throw new Error("The PDF extraction service returned an unreadable response."); }
+    catch (error) { throw new Error(stop.signal.aborted ? "Reading took too long. Replace the file to try again." : "The PDF extraction service returned an unreadable response."); }
+    finally { clearTimeout(timer); }
 
     if (!response.ok) {
       throw new Error(payload && payload.error ? payload.error : "The PDF extraction service could not read this file.");
@@ -1576,8 +1579,9 @@
       return docRow(o);
     }
     o.source = doc.name || "File";
-    if (doc.status === "reading") { o.values = "Reading the file"; o.muted = true; o.status = ["info", "Reading"]; return docRow(o); }
     o.menu = "s1:" + key;
+    if (doc.status === "added") { o.values = "We read it when both documents are added."; o.muted = true; o.status = ["none", "Added"]; return docRow(o); }
+    if (doc.status === "reading") { o.values = "Reading the file"; o.muted = true; o.status = ["info", "Reading"]; return docRow(o); }
     if (doc.status === "error") { o.values = doc.error || "We could not read this file. Add a clearer copy."; o.muted = true; o.status = ["bad", "Could not read"]; o.action = linkBtn("Replace", 'data-pick="' + key + '"', "Replace " + noun); return docRow(o); }
     if (doc.status === "workbook" || (key === "pl" && s1.changeSheet && s1.workbook)) {
       var names = s1.workbook.SheetNames;
@@ -1615,20 +1619,22 @@
       html = '<div class="up-grid"><div class="up-zones">' +
         zone("inv", "Add the commercial invoice", "", "PDF with selectable text · browse or drop here", "Should show: seller, buyer, Incoterm, cargo, HSN code and cargo value.", "Upload invoice") +
         zone("pl", "Add the packing list", '<em>Excel</em>', "Excel works best (.xlsx, .xls, .csv) · PDF also accepted", "Should show: packages, size of each, net weight and gross weight.", "Upload packing list") +
-        '</div><aside class="s2n-card"><h2>Start here</h2><p class="s2n-desc">Add the commercial invoice, then the packing list. You can also drop both files here at once. We put each one in the right place.</p></aside></div>';
+        '</div><aside class="s2n-card"><h2>Start here</h2><p class="s2n-desc">Add the commercial invoice and the packing list. We start reading when both are added. You can also drop both files here at once.</p></aside></div>';
     } else {
       var read = (isRead(DOCS.inv) ? 1 : 0) + (isRead(DOCS.pl) ? 1 : 0), toCheck = 0, left, right;
+      // Until both files are added there is nothing to show, so only the two document rows appear.
+      var added = (s1Has("inv") ? 1 : 0) + (s1Has("pl") ? 1 : 0), waiting = !read && added < 2 && DOCS.inv.status !== "reading" && DOCS.pl.status !== "reading" && DOCS.pl.status !== "workbook";
       var isum = "Who is trading, on what terms, and what the cargo is worth.", psum = "How many pieces, how big each one is, and how heavy.";
       if (isRead(DOCS.inv)) { var ir = invoiceRows(); toCheck += openCount(ir); left = '<div class="vals">' + ir.join("") + '</div>'; }
       else left = DOCS.inv.status === "reading" ? s1Wait("Reading the invoice", "The values show here when it is read.") : (DOCS.inv.status === "error" ? s1Wait("The invoice could not be read", "Replace the file to see its values here.") : s1Wait("No invoice added", "Seller, buyer, Incoterm, cargo, HSN code and cargo value show here when you add it."));
       if (isRead(DOCS.pl)) { var pr = packingRows(); toCheck += openCount(pr); right = '<div class="vals">' + pr.join("") + '</div>'; }
       else right = DOCS.pl.status === "reading" ? s1Wait("Reading the packing list", "Packages, sizes and weights show here when it is read.") : (DOCS.pl.status === "workbook" ? s1Wait("Pick a worksheet first", "Packages, sizes and weights show here after you pick the sheet.") : (DOCS.pl.status === "error" ? s1Wait("The packing list could not be read", "Replace the file to see its values here.") : s1Wait("No packing list added", "Packages, sizes and weights show here when you add it.")));
-      html = '<section class="s2n-card doc-card"><div class="doc-h"><div><h2>Documents</h2><p class="s2n-desc">The invoice gives trade details and value. The packing list gives size and weight.</p></div><span>' + read + ' of 2 read' + (toCheck ? " · " + toCheck + " to check" : "") + '</span></div><div class="drs">' + s1DocRow("inv") + s1DocRow("pl") + '</div></section>' +
-        '<div class="val-grid">' + s1Panel("From the invoice", isum, left) + s1Panel("From the packing list", psum, right) + '</div>';
+      html = '<section class="s2n-card doc-card"><div class="doc-h"><div><h2>Documents</h2><p class="s2n-desc">The invoice gives trade details and value. The packing list gives size and weight.</p></div><span>' + (waiting ? added + " of 2 added" : read + " of 2 read") + (toCheck ? " · " + toCheck + " to check" : "") + '</span></div><div class="drs">' + s1DocRow("inv") + s1DocRow("pl") + '</div></section>' +
+        (waiting ? "" : '<div class="val-grid">' + s1Panel("From the invoice", isum, left) + s1Panel("From the packing list", psum, right) + '</div>');
       if (isRead(DOCS.pl) && !(DOCS.pl.data.packages || []).length && (DOCS.pl.data.cargoLines || []).length) {
         html += '<section class="s2n-card"><h2>Cargo lines from the packing list</h2><p class="s2n-desc">This PDF groups packages by cargo line. Each group stays as one line.</p>' + renderCargoLines(DOCS.pl.data.cargoLines) + '</section>';
       }
-      html += '<p class="pg-note">Each value has one source. Nothing here is approved yet.</p>';
+      if (!waiting) html += '<p class="pg-note">Each value has one source. Nothing here is approved yet.</p>';
     }
     $("#s1Content").innerHTML = html + sampleChips("data-s1-sample", S1_SAMPLES);
   }
@@ -1694,7 +1700,7 @@
     $("#s1Content").innerHTML = html;
   }
   function renderStage1() {
-    var screen = s1.screen, crumb = "Cargo scope", title = "Stage 1 · Cargo scope", subtitle = "Add the invoice and the packing list. We read each value and show where it came from.";
+    var screen = s1.screen, crumb = "Cargo scope", title = "Stage 1 · Cargo scope", subtitle = "Add both documents first. Then we read each value and show where it came from.";
     var hint = "Add both documents to continue.", action = "packages", label = "Continue to package rows", disabled = true, backLabel = "";
     if (screen === "upload") {
       renderUpload();
@@ -1705,8 +1711,8 @@
       else if (i === "error" || p === "error") hint = "Replace the " + (i === "error" ? "invoice" : "packing list") + " to continue.";
       else if (p === "workbook" || s1.changeSheet) hint = "Pick the worksheet with the packages to continue.";
       else if (i === "none" && p === "none") hint = "Add both documents to continue.";
-      else if (i === "none") hint = "Add the commercial invoice to continue.";
-      else if (p === "none") hint = "Add the packing list to continue.";
+      else if (i === "none") hint = p === "added" ? "Add the commercial invoice too. We read both together." : "Add the commercial invoice to continue.";
+      else if (p === "none") hint = i === "added" ? "Add the packing list too. We read both together." : "Add the packing list to continue.";
       else {
         disabled = false;
         var open = openCount(invoiceRows()) + openCount(packingRows());
@@ -1767,7 +1773,12 @@
     return { kind: "pdf", data: parsed };
   }
 
-  // Each document is read as soon as it is added.
+  function s1Has(key) { var d = DOCS[key]; return d.status !== "none" && !(d.status === "error" && !d.file); }
+  // Reading starts only when both documents are added. A file replaced later is read straight away.
+  function readWhenReady() {
+    if (!s1Has("inv") || !s1Has("pl")) { s1.screen = "upload"; renderStage1(); return; }
+    ["inv", "pl"].forEach(function (k) { if (DOCS[k].status === "added") readDocument(k); });
+  }
   async function readDocument(key) {
     var doc = DOCS[key], token = ++doc.token;
     doc.status = "reading"; doc.data = null; doc.error = "";
@@ -1792,7 +1803,7 @@
   }
   function resetTrade() { stage2State.tradeContext = null; stage2State.tradeContextConfirmed = false; stage2State.suggestedTradeContext = null; stage2State.tradeManual = false; }
 
-  async function handleUpload(key, file) {
+  function handleUpload(key, file) {
     var doc = DOCS[key];
     if (!file) return;
     var isPdf = /\.pdf$/i.test(file.name) || file.type === "application/pdf";
@@ -1803,7 +1814,9 @@
     if (problem) { doc.status = "error"; doc.file = null; s1.screen = "upload"; renderStage1(); return; }
     doc.file = file; doc.url = URL.createObjectURL(file); doc.fileType = key === "inv" ? "pdf" : (isExcel ? "excel" : "pdf");
     if (key === "inv") resetTrade();
-    await readDocument(key);
+    else { s1.workbook = null; s1.sheetName = ""; s1.sheetPick = ""; s1.changeSheet = false; }
+    doc.status = "added"; s1.totalsChoice = {}; s1.editPkg = null;
+    readWhenReady();
   }
   // Several files at once: Excel goes to the packing list, a PDF is placed by its name, then by the free place.
   function addFiles(files, target) {
@@ -1834,7 +1847,9 @@
       if (doc.status !== "none") return;
       Object.assign(doc, keep, { token: doc.token + 1 });
       if (key === "pl") Object.assign(s1, keepS1); else Object.assign(stage2State, { tradeContext: keepS2.tradeContext, tradeContextConfirmed: keepS2.tradeContextConfirmed, tradeManual: keepS2.tradeManual });
-      s1.totalsChoice = keepS1.totalsChoice; renderStage1();
+      s1.totalsChoice = keepS1.totalsChoice;
+      if (doc.status === "reading") doc.status = "added"; // it was removed while being read
+      if (doc.status === "added") readWhenReady(); else renderStage1();
     });
   }
   MENU.s1 = { replace: function (k) { $("#f-" + k).click(); }, remove: removeFile };

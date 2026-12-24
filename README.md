@@ -5,7 +5,7 @@
 Stages 1 to 5 (standalone) follow the latest Figma frames. Later sections of this file describe earlier builds.
 
 - One document row, value row, row menu (Replace, Remove with Undo) and Check values dialog are shared by every stage.
-- Stage 1 reads uploaded files. Stage 3 and Stage 4 show sample values and do not read them from the uploaded files.
+- Stage 1 reads uploaded files. Reading starts only when both documents are added. Stage 3 and Stage 4 show sample values and do not read them from the uploaded files.
 - The "Prototype only" chips under each screen load sample states.
 - Stage 5 (Inspection and release): the Maker answers 20 checks in five loading stages, the Checker signs off, then decides on Leg 1. Sign-off and release are separate steps. The chips and "Open as the Checker" switch between Maker and Checker.
 - Stage 5 photos stay in the browser and are not read. "Matches" on a number plate is a sample result. The Lifting and Saddles rows are placeholders, because those checks are not decided yet.
