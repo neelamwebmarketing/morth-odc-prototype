@@ -1613,13 +1613,15 @@
   function renderUpload() {
     var any = DOCS.inv.status !== "none" || DOCS.pl.status !== "none", html;
     if (!any) {
-      var zone = function (key, title, chip, l1, l2, btn) {
-        return '<div class="up-zone ' + key + '" data-doc="' + key + '"><h2>' + title + chip + '</h2><p>' + l1 + '</p><p>' + l2 + '</p><button type="button" class="btn pri b44" data-pick="' + key + '">' + icon("upfile") + btn + '</button></div>';
+      var need = function (key, title, text, label) {
+        return '<div class="need-i"><div><b>' + title + '</b><span>' + text + '</span></div>' + linkBtn("Upload", 'data-pick="' + key + '"', label) + '</div>';
       };
-      html = '<div class="up-grid"><div class="up-zones">' +
-        zone("inv", "Add the commercial invoice", "", "PDF with selectable text · browse or drop here", "Should show: seller, buyer, Incoterm, cargo, HSN code and cargo value.", "Upload invoice") +
-        zone("pl", "Add the packing list", '<em>Excel</em>', "Excel works best (.xlsx, .xls, .csv) · PDF also accepted", "Should show: packages, size of each, net weight and gross weight.", "Upload packing list") +
-        '</div><aside class="s2n-card"><h2>Start here</h2><p class="s2n-desc">Add the commercial invoice and the packing list. We start reading when both are added. You can also drop both files here at once.</p></aside></div>';
+      html = '<section class="s2n-card up-card"><div class="doc-h"><h2>Documents</h2><span>0 of 2 added</span></div><div class="up-in">' +
+        '<div class="drop-zone" data-doc="any">' + icon("upfile") + '<b>Drag and drop both files here, or click to browse</b><p>Invoice as a PDF with selectable text. Packing list as Excel (best), CSV or PDF.</p><button type="button" class="btn pri b44" data-pick="any">Browse files</button></div>' +
+        '<div class="need"><h3>Required documents</h3>' +
+        need("inv", "Commercial invoice", "Should show: seller, buyer, Incoterm, cargo, HSN code and cargo value.", "Upload commercial invoice") +
+        need("pl", "Packing list", "Should show: packages, size of each, net weight and gross weight.", "Upload packing list") +
+        '</div></div></section>';
     } else {
       var read = (isRead(DOCS.inv) ? 1 : 0) + (isRead(DOCS.pl) ? 1 : 0), toCheck = 0, left, right;
       // Until both files are added there is nothing to show, so only the two document rows appear.
@@ -1821,7 +1823,7 @@
   // Several files at once: Excel goes to the packing list, a PDF is placed by its name, then by the free place.
   function addFiles(files, target) {
     var list = Array.prototype.slice.call(files || []);
-    if (list.length === 1) { handleUpload(target, list[0]); return; }
+    if (list.length === 1 && target !== "any") { handleUpload(target, list[0]); return; }
     var used = {}, later = [], skipped = [];
     list.forEach(function (f) {
       var k = /\.(xlsx|xls|csv)$/i.test(f.name) || /pack|(^|[^a-z])pl([^a-z]|$)/i.test(f.name) ? "pl" : (/inv/i.test(f.name) ? "inv" : null);
@@ -1852,7 +1854,7 @@
       if (doc.status === "added") readWhenReady(); else renderStage1();
     });
   }
-  MENU.s1 = { replace: function (k) { $("#f-" + k).click(); }, remove: removeFile };
+  MENU.s1 = { replace: function (k) { s1.pickAny = false; $("#f-" + k).click(); }, remove: removeFile };
 
   /* Sample files. The packing list is a real workbook, read by the same code as an uploaded one. */
   function loadStage1Sample(kind) {
@@ -2242,7 +2244,7 @@
     }
     if (saveField) saveInvoiceField(saveField.dataset.saveField, saveField);
     if (cancelField) { renderStage1(); if (!$("#stage2").hidden) renderStage2(); }
-    if (pick) $("#f-" + pick.dataset.pick).click();
+    if (pick) { s1.pickAny = pick.dataset.pick === "any"; $("#f-" + (s1.pickAny ? "inv" : pick.dataset.pick)).click(); }
     if (source) showSource(source.dataset.source, source.dataset.page || 1);
     if (view) { s1.screen = view.dataset.openView; renderStage1(); window.scrollTo({ top: 0, behavior: "auto" }); }
     var hit = target.closest("[data-s1-sample],[data-inc-use],[data-inc-keep],[data-pk-edit],[data-pk-fix],[data-pk-save],[data-pk-cancel]");
@@ -2273,7 +2275,7 @@
     var target = event.target;
     if (target.id === "f-inv" || target.id === "f-pl") {
       var key = target.id === "f-inv" ? "inv" : "pl";
-      if (target.files && target.files.length) addFiles(target.files, key); target.value = "";
+      if (target.files && target.files.length) addFiles(target.files, s1.pickAny ? "any" : key); s1.pickAny = false; target.value = "";
     }
     if (target.hasAttribute("data-map-field")) {
       var i = Number(target.dataset.mapField), m = s1.mapping[i];
@@ -2608,10 +2610,10 @@
   function renderStage3() {
     var html;
     if (!s3Any() && s3Sample !== "rows") {
-      html = '<div class="s3-empty"><div class="s3-drop" data-s3-drop><span class="s3-drop-tile">' + icon("upfile") + '</span><h2>Add your planning documents</h2>' +
+      html = '<div class="s3-empty"><div class="s3-drop" data-s3-drop>' + icon("upfile") + '<h2>Drag and drop your planning documents here, or click to browse</h2>' +
         '<p>Drop all the files here at once. We read each one, put it in the right place and keep its page as the source.</p>' +
-        '<button type="button" class="btn pri b44" data-s3-pick="all">' + icon("upfile") + 'Upload documents</button><small>or drag the files into this box</small></div>' +
-        '<aside class="s3-what"><h2>What to add</h2><p>Five documents are needed. The route check opens when the permit is read.</p>' +
+        '<button type="button" class="btn pri b44" data-s3-pick="all">Browse files</button></div>' +
+        '<aside class="s3-what"><h2>Required documents</h2><p>Five documents are needed. The route check opens when the permit is read.</p>' +
         S3_DOCS.map(function (d) { return '<div class="s3-what-item">' + icon("doc") + '<div><b>' + escapeHtml(d.name) + '</b><span>' + escapeHtml(d.purpose) + '</span></div></div>'; }).join("") + '</aside></div>';
     } else {
       var all = S3_DOCS.map(function (d) { return s3State[d.key]; }).filter(Boolean), real = all.some(function (e) { return !e.sample; });
@@ -2781,7 +2783,7 @@
       s4Li("Overhead line", "Wire lifting arranged by the transporter · route survey p.9", "warn", "Owner to confirm") +
       (differ ? s4Li("Bridges", "Permit C-07 allows a span of [m] · survey p.12 lists [m]", "warn", "Differs · see both") : s4Li("Bridges", "Within permit condition C-07 · survey p.12", "ok", "Matches")) + '</div></section>' +
       '<section class="s4-block">' + s4Sec("Route map", s4Points().custom ? "Start and destination are the addresses you picked in Stage 2." : "Sample route. Pick the start and destination in Stage 2 to show them here.") +
-      '<div class="s4-map" id="s4MapHost" role="img" aria-label="Route map"><svg viewBox="0 0 500 200" preserveAspectRatio="none" aria-hidden="true"><path d="M30 160 C120 150 150 60 250 90 S400 40 470 36" fill="none" stroke="#1026e5" stroke-width="3" stroke-linecap="round" stroke-dasharray="1 8"/><circle cx="30" cy="160" r="6" fill="#17693a"/><circle cx="470" cy="36" r="6" fill="#a3221b"/></svg><span>Map · sample route</span></div><p class="s4-quiet" id="s4MapNote" aria-live="polite"></p></section>';
+      '<div class="s4-map" id="s4MapHost" role="img" aria-label="Route map"><svg viewBox="0 0 500 200" preserveAspectRatio="none" aria-hidden="true"><path d="M30 160 C120 150 150 60 250 90 S400 40 470 36" fill="none" stroke="#1216f2" stroke-width="3" stroke-linecap="round" stroke-dasharray="1 8"/><circle cx="30" cy="160" r="6" fill="#17693a"/><circle cx="470" cy="36" r="6" fill="#a3221b"/></svg><span>Map · sample route</span></div><p class="s4-quiet" id="s4MapNote" aria-live="polite"></p></section>';
     var right = '<section class="s4-block s4-need">' + (differ
       ? s4Sec("Needs a person", "1 item") + s4Band("warn", "Bridge span differs", "Permit C-07 and route survey p.12 give different spans. We show both and do not pick one.", noteBox("bridges") + '<div class="s4-band-act">' + noteBtn("bridges") + '</div>')
       : s4Sec("Needs a person") + s4Band("ok", "Nothing to fix here", "Nothing on this screen is approved yet.")) + '</section>' +
@@ -3192,7 +3194,7 @@
     var line = function (path, dashed) {
       if (gm.sig !== sig) return;
       gm.overlays.push(new google.maps.Polyline({
-        map: gm.map, path: path, strokeColor: "#1026e5", strokeOpacity: dashed ? 0 : 0.9, strokeWeight: 4,
+        map: gm.map, path: path, strokeColor: "#1216f2", strokeOpacity: dashed ? 0 : 0.9, strokeWeight: 4,
         icons: dashed ? [{ icon: { path: "M 0,-1 0,1", strokeOpacity: 1, scale: 3 }, offset: "0", repeat: "14px" }] : null
       }));
     };
@@ -3428,13 +3430,13 @@
   }
   function s5Photo(id, label) {
     var p = s5.photos[id], edit = s5CanEdit();
-    if (!p) return edit ? '<button type="button" class="s5-ph add" data-s5-take="' + id + '" aria-label="Take photo: ' + escapeHtml(label) + '">' + icon("cam") + '<b>Take photo</b></button>' : '<span class="s5-ph none"><b>No photo</b></span>';
+    if (!p) return edit ? '<button type="button" class="s5-ph add" data-s5-take="' + id + '" aria-label="Capture photo: ' + escapeHtml(label) + '">' + icon("cam") + '<b>Capture photo</b></button>' : '<span class="s5-ph none"><b>No photo</b></span>';
     return '<button type="button" class="s5-ph" data-s5-view="' + id + '" aria-label="View photo: ' + escapeHtml(label) + '">' + (p === "sample" ? icon("image") + '<small>Sample photo</small>' : '<img src="' + p + '" alt="">') + '</button>';
   }
   function s5Buttons(c) {
     var cur = s5.note && s5.note.id === c.id ? "no" : s5.ans[c.id];
-    return '<div class="s5-ans" role="group" aria-label="' + escapeHtml(c.n) + '">' + [["ok", "Matches", "check"], ["no", "Doesn’t match", "close"], ["cant", "Can’t see", "off"]].map(function (o) {
-      return '<button type="button" class="' + o[0] + '" aria-pressed="' + (cur === o[0]) + '" data-s5-ans="' + c.id + ":" + o[0] + '">' + icon(o[2]) + o[1] + '</button>';
+    return '<div class="s5-ans" role="group" aria-label="' + escapeHtml(c.n) + '">' + [["ok", "Matches"], ["no", "Doesn’t match"], ["cant", "Can’t see"]].map(function (o) {
+      return '<button type="button" class="' + o[0] + '" aria-pressed="' + (cur === o[0]) + '" data-s5-ans="' + c.id + ":" + o[0] + '"><i></i>' + o[1] + '</button>';
     }).join("") + '</div>';
   }
   function s5Form(o) {
@@ -3473,13 +3475,14 @@
   function s5StageCard() {
     var i = s5.tab, s = S5_STAGES[i], list = s5In(i), n = s5Tally(list), tone = s5Tone(i), edit = s5CanEdit(), skip = s5.phase === "signoff" ? s5ToDecide() : [];
     var sub = edit ? (i === 0 && n.open === 6 && !Object.keys(s5.photos).length ? s.start : s.sub) : (s5.phase === "signoff" ? "Sent by Anita Sharma (Maker) · " + s5.at.sent + (list.some(function (c) { return skip.indexOf(c) > -1; }) ? ". The check to decide is shown above." : "") : (s5.phase === "sent" ? "Your answers. You cannot change them unless the Checker sends this back." : "What the Maker found, after the Checker signed off."));
-    var html = '<section class="s5-card"><div class="s5-head"><div><h2>' + s.name + ' <span class="st ' + tone + '">' + s5TallyText(n, list.length) + '</span></h2><p>' + escapeHtml(sub) + '</p></div>' + (s.overview && (edit || s5.photos.over) ? '<div class="s5-over">' + s5Photo("over", "Lashing overview") + '<small>4-1 · Lashing overview</small></div>' : "") + '</div>';
+    var html = '<section class="s5-card"><div class="s5-head"><div class="s5-top"><h2>' + s.name + '</h2><span class="st ' + tone + '">' + s5TallyText(n, list.length) + '</span></div><p>' + escapeHtml(sub) + '</p></div>';
+    var over = s.overview && (edit || s5.photos.over) ? '<div class="s5-row">' + s5Photo("over", "Lashing overview") + '<div class="s5-t"><b>Lashing overview</b><span>General photo for this stage</span><small>Photo 4-1</small></div></div>' : "";
     if (s.tbd) html += '<div class="s5-tbd">' + icon("warning") + '<p>The four checks for this stage are not decided yet. These rows are placeholders, so you can try the flow.</p></div>';
     if (i === 4) {
       var open = edit && (!s5.height || s5.heightEdit);
       html += '<div class="s5-height">' + s5Photo("height", "Height being measured") + '<div><label for="s5Height">Loaded height in metres</label><div class="s5-hrow">' + (open ? '<input id="s5Height" type="number" inputmode="decimal" min="0.1" max="10" step="0.01" value="' + escapeHtml(s5.height) + '" placeholder="Enter the height"' + (s5.heightErr ? ' aria-invalid="true" aria-describedby="s5HeightE"' : "") + '>' + secBtn("Use this height", 'data-s5-height="save"') + (s5.height ? linkBtn("Cancel", 'data-s5-height="cancel"') : "") : '<b>' + escapeHtml(s5.height) + (s5.height.charAt(0) === "[" ? "" : " m") + '</b>' + (edit ? secBtn("Change height", 'data-s5-height="edit"') : "")) + '</div>' + (s5.heightErr ? '<small class="s4-err" id="s5HeightE">' + s5.heightErr + '</small>' : "") + '<small>5-1 · Height being measured</small></div></div>';
     }
-    return html + '<div class="s5-rows">' + list.filter(function (c) { return skip.indexOf(c) < 0; }).sort(function (x, y) { return s5First(y) - s5First(x); }).map(s5Row).join("") + '</div></section>';
+    return html + '<div class="s5-rows">' + over + list.filter(function (c) { return skip.indexOf(c) < 0; }).sort(function (x, y) { return s5First(y) - s5First(x); }).map(s5Row).join("") + '</div></section>';
   }
   function s5Counts() {
     var n = s5Tally(S5_CHECKS);

@@ -1704,3 +1704,80 @@ button.s5-ph:hover{box-shadow:0 0 0 2px #c3c9f7}
 }
 /* The bottom bar wraps to two or three lines on small screens. Keep the page end clear of it. */
 @media(max-width:900px){.stage-view.s2-page{padding-bottom:200px}}
+
+/* ===== Live app look =====
+   Values come from the live web app components: stepper, status badge, button, card, upload area. */
+:root{--blue:#1216f2;--blue-d:#0d10c4;--ink:#202020;--mut:#565e6e;--line:#dce0e6;--page:#f4f6f9;--soft:#fafbfc;--ok:#1a8245;--ok-bg:#f0fbf5;--warn:#b45309;--warn-bg:#fefaf1;--bad:#d82020;--bad-bg:#fef1f1;--info:#216adf;--info-bg:#f1f6fe}
+.s2-title-row h1{letter-spacing:-.01em;color:#151820}
+/* Steps */
+.s2-milestones{display:flex;gap:0;margin:20px 0 24px;padding:8px 0}
+.s2-milestones li{flex:1 1 0;display:flex;flex-direction:column;align-items:center;gap:8px;min-width:0;position:relative;padding:0 8px;text-align:center}
+.s2-milestones li+li::before{content:"";position:absolute;top:15px;left:-12px;width:24px;height:2px;background:var(--line)}
+.s2-milestones li.done+li::before{background:var(--blue)}
+.s2-milestones .stp{width:32px;height:32px;border-radius:50%;display:grid;place-items:center;border:1px solid var(--line);background:#fff;font-size:14px;line-height:20px;color:#687182}
+.s2-milestones .stp svg{display:none;width:20px;height:20px;fill:#fff}
+.s2-milestones li.done .stp{background:var(--blue);border-color:var(--blue)}
+.s2-milestones li.done .stp i{display:none}.s2-milestones li.done .stp svg{display:block}
+.s2-milestones .stp i{font-style:normal}
+.s2-milestones li.current .stp{border:2px solid var(--blue);color:var(--blue);font-weight:600}
+.s2-milestones b,.s2-milestones li.done b{font-size:13px;line-height:18px;font-weight:400;color:#687182}
+.s2-milestones li.done b{color:var(--ink)}
+.s2-milestones li.current b{font-weight:600;color:var(--blue)}
+/* Cards and titles */
+.s2n-card,.s4-panel,.s1t-card,.s5-card,.s3-what{border:1px solid var(--line);border-radius:8px}
+.s4-panel{padding:24px}
+.s2n-card h2,.s1t-card h2,.s4-sec-h h2,.s5-head h2,.s5-choice legend,.s5-rel h2,.s3-what h2,.s1t-banner b{font-size:18px;line-height:26px;font-weight:500;letter-spacing:0;color:var(--ink)}
+.s1t-banner.ok b{color:var(--ok)}.s1t-banner.bad b{color:var(--bad)}.s1t-banner.warn b{color:var(--warn)}
+.later h2{font-size:14px;line-height:20px}
+.dr-t b,.op-t b,.s4-li-t b,.gr-b b{font-weight:500}
+.dr-ico{background:#eeeffe}
+/* Buttons, inputs, tabs, badges */
+.btn{border-radius:6px;font-weight:500}.lk,.s2n-textbtn,.s2n-back{font-weight:500}
+.btn[disabled]{background:#eef0f3;color:#687182}
+.s2n-field input,.s4-field input,.s4-note,.s1-inline-input,.s5-form textarea,.s5-hrow input,.sheet-pick select,.sheet-pick input{border:1px solid var(--line);border-radius:6px;background:#fff}
+.s4-seg,.s5-seg{background:#e6e9ef;border-radius:8px}.s4-tab{border-radius:6px}
+.doc-h>span,.cnt{flex:none;font-size:12px;line-height:16px;font-weight:500;color:#687182;background:#f4f6f9;border-radius:4px;padding:4px 8px}
+/* Upload area */
+.up-card .doc-h h2{margin:0}
+.up-in{display:grid;grid-template-columns:minmax(0,560px) minmax(0,1fr);gap:24px;margin-top:20px}
+.drop-zone,.s3-drop{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;min-height:300px;padding:32px;border:1.5px dashed #c2c8d1;border-radius:8px;background:#f4f6f9;text-align:center;transition:background .15s,border-color .15s}
+.drop-zone.over,.s3-drop.over{background:#eeeffe;border-color:var(--blue)}
+.drop-zone>.ic,.s3-drop>.ic{width:24px;height:24px;color:var(--ink)}
+.drop-zone b,.s3-drop h2{font-size:14px;line-height:20px;font-weight:500;letter-spacing:0}
+.drop-zone p,.s3-drop p{font-size:12px;line-height:18px;color:var(--mut);max-width:420px}
+.drop-zone .btn,.s3-drop .btn{margin-top:8px}
+.need h3{font-size:14px;line-height:20px;font-weight:500;color:var(--mut);margin-bottom:4px}
+.need-i{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:0 16px;align-items:center;padding:12px 0;border-bottom:1px solid var(--line)}
+.need-i:last-child{border-bottom:0}
+.need-i b{font-size:14px;line-height:20px;font-weight:500}.need-i span{display:block;font-size:13px;line-height:18px;color:var(--mut)}
+.s3-empty{background:#fff;border:1px solid var(--line);border-radius:8px;padding:24px;grid-template-columns:minmax(0,560px) minmax(0,1fr)}
+.s3-what{border:0;padding:0}.s3-what h2{font-size:14px;line-height:20px;color:var(--mut)}
+/* Stage 5 */
+.s5-decide{border-color:#fde68a}
+.s5-head{display:block}
+.s5-top{display:flex;align-items:center;justify-content:space-between;gap:16px}.s5-top .st{font-size:12px;line-height:16px}
+.s5-head p{max-width:none}
+.s5-t b{font-size:14px;line-height:20px;font-weight:500}
+.s5-r .st{font-size:12px;line-height:16px;padding:4px 10px}
+.s5-ph{border-radius:8px}
+.s5-ph.add{border:1px dashed #c2c8d1;background:#fafbfc;color:var(--blue)}.s5-ph.add .ic{color:var(--mut)}.s5-ph.add b{font-weight:400}.s5-ph.add:hover{background:#f4f6f9;border-color:var(--blue)}
+.s5-ans{gap:4px}
+.s5-ans button{border:0;background:none;padding:0 8px;gap:8px;font-size:14px;line-height:20px;font-weight:400;border-radius:6px;box-shadow:none!important}
+.s5-ans button:hover{background:#f4f6f9}
+.s5-ans button i{flex:none;width:18px;height:18px;border-radius:50%;border:1.5px solid #9aa2b1;background:#fff;display:grid;place-items:center}
+.s5-ans .ok[aria-pressed="true"],.s5-ans .no[aria-pressed="true"],.s5-ans .cant[aria-pressed="true"]{background:none;font-weight:500}
+.s5-ans button[aria-pressed="true"] i{border-color:var(--blue)}
+.s5-ans button[aria-pressed="true"] i::after{content:"";width:9px;height:9px;border-radius:50%;background:var(--blue)}
+.s5-ans .ok[aria-pressed="true"]{color:var(--ok)}.s5-ans .no[aria-pressed="true"]{color:var(--bad)}.s5-ans .cant[aria-pressed="true"]{color:var(--warn)}
+@media(max-width:1000px){.up-in,.s3-empty{grid-template-columns:1fr}}
+@media(max-width:760px){
+  .s2-milestones{margin:16px 0 20px}.s2-milestones li{padding:0 2px}
+  .s2-milestones li:not(.current) b{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+  .s2-milestones li.current b{font-size:12px;line-height:16px}
+  .s2-milestones li+li::before{left:-8px;width:16px}
+  .s5-ans button{flex-direction:row;min-height:44px;padding:0 4px;gap:6px;font-size:13px;white-space:nowrap}
+  .drop-zone,.s3-drop{min-height:220px;padding:24px 16px}
+}
+#s1Content>*,.s2n-card{min-width:0}
+#s1Content{grid-template-columns:minmax(0,1fr)}
+.pk-wrap{position:relative}
