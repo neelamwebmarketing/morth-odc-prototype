@@ -1451,7 +1451,7 @@
   function chkRender() {
     var o = chk, pages = chkPages(), pi = pages.indexOf(o.page), real = o.file && o.file.url;
     $("#checkTitle").textContent = o.title;
-    $("#checkSub").textContent = real ? "The values are samples. They are not read from your file in this prototype." : "Compare each value with the document. Select a page number to see the value in the document.";
+    $("#checkSub").textContent = o.fromFile ? "We read these values from your file. Compare each one with the page shown." : real ? "The values are samples. They are not read from your file in this prototype." : "Compare each value with the document. Select a page number to see the value in the document.";
     $("#checkFile").textContent = (o.file && o.file.name || "Document") + (real ? "" : " · sample");
     $("#checkPage").textContent = "Page " + o.page;
     $("#checkPrev").disabled = pi <= 0; $("#checkNext").disabled = pi < 0 || pi >= pages.length - 1;
@@ -1459,7 +1459,7 @@
       ? (o.file.image ? '<img src="' + o.file.url + '" alt="Uploaded document">' : '<iframe src="' + o.file.url + '#page=' + o.page + '" title="' + escapeHtml(o.file.name) + '"></iframe>')
       : '<div class="ck-paper"><b>' + escapeHtml(o.paper) + ' · SAMPLE</b>' + o.values.filter(function (v) { return v.p === o.page; }).map(function (v) { return '<p class="' + (v.l === o.on ? "on" : "") + '">' + escapeHtml(v.l + ": " + (v.v || "not given")) + '</p>'; }).join("") + '</div>';
     $("#checkVals").innerHTML = o.values.map(function (v, i) {
-      return '<div class="ck-v' + (v.l === o.on ? " on" : "") + '"><div><span>' + escapeHtml(v.l) + '</span><b class="' + (v.v ? "" : "miss") + '">' + escapeHtml(v.v || "Not given") + '</b></div>' + (v.p ? linkBtn("p." + v.p, 'data-ck-page="' + i + '"', "Show " + v.l + " on page " + v.p) : "") + '</div>';
+      return '<div class="ck-v' + (v.l === o.on ? " on" : "") + '"><div><span>' + escapeHtml(v.l) + '</span><b class="' + (v.v ? "" : "miss") + '">' + escapeHtml(v.v || (o.fromFile ? "Not found in this file" : "Not given")) + '</b></div>' + (v.p ? linkBtn("p." + v.p, 'data-ck-page="' + i + '"', "Show " + v.l + " on page " + v.p) : "") + '</div>';
     }).join("");
     $("#checkConfirm").hidden = !!o.readOnly;
     $("#checkCancel").textContent = o.readOnly ? "Close" : "Cancel";
@@ -2327,7 +2327,7 @@
   $("#continue-stage3").addEventListener("click", function () { if (!$("#continue-stage3").disabled) setStage(3); });
   ["#draft", "#s2Draft"].forEach(function (id) { $(id).addEventListener("click", function () { showToast("Draft saving is not connected in this prototype yet."); }); });
 
-  /* ===== Stage 3 · Planning documents (standalone, sample values) ===== */
+  /* ===== Stage 3 · Planning documents (standalone). Uploaded files are read; sample values show only with the sample chips. ===== */
   // v: value label, value, page. A value in [ ] still needs a real sample. An empty value is shown as "Not given".
   var S3_DOCS = [
     { key: "oem", name: "OEM drawing", purpose: "Gives the cargo centre of gravity.", short: "OEM drawing", match: /oem|drawing|outline/i, file: "OEM-drawing.pdf", line: "7.2 m length · CG marked", src: "OEM drawing p.1",
@@ -2344,34 +2344,204 @@
   var S3_SAMPLES = [["all", "All five read"], ["nocg", "CG not marked"], ["fail", "One could not be read"], ["missing", "Two missing"]];
   var s3State = {}, s3PickKey = "all", s3Sample = null;
 
+  /* ===== Reading the planning documents =====
+     Text PDFs are read in the browser. Each value keeps its page. A value we cannot find stays empty and is shown as "Not found". */
+  function pdLines(items) {
+    var lines = [];
+    items.forEach(function (i) {
+      var t = i.transform || [];
+      if (!i.str || !i.str.trim() || Math.abs(t[1]) > 0.01 * Math.abs(t[0] || 1)) return; // skips rotated text, such as a watermark
+      var h = Math.abs(t[3]) || i.height || 10, y = t[5], line = lines.filter(function (l) { return Math.abs(l.y - y) <= Math.max(2, h * 0.3); })[0];
+      if (!line) { line = { y: y, parts: [] }; lines.push(line); }
+      line.parts.push({ x: t[4], w: i.width || 0, h: h, s: i.str });
+    });
+    return lines.sort(function (a, b) { return b.y - a.y; }).map(function (l) {
+      var cells = [];
+      l.parts.sort(function (a, b) { return a.x - b.x; }).forEach(function (p) {
+        var c = cells[cells.length - 1], gap = c ? p.x - c.end : 0;
+        if (c && gap < p.h * 1.1) { c.s += (gap > p.h * 0.12 && !/\s$/.test(c.s) ? " " : "") + p.s; c.end = p.x + p.w; }
+        else cells.push({ x: p.x, end: p.x + p.w, s: p.s });
+      });
+      return cells.map(function (c) { return { x: c.x, s: c.s.replace(/\s+/g, " ").trim() }; });
+    });
+  }
+  // Finds "Label   value", "Label: value", or a value under its label.
+  function pdFind(doc, re, test) {
+    var i, j, k, rows, cell, hit, low;
+    for (i = 0; i < doc.length; i++) {
+      rows = doc[i].rows;
+      for (j = 0; j < rows.length; j++) for (k = 0; k < rows[j].length; k++) {
+        cell = rows[j][k].s; hit = "";
+        var m = cell.match(/^([^:]{2,48}):\s*(.+)$/);
+        if (m && re.test(m[1].trim())) hit = m[2];
+        else if (cell.length < 60 && re.test(cell.replace(/[:*]\s*$/, ""))) {
+          if (rows[j][k + 1]) hit = rows[j][k + 1].s;
+          else if (k === 0 && rows[j].length === 1 && rows[j + 1]) { low = rows[j + 1].filter(function (c) { return Math.abs(c.x - rows[j][k].x) < 12; })[0]; if (low && rows[j + 1].length === 1) hit = low.s; }
+        }
+        if (hit && (!test || test(hit))) return { v: hit.trim(), p: doc[i].p };
+      }
+    }
+    return null;
+  }
+  function pdRows(doc, re) {
+    var out = [];
+    doc.forEach(function (pg) { pg.rows.forEach(function (r) { var t = r.map(function (c) { return c.s; }).join(" · "); if (re.test(t)) out.push({ t: t, cells: r, p: pg.p }); }); });
+    return out;
+  }
+  function pdM(v, unit) { v = Number(String(v).replace(/,/g, "")); return /mm/i.test(unit || "") ? v / 1000 : (/cm/i.test(unit || "") ? v / 100 : v); }
+  function pdNumM(t) { var m = String(t || "").match(/([\d.,]*\d)\s*(mm|cm|m)\b/i); return m ? pdM(m[1], m[2]) : null; }
+  function pdNumKg(t) { var m = String(t || "").match(/([\d.,]*\d)\s*(kgs?|mt|t|tonnes?|tons?)\b/i); return m ? Number(m[1].replace(/,/g, "")) * (/^k/i.test(m[2]) ? 1 : 1000) : null; }
+  function pdShow(n) { return String(Math.round(n * 1000) / 1000) + " m"; }
+  function pdSize(t) {
+    var m = String(t || "").match(/([\d.,]*\d)\s*(mm|cm|m)?\s*(?:\([LlBbWwHh]\))?\s*[×xX*]\s*([\d.,]*\d)\s*(mm|cm|m)?\s*(?:\([LlBbWwHh]\))?\s*[×xX*]\s*([\d.,]*\d)\s*(mm|cm|m)?/);
+    if (!m) return null;
+    var u = m[6] || m[4] || m[2] || (Number(m[1].replace(/,/g, "")) > 100 ? "mm" : "m");
+    return [pdM(m[1], m[2] || u), pdM(m[3], m[4] || u), pdM(m[5], m[6] || u)];
+  }
+  function pdFindSize(doc) { var f = pdFind(doc, /size|dimension|l\s*[×x]\s*[bw]\s*[×x]\s*h/i, pdSize); return f ? { n: pdSize(f.v), p: f.p } : null; }
+  var PD_WEIGHT = /^(cargo|gross|total|net|loaded|load|dry|declared|unit|package|item)?[\s-]*(cargo|gross|net|total)?[\s-]*(weight|mass)\b/i;
+  function pdExtract(key, doc) {
+    var size = pdFindSize(doc), list = [];
+    var add = function (l, hit, n) { list.push({ l: l, v: hit && hit.v ? hit.v : "", p: hit && hit.v ? hit.p : null, n: n == null ? null : n }); };
+    var len = function (l, i, re) {
+      var f = pdFind(doc, re, function (v) { return pdNumM(v) != null; });
+      if (f) { var n = pdNumM(f.v); add(l, { v: pdShow(n), p: f.p }, n); }
+      else if (size && i != null) add(l, { v: pdShow(size.n[i]), p: size.p }, size.n[i]);
+      else add(l);
+    };
+    var kg = function (l, re) { var f = pdFind(doc, re, function (v) { return pdNumKg(v) != null; }); add(l, f, f ? pdNumKg(f.v) : null); };
+    var cg = function () {
+      var f = null;
+      pdRows(doc, /\b(CG|C\.G\.|COG|centre of gravity|center of gravity)\b/i).some(function (r) {
+        var s = r.t.replace(/^.*?\b(CG|C\.G\.|COG|centre of gravity|center of gravity)\b/i, "$1");
+        var m = s.match(/(?:height|vertical|above|\bz\b)[^\d]{0,24}([\d.]*\d)\s*(mm|cm|m)\b/i) || s.match(/([\d.]*\d)\s*(mm|cm|m)\b[^\d]{0,16}(?:above|high|height|from (?:the )?(?:base|bottom|ground))/i);
+        if (m) f = { v: pdShow(pdM(m[1], m[2])), p: r.p, n: pdM(m[1], m[2]) };
+        return !!m;
+      });
+      add("CG height", f, f && f.n);
+    };
+    var from = pdFind(doc, /^(from|origin|start|starting point|loading point|route from)$/i), to = pdFind(doc, /^(to|destination|end|end point|unloading point|route to)$/i);
+    if (key === "oem") { len("Cargo length", 0, /^(cargo |overall |total )?length/i); len("Cargo width", 1, /^(cargo |overall |total )?(width|breadth)/i); len("Cargo height", 2, /^(cargo |overall |total )?height$/i); kg("Cargo weight", PD_WEIGHT); cg(); }
+    if (key === "survey") {
+      var one = pdFind(doc, /^route$/i), stops = [];
+      add("Route", from && to ? { v: from.v + " to " + to.v, p: from.p } : one);
+      add("Route length", pdFind(doc, /(route|total)?\s*(distance|length)$/i, function (v) { return /\d\s*km/i.test(v); }) || pdFind(doc, /^(total )?km$/i));
+      add("Loaded size", size && { v: size.n.map(function (n) { return Math.round(n * 1000) / 1000; }).join(" × ") + " m", p: size.p });
+      kg("Loaded weight", PD_WEIGHT);
+      pdRows(doc, /^km\s*[\d.]+/i).forEach(function (r) { stops.push({ km: r.cells[0].s, name: (r.cells[1] || {}).s || "", note: r.cells.slice(2).map(function (c) { return c.s; }).join(" "), p: r.p }); });
+      var say = function (rs) { return rs.length ? { v: rs.map(function (r) { return r.cells.map(function (c) { return c.s; }).join(" · "); }).join("; "), p: rs[0].p } : null; };
+      add("Overhead line", say(pdRows(doc, /overhead (line|wire|cable|power|electric)|power line|(HT|LT|kV) line|electric(al)? (line|wire|cable)/i)));
+      add("Bridge", say(pdRows(doc, /\b(bridge|culvert)\b/i)));
+      var low = null;
+      pdRows(doc, /clearance[^\d]{0,16}[\d.]+\s*(mm|m)\b/i).forEach(function (r) { var m = r.t.match(/clearance[^\d]{0,16}([\d.]*\d)\s*(mm|m)\b/i), n = m && pdM(m[1], m[2]); if (n && (!low || n < low.n)) low = { n: n, v: pdShow(n) + (/^km/i.test(r.cells[0].s) ? " at " + r.cells[0].s + (r.cells[1] ? ", " + r.cells[1].s : "") : ""), p: r.p }; });
+      add("Lowest clearance", low, low && low.n);
+      list.stops = stops; list.from = from ? from.v : ""; list.to = to ? to.v : ""; list.loadedH = size ? size.n[2] : null;
+      if (!list.from && one) { var ft = one.v.match(/^(.+?)\s+(?:to|→|–|-)\s+(.+)$/i); if (ft) { list.from = ft[1]; list.to = ft[2]; } }
+    }
+    if (key === "stowage") {
+      add("Trailer arrangement", pdFind(doc, /(trailer|axle|module|modular)?\s*(arrangement|configuration)$|^axle lines?$|^(number|no\.?) of axle/i));
+      add("Trailer", pdFind(doc, /^(trailer|trailer (type|make|model|used|name)|transport vehicle|vehicle|vehicle type)$/i));
+      kg("Trailer weight", /trailer.*(weight|tare|mass)|^tare( weight)?$/i); kg("Cargo weight", PD_WEIGHT);
+      add("Wheel seated in saddle", pdFind(doc, /saddle|support|bearer|dunnage|cradle/i));
+    }
+    if (key === "lashing") {
+      add("Lashing points", pdFind(doc, /^(lashing (points?|method|type|arrangement|material|equipment)|(number|no\.?) of (lashings?|chains?|(lashing )?points?)|lashings?|chains?|total lashings?)$/i));
+      add("Stoppers", pdFind(doc, /stoppers?|chocks?|blocking/i));
+      len("Cargo width", 1, /^(cargo |overall )?(width|breadth)/i); kg("Trailer weight", /trailer.*(weight|tare|mass)|^tare( weight)?$/i); cg();
+    }
+    if (key === "permit") {
+      add("Permit number", pdFind(doc, /^(permit|permission|approval|reference|application|ref\.?)\s*(no\.?|number|id|ref\.?)?$/i, function (v) { return /\d/.test(v); }));
+      add("Valid until", pdFind(doc, /valid|expiry|expires/i, function (v) { return /\d/.test(v); }));
+      var hw = pdFind(doc, /^(?!.*(distance|length|km)).*national highway|^(approved |permitted )?route$|^nh\b/i), km = pdFind(doc, /distance|route length|\bkm\b/i, function (v) { return /\d\s*km/i.test(v); });
+      var rt = hw || (from && to ? { v: from.v + " to " + to.v, p: from.p } : null);
+      if (rt && km && !/\d\s*km/i.test(rt.v)) rt = { v: rt.v + " · " + km.v, p: rt.p };
+      add("National highway route", rt);
+      len("Permitted height", 2, /(permitted|maximum|max\.?|overall|loaded|allowed)?\s*height/i);
+      add("Vehicle on the permit", pdFind(doc, /^(vehicle|puller|tractor|prime mover|registration|truck).*$|vehicle (no|number|reg)/i, function (v) { return /\d/.test(v); }));
+      var codes = [], first = null;
+      pdRows(doc, /\bC-?\d{1,2}\b/).forEach(function (r) { (r.t.match(/\bC-?\d{1,2}\b/g) || []).forEach(function (c) { if (codes.indexOf(c) < 0) codes.push(c); }); first = first || r.p; });
+      add("Conditions", codes.length ? { v: codes.join(", "), p: first } : pdFind(doc, /^(special |permit )?conditions?$/i));
+    }
+    return list;
+  }
+  function pdRead(buf) {
+    var lib = window.pdfjsLib;
+    if (!lib || !lib.getDocument) return Promise.reject(new Error("The PDF reader did not load. Refresh the page and add the file again."));
+    lib.GlobalWorkerOptions.workerSrc = "vendor/pdf.worker.min.js";
+    return lib.getDocument({ data: new Uint8Array(buf) }).promise.then(function (pdf) {
+      var jobs = [];
+      for (var i = 1; i <= Math.min(pdf.numPages, 60); i++) jobs.push(i);
+      return Promise.all(jobs.map(function (n) { return pdf.getPage(n).then(function (pg) { return pg.getTextContent(); }).then(function (tc) { return { p: n, rows: pdLines(tc.items) }; }); }));
+    }).then(function (doc) {
+      if (!doc.some(function (d) { return d.rows.length; })) throw new Error("This PDF is a scan or a picture, so we cannot read its text. Add a PDF with selectable text.");
+      return doc;
+    });
+  }
+
+  /* One place to ask for a planning value: from the uploaded file when there is one, otherwise the sample. */
+  function s3Real(key) { var e = s3State[key]; return !!(e && !e.sample && e.status === "read"); }
+  function s3V(key, label) {
+    var e = s3State[key], d = s3Doc(key), hit;
+    if (!e || e.status !== "read") return { v: "", p: null, src: d.name + " not added" };
+    hit = s3Values(d).filter(function (v) { return v.l === label; })[0] || { v: "", p: null };
+    return { v: hit.v, p: hit.p, n: hit.n, src: hit.v ? (d.short.charAt(0).toUpperCase() + d.short.slice(1)) + " p." + hit.p : "Not found in the " + d.short };
+  }
+  // The route comes from the uploaded survey. The two-leg Princess Dock route belongs to the sample only.
+  function realRoute() { return s3Real("survey"); }
+  function anyReal() { return S3_DOCS.some(function (d) { return s3Real(d.key); }); }
+  function legText(t) { var r = realRoute(); return String(t).replace(/\{leg\}/g, r ? "this movement" : "Leg 1").replace(/\{Leg\}/g, r ? "This movement" : "Leg 1"); }
+  function routeEnds() {
+    var v = realRoute() ? s3State.survey.vals : null;
+    return v ? { start: v.from || s4Names().start, end: v.to || "[destination not found]", stops: v.stops || [], from: v.from } : { start: s4Names().start, end: "Shahapur (VS-2)", stops: [] };
+  }
+  function samePlace(a, b) {
+    var w = function (t) { return String(t).toLowerCase().split(/[^a-z0-9]+/).filter(function (x) { return x.length > 3 && !/^(gate|plant|port|dock|yard|india|road|sample|site)$/.test(x); }); }, bw = w(b);
+    return w(a).some(function (x) { return bw.indexOf(x) > -1; });
+  }
+  // Route items a person still has to look at. Stage 4A and Stage 5 use the same list.
+  function routeOpen() {
+    var dl = function (rows) { return '<dl>' + rows.map(function (r) { return '<div><dt>' + escapeHtml(r[0]) + '</dt><dd>' + escapeHtml(r[1]) + '</dd></div>'; }).join("") + '</dl>'; }, list = [];
+    if (!realRoute()) {
+      if (s4.A === "differ") list.push({ key: "bridges", t: "Bridge span differs", s: "Permit C-07 and route survey p.12 give different spans", btn: "View both", short: "bridge span", dl: dl([["MoRTH permit C-07", "[m]"], ["Route survey p.12", "[m]"]]) });
+      list.push({ key: "line", t: "Overhead line: owner to confirm", s: "Wire lifting arranged by the transporter · route survey p.9", btn: "View", short: "overhead line", dl: dl([["Route survey p.9", "Wire lifting arranged by the transporter"], ["Owner of the line", "Not confirmed yet"]]) });
+      return list;
+    }
+    var v = s3State.survey.vals, site = String(stage2State.siteName || "").trim(), ph = s3V("permit", "Permitted height"), size = s3V("survey", "Loaded size"), low = s3V("survey", "Lowest clearance"), br = s3V("survey", "Bridge"), ol = s3V("survey", "Overhead line"), lh = v.loadedH;
+    if (site && v.from && !samePlace(site, v.from)) list.push({ key: "start", t: "Start of the route differs", s: "Stage 2 says " + site + ". The route survey says " + v.from + ".", btn: "View both", short: "start of the route", dl: dl([["Stage 2, start site", site], ["Route survey", v.from]]) });
+    if (lh && ph.n && lh > ph.n) list.push({ key: "height", t: "Loaded height is above the permit", s: "Survey " + pdShow(lh) + " · permit " + ph.v, btn: "View both", short: "loaded height", dl: dl([[size.src, pdShow(lh)], [ph.src, ph.v]]) });
+    if (lh && low.n && lh >= low.n) list.push({ key: "clear", t: "Load does not fit the lowest clearance", s: "Loaded height " + pdShow(lh) + " · clearance " + low.v, btn: "View both", short: "clearance", dl: dl([["Loaded height", pdShow(lh)], ["Lowest clearance", low.v]]) });
+    if (br.v) list.push({ key: "bridges", t: "Bridge on the route", s: br.v + " · route survey p." + br.p, btn: "View", short: "bridge", dl: dl([[br.src, br.v], ["Cargo weight in the survey", s3V("survey", "Loaded weight").v || "Not found"], ["Permit conditions", s3V("permit", "Conditions").v || "Not found"]]) });
+    if (ol.v) list.push({ key: "line", t: "Overhead line on the route", s: ol.v + " · route survey p." + ol.p, btn: "View", short: "overhead line", dl: dl([[ol.src, ol.v]]) });
+    return list;
+  }
+
   function s3Doc(key) { return S3_DOCS.filter(function (d) { return d.key === key; })[0]; }
   function s3Any() { return S3_DOCS.some(function (d) { return s3State[d.key]; }); }
   function s3Refresh() { if (!$("#stage4").hidden) renderStage4(); else renderStage3(); }
   function s3Slot(file) { var hit = S3_DOCS.filter(function (d) { return d.match.test(file.name); })[0]; return hit ? hit.key : null; }
 
   function s3ReadFile(key, file) {
-    var entry = { status: "reading", name: file.name, url: URL.createObjectURL(file), text: "" };
+    var entry = { status: "reading", name: file.name, url: URL.createObjectURL(file), vals: [] };
+    if ($("#stage4").hidden) { // your files and the sample documents are never mixed on this screen
+      var had = false;
+      S3_DOCS.forEach(function (d) { if (s3State[d.key] && s3State[d.key].sample) { delete s3State[d.key]; had = true; } });
+      if (had) showToast("The sample documents are cleared, so only your files show.");
+    }
     s3State[key] = entry; s3Sample = null;
     s3Refresh();
     file.arrayBuffer().then(function (buf) {
       var head = String.fromCharCode.apply(null, new Uint8Array(buf.slice(0, 5)));
-      if (head !== "%PDF-") throw new Error("not-pdf");
-      var lib = window.pdfjsLib;
-      if (!lib || !lib.getDocument) return { text: "" };
-      try { lib.GlobalWorkerOptions.workerSrc = lib.GlobalWorkerOptions.workerSrc || "https://cdn.jsdelivr.net/npm/pdfjs-dist@3.11.174/build/pdf.worker.min.js"; } catch (e) {}
-      return lib.getDocument({ data: new Uint8Array(buf) }).promise.then(function (pdf) {
-        return pdf.getPage(1).then(function (page) { return page.getTextContent(); }).then(function (tc) { return { text: tc.items.map(function (i) { return i.str; }).join(" ") }; });
-      });
-    }).then(function (res) {
+      if (head !== "%PDF-") throw new Error("This file is not a PDF. Add a PDF copy.");
+      return pdRead(buf);
+    }).then(function (doc) {
       if (s3State[key] !== entry) return;
-      entry.text = res.text || "";
-      entry.status = "read";
-      if (key === "oem") entry.noCg = entry.text ? !/(CG|centre of gravity|center of gravity)[^0-9]{0,60}\d+(\.\d+)?\s*m/i.test(entry.text) : /no[-_ ]?cg/i.test(file.name);
-      if (key === "oem" && entry.noCg && !$("#stage4").hidden) showToast("The drawing is added, but no CG is marked on it. The Hold stays on.");
+      entry.vals = pdExtract(key, doc); entry.status = "read";
+      if (key === "oem") entry.noCg = !entry.vals.filter(function (v) { return v.l === "CG height"; })[0].v;
+      if (key === "oem" && entry.noCg && !$("#stage4").hidden) showToast("The drawing is added, but no CG height is marked on it. The Hold stays on.");
       s3Refresh();
-    }).catch(function () {
+    }).catch(function (err) {
       if (s3State[key] !== entry) return;
-      entry.status = "fail"; s3Refresh();
+      entry.status = "fail"; entry.why = /reader did not load|scan or a picture|not a PDF/.test(err && err.message) ? err.message : ""; s3Refresh();
     });
   }
   function s3AddFiles(files, targetKey) {
@@ -2392,13 +2562,14 @@
 
   function s3Values(d) {
     var e = s3State[d.key];
+    if (e && !e.sample) return e.vals || [];
     return d.v.map(function (v) { return { l: v[0], v: d.key === "oem" && e && e.noCg && v[0] === "CG height" ? "" : v[1], p: v[2] }; });
   }
   function s3Check(key, readOnly, on) {
     var d = s3Doc(key), e = s3State[key];
     if (!e || e.status !== "read") { showToast("The " + d.short + " is not added."); return; }
     var vals = s3Values(d), hit = vals.filter(function (v) { return v.l === on; })[0];
-    openCheck({ title: (readOnly ? "" : "Check the ") + (readOnly ? d.name : d.short), paper: d.name.toUpperCase(), file: { name: e.name, url: e.sample ? "" : e.url }, values: vals, on: hit ? hit.l : null, page: hit ? hit.p : null, readOnly: readOnly,
+    openCheck({ title: (readOnly ? "" : "Check the ") + (readOnly ? d.name : d.short), paper: d.name.toUpperCase(), file: { name: e.name, url: e.sample ? "" : e.url }, values: vals, on: hit ? hit.l : null, page: hit ? hit.p : null, readOnly: readOnly, fromFile: !e.sample,
       confirm: function () { e.confirmed = true; s3Refresh(); showToast(d.name + " values confirmed."); }, replace: function () { s3Pick(key); } });
   }
   function s3Row(d) {
@@ -2406,7 +2577,15 @@
     if (!e) { o.values = d.purpose; o.muted = true; o.source = "No file added"; o.status = ["none", "Not added"]; o.action = secBtn("Upload", 'data-s3-pick="' + d.key + '" aria-label="Upload ' + d.short + '"', "upfile"); return docRow(o); }
     if (e.status === "reading") { o.values = d.purpose; o.muted = true; o.source = "Reading " + e.name; o.status = ["info", "Reading"]; return docRow(o); }
     o.menu = "s3:" + d.key;
-    if (e.status === "fail") { o.values = "We could not read this file. Add a clearer PDF copy."; o.muted = true; o.source = e.name; o.status = ["bad", "Could not read"]; o.action = linkBtn("Replace", 'data-s3-pick="' + d.key + '"', "Replace " + d.short); return docRow(o); }
+    if (e.status === "fail") { o.values = e.why || "We could not read this file. Add a clearer PDF copy."; o.muted = true; o.source = e.name; o.status = ["bad", "Could not read"]; o.action = linkBtn("Replace", 'data-s3-pick="' + d.key + '"', "Replace " + d.short); return docRow(o); }
+    if (!e.sample) {
+      var got = e.vals.filter(function (v) { return v.v; }), miss = e.vals.length - got.length;
+      o.values = got.length ? got.slice(0, 2).map(function (v) { return v.l + " " + v.v; }).join(" · ") : "We could not find the values we need. Check that this is the right file.";
+      o.source = e.name + " · " + got.length + " of " + e.vals.length + " values found";
+      o.status = d.key === "oem" && e.noCg ? ["warn", "CG not marked"] : (miss ? ["warn", miss + " not found"] : (e.confirmed ? ["ok", "Confirmed"] : ["none", "Read · confirm"]));
+      o.action = linkBtn(e.confirmed ? "View" : "Check values", (e.confirmed ? "data-s3-view" : "data-s3-check") + '="' + d.key + '"', (e.confirmed ? "View " : "Check values in ") + d.short);
+      return docRow(o);
+    }
     o.values = d.key === "oem" && e.noCg ? "7.2 m length · CG not marked. Ask the OEM for a drawing that shows it." : d.line;
     o.source = e.sample ? d.src : e.name;
     o.status = d.key === "oem" && e.noCg ? ["warn", "CG not marked"] : (d.key === "survey" ? ["warn", "2 to check in 4A"] : (d.key === "lashing" ? ["warn", "1 value missing"] : (e.confirmed ? ["ok", "Confirmed"] : ["none", "Read · confirm"])));
@@ -2437,9 +2616,9 @@
     } else {
       var all = S3_DOCS.map(function (d) { return s3State[d.key]; }).filter(Boolean), real = all.some(function (e) { return !e.sample; });
       html = '<section class="s2n-card doc-card"><div class="doc-h"><div><h2>Planning documents</h2><p class="s2n-desc">The route survey and the MoRTH permit are compared on the next screen.</p></div><span>' +
-        all.filter(function (e) { return e.status === "read"; }).length + ' of 5 read · ' + all.filter(function (e) { return e.confirmed; }).length + ' confirmed · Sample data</span></div><div class="drs">' + S3_DOCS.map(s3Row).join("") + '</div></section>' +
+        all.filter(function (e) { return e.status === "read"; }).length + ' of 5 read · ' + all.filter(function (e) { return e.confirmed; }).length + ' confirmed' + (real ? "" : " · Sample data") + '</span></div><div class="drs">' + S3_DOCS.map(s3Row).join("") + '</div></section>' +
         '<section class="s2n-card later"><h2>Comes later in this move</h2><dl><dt>Stage 4B</dt><dd>Crane, puller and trailer papers</dd><dt>Stage 6</dt><dd>E-way bill, LR and challan</dd></dl></section>' +
-        '<p class="pg-note">A value stays “Read” until you confirm it. Nothing here is approved yet.' + (real ? " In this prototype the values are samples. They are not read from your files." : "") + '</p>';
+        '<p class="pg-note">A value stays “Read” until you confirm it. Nothing here is approved yet.' + (real ? " The values are read from your files. What we cannot find says Not found." : "") + '</p>';
     }
     $("#s3Body").innerHTML = html + sampleChips("data-s3-sample", S3_SAMPLES);
     var r = s3Status();
@@ -2524,9 +2703,13 @@
   function s4Defaults() {
     var o = s3State.oem, sig = (s3State.permit ? "p" : "-") + "|" + (o ? o.status + (o.noCg ? "-nocg" : "") : "-");
     if (sig !== s4.sig) { s4.touched.C = false; s4.sig = sig; }
-    if (!s4.touched.C) s4.C = o && o.status === "read" && !o.noCg ? "cg" : "nocg";
+    if (!s4.touched.C || s3Real("oem")) s4.C = o && o.status === "read" && !o.noCg ? "cg" : "nocg";
     // The puller number is on the permit, so it is already there.
-    if (!s4.b.puller && !s4.pullerGone && s3State.permit) s4.b.puller = { num: "MH46H1063", from: "From MoRTH permit p.1", permit: true };
+    if (s3Real("permit")) {
+      var veh = s3V("permit", "Vehicle on the permit"), no = (veh.v.toUpperCase().replace(/[\s-]/g, "").match(/[A-Z]{2}\d{1,2}[A-Z]{1,3}\d{4}/) || [])[0];
+      if (s4.b.puller && s4.b.puller.permit && s4.b.puller.num !== no) delete s4.b.puller;
+      if (no && !s4.b.puller && !s4.pullerGone) s4.b.puller = { num: no, from: "From MoRTH permit p." + veh.p, permit: true };
+    } else if (!s4.b.puller && !s4.pullerGone && s3State.permit) s4.b.puller = { num: "MH46H1063", from: "From MoRTH permit p.1", permit: true };
   }
   function bItems() {
     var list = [], b = s4.b, r = s4.result;
@@ -2544,7 +2727,7 @@
   }
   function s4Tone(step) {
     if (step !== s4.cur && !s4.seen[step]) return "none";
-    if (step === "A") return s4.A === "differ" ? "warn" : "ok";
+    if (step === "A") return (realRoute() ? routeOpen().length : s4.A === "differ") ? "warn" : "ok";
     if (step === "B") return !s4.checked ? "none" : (bItems().length ? "warn" : "ok");
     return s4.C === "nocg" ? "bad" : (cOpen().length ? "warn" : "ok");
   }
@@ -2571,7 +2754,26 @@
     }).join("") + '</div>';
   }
 
+  function s4ViewReal() {
+    var ends = routeEnds(), open = routeOpen(), v = s3State.survey.vals, ph = s3V("permit", "Permitted height"), size = s3V("survey", "Loaded size"), len = s3V("survey", "Route length"), pr = s3V("permit", "National highway route"), low = s3V("survey", "Lowest clearance"), br = s3V("survey", "Bridge"), ol = s3V("survey", "Overhead line"), co = s3V("permit", "Conditions");
+    var is = function (k) { return open.some(function (i) { return i.key === k; }); }, say = function (x, name) { return x.v ? name + " " + x.v + " (p." + x.p + ")" : name + ": not found"; };
+    var rows = s4Li("Start and end", ends.start + " to " + ends.end + " · route survey" + (stage2State.siteName ? " · Stage 2 start: " + stage2State.siteName : ""), is("start") ? "warn" : "neutral", is("start") ? "Differs · see both" : "From the survey") +
+      s4Li("Height", say(ph, "Permit allows") + " · " + (v.loadedH ? "survey plans " + pdShow(v.loadedH) + " (p." + size.p + ")" : "survey: not found") + ". The loaded height is measured at the inspection.", is("height") ? "warn" : (ph.v ? "neutral" : "warn"), is("height") ? "Above the permit" : (ph.v ? "Checked at inspection" : "Not found")) +
+      s4Li("Lowest clearance", low.v ? low.v + " · route survey p." + low.p : "Not found in the route survey", is("clear") || !low.v ? "warn" : "neutral", is("clear") ? "Load does not fit" : (low.v ? "Checked at inspection" : "Not found")) +
+      s4Li("Route length", say(len, "Survey") + " · " + say(pr, "permit") + ". The permit covers national highway only.", len.v && pr.v ? "neutral" : "warn", len.v && pr.v ? "Both shown" : "Not found") +
+      s4Li("Overhead line", ol.v ? ol.v + " · route survey p." + ol.p : "Not found in the route survey", "warn", ol.v ? "To check" : "Not found") +
+      s4Li("Bridges", (br.v ? br.v + " · route survey p." + br.p : "Not found in the route survey") + " · " + say(co, "permit conditions"), "warn", br.v ? "To check" : "Not found");
+    var both = s4Points().both;
+    var left = '<section class="s4-block">' + s4Sec("Route survey and permit", "Read from your files. We show both values and do not pick one.") + '<div class="s4-list">' + rows + '</div></section>' +
+      '<section class="s4-block">' + s4Sec("Route map", both ? "Start and destination are the addresses you picked in Stage 2." : "Pick the start and the destination from the list in Stage 2 to see this route on the map.") + (both ? '<div class="s4-map" id="s4MapHost" role="img" aria-label="Route map"><span>Loading the map</span></div><p class="s4-quiet" id="s4MapNote" aria-live="polite"></p>' : "") + '</section>';
+    var right = '<section class="s4-block s4-need">' + s4Sec("Needs a person", open.length ? open.length + (open.length === 1 ? " item" : " items") : "") + (open.length ? open.map(function (i) {
+      return s4Band("warn", i.t, i.s, noteBox(i.key) + '<div class="s4-band-act">' + noteBtn(i.key) + '</div>');
+    }).join("") : s4Band("ok", "Nothing to fix here", "Nothing on this screen is approved yet.")) + '</section>' +
+      (ends.stops.length ? s4Block("Stops along the route", "Route survey p." + ends.stops[0].p, ends.stops.map(function (x) { return s4Li(x.km + " · " + x.name, x.note); }).join("")) : s4Block("Stops along the route", "", s4Li("No stops found", "We look for rows that start with km in the route survey.")));
+    return s4Cols(left, right);
+  }
   function s4ViewA() {
+    if (realRoute()) return s4ViewReal();
     var differ = s4.A === "differ", start = s4Names().start;
     var left = '<section class="s4-block">' + s4Sec("Route survey and permit", differ ? "1 differs · 1 explained · 1 checked at inspection · 1 for the owner to confirm" : "1 matches · 1 explained · 1 checked at inspection · 1 for the owner to confirm") + '<div class="s4-list">' +
       s4Li("Height", "Permit allows 5.48 m (p.1) · loaded height is measured at the inspection", "neutral", "Checked at inspection") +
@@ -2695,9 +2897,40 @@
   }
 
   /* 4C. Every row: name, value, source, status, label, bucket, view target [where, key, value label] */
+  // The documents that state the same value. We compare them and never pick one.
+  var CMP = {
+    width: [["oem", "Cargo width"], ["lashing", "Cargo width"]],
+    weight: [["oem", "Cargo weight"], ["stowage", "Cargo weight"], ["survey", "Loaded weight"]],
+    tweight: [["stowage", "Trailer weight"], ["lashing", "Trailer weight"]]
+  };
+  function docNum(x) { return x.n != null ? x.n : (pdNumKg(x.v) != null ? pdNumKg(x.v) : pdNumM(x.v)); }
   function cGroups() {
     var nocg = s4.C === "nocg", chart = s4.b.load1 || s4.b.load2, conf = s4.b.config, sad = s4.saddle;
     var P = ["none", "Provisional", "provisional"], W = ["warn", "Conflict", "conflict"], M = ["warn", "Missing", "missing"];
+    if (anyReal()) {
+      var one = function (name, key, label) { var x = s3V(key, label); return x.v ? [name, x.v, x.src, P, ["s3", key, label]] : [name, "", x.src, M]; };
+      var cmp = function (name, list, tol) { // the same value in several documents
+        var got = list.map(function (l) { var x = s3V(l[0], l[1]); x.at = l; return x; }).filter(function (x) { return x.v; });
+        if (!got.length) return [name, "", list.map(function (l) { return s3V(l[0], l[1]).src; })[0], M];
+        var diff = got.some(function (x) { return Math.abs((docNum(x) || 0) - (docNum(got[0]) || 0)) > tol; }), seen = [];
+        got.forEach(function (x) { if (!seen.some(function (y) { return docNum(y) === docNum(x); })) seen.push(x); });
+        return [name, seen.map(function (x) { return x.v; }).join(" or "), got.map(function (x) { return x.src; }).join(" · "), diff ? W : (got.length > 1 ? ["ok", "Verified", "verified"] : P), ["s3", got[0].at[0], got[0].at[1]]];
+      };
+      var cgv = s3V("oem", "CG height");
+      return [
+        { key: "cargo", name: "Cargo", rows: [one("Cargo length", "oem", "Cargo length"), cmp("Cargo width", CMP.width, 0.005), one("Cargo height", "oem", "Cargo height"), cmp("Cargo weight", CMP.weight, 1),
+          nocg ? ["Cargo centre of gravity (CG)", "", "Not marked on the OEM drawing", ["bad", "Missing · Hold", "missing"]] : ["Cargo centre of gravity (CG)", cgv.v + " height", cgv.src, ["ok", "Verified", "verified"], ["s3", "oem", "CG height"]]] },
+        { key: "lifting", name: "Lifting", rows: [
+          chart ? ["What the crane can lift at this distance", "[capacity]", "Load chart (4B) · sample", P, ["b", s4.b.load1 ? "load1" : "load2"]] : ["What the crane can lift at this distance", "", "Load chart not added in 4B", M],
+          s4.lift ? ["Load share between the two cranes", "[share]", s4.lift + " · added by you", P] : ["Load share between the two cranes", "", "Needs the lift plan", M]] },
+        { key: "vehicle", name: "Vehicle", rows: [one("Trailer", "stowage", "Trailer"), one("Trailer arrangement", "stowage", "Trailer arrangement"),
+          conf ? ["Axle lines", "8 lines", "Trailer configuration (4B) · sample", P, ["b", "config"]] : ["Axle lines", "", "Trailer configuration not added in 4B", M],
+          cmp("Trailer weight", CMP.tweight, 1),
+          sad ? ["Loaded height", "", "Saddle height " + sad + " m, added by you", ["none", "Calculated later", "later"]] : ["Loaded height", "", "Needs the saddle height", M],
+          nocg ? ["CG of cargo and trailer together", "", "Needs the cargo CG first", ["none", "Cannot assess", "cannot"]] : ["CG of cargo and trailer together", "", "Worked out from the cargo CG and the trailer", ["none", "Calculated later", "later"]]] },
+        { key: "securing", name: "Securing", rows: [one("Lashing points", "lashing", "Lashing points"), one("Stoppers", "lashing", "Stoppers"), one("Support under the cargo", "stowage", "Wheel seated in saddle")] }
+      ];
+    }
     return [
       { key: "cargo", name: "Cargo", rows: [
         ["Cargo length × width × height", "7.2 × (3.4 or 3.2) × 3.9 m", "OEM drawing p.1 · Lashing plan p.2", W, ["s3", "oem", "Cargo width"]],
@@ -2720,6 +2953,14 @@
   // Everything that still needs a person, except the Hold.
   function cOpen() {
     var l = [["width", "Cargo width: 3.4 m or 3.2 m?", "OEM drawing p.1 says 3.4 m · Lashing plan p.2 says 3.2 m", "note"], ["tweight", "Trailer weight: 26 t or 26.4 t?", "Stowage plan p.2 says 26 t · Lashing plan p.2 says 26.4 t", "note"]];
+    if (anyReal()) {
+      l = [];
+      [["width", "Cargo width", 0.005], ["weight", "Cargo weight", 1], ["tweight", "Trailer weight", 1]].forEach(function (c) {
+        var got = CMP[c[0]].map(function (k) { return s3V(k[0], k[1]); }).filter(function (x) { return x.v; });
+        if (!got.length) l.push([c[0], c[1] + " is not in your documents", "We looked in the " + joinAnd(CMP[c[0]].map(function (k) { return s3Doc(k[0]).short; })), "note"]);
+        else if (got.some(function (x) { return Math.abs((docNum(x) || 0) - (docNum(got[0]) || 0)) > c[2]; })) l.push([c[0], c[1] + ": " + got.map(function (x) { return x.v; }).filter(function (v, i, a) { return a.indexOf(v) === i; }).join(" or ") + "?", got.map(function (x) { return x.src + " says " + x.v; }).join(" · "), "note"]);
+      });
+    }
     if (!s4.saddle) l.push(["saddle", "Saddle height is missing", "Needed to work out the loaded height", "saddle"]);
     if (!s4.lift) l.push(["lift", "Load share between the two cranes is missing", "How much of the cargo each crane lifts. It comes from the lift plan.", ["Add lift plan", 'data-b-pick="lift"']]);
     if (!s4.b.load1 && !s4.b.load2) l.push(["chart", "Crane load chart is missing", "Shows what the crane can lift at this distance", ["Add load chart", 'data-b-pick="load1"']]);
@@ -2748,7 +2989,7 @@
     var html = '<div class="c-col">';
     if (nocg) html += '<section class="hold"><div>' + s4Icon("bad", 20) + '<div><b>Engineering Hold: cargo centre of gravity (CG) is missing</b><p>The OEM drawing does not mark it. You can continue, but Stage 5 cannot release this move until it is added.</p></div></div>' + secBtn("Add OEM drawing", 'data-b-pick="oem"') + '</section>';
     html += '<section class="s4-block">' + s4Sec((nocg ? "Also open" : "Open") + " · " + open.length, "We show both values when two documents differ. We do not pick one.") + '<div class="ops">' + open.map(openRow).join("") + '</div></section>';
-    html += '<section class="s4-block">' + s4Sec("All values · " + all.length, "Provisional means the source is not final yet. The stowage plan is still ‘For approval’. This screen never releases anything.") +
+    html += '<section class="s4-block">' + s4Sec("All values · " + all.length, anyReal() ? "Verified means two documents agree, or the OEM drawing gives the CG. Provisional means only one document gives it. This screen never releases anything." : "Provisional means the source is not final yet. The stowage plan is still ‘For approval’. This screen never releases anything.") +
       '<div class="s4-kpis s4-counts">' + counts.map(function (c) { return '<div class="' + c[2] + '"><b>' + n[c[0]] + '</b><span>' + c[1] + '</span></div>'; }).join("") + '</div><div class="grs">' +
       groups.map(function (g) {
         var op = g.rows.filter(function (r) { return r[3][2] === "conflict" || r[3][2] === "missing"; }).length, ca = g.rows.filter(function (r) { return r[3][2] === "cannot"; }).length;
@@ -2763,6 +3004,7 @@
   }
 
   function s4Hint() {
+    if (s4.cur === "A" && realRoute()) return routeOpen().length ? "You can continue. The Checker sees every open item." : "Nothing here is approved yet.";
     if (s4.cur === "A") return s4.A === "differ" ? "You can continue. The Checker sees both values." : "Open items carry forward. Nothing here is approved yet.";
     if (s4.cur === "B") {
       if (!s4.checked) return Object.keys(s4.b).length > 1 ? "You can continue. Papers not checked stay open for the Checker." : "You can add these later. They are needed before the inspection.";
@@ -2885,11 +3127,11 @@
   function s4Points() {
     var sp = stage2State.sitePlace, dp = stage2State.destPlace;
     var hasS = sp && sp.lat != null, hasD = dp && dp.lat != null;
-    if (!hasS && !hasD) return { custom: false, pts: [S4_SAMPLE.start, S4_SAMPLE.end], sig: "sample" };
+    if (!hasS && !hasD) return { both: false, custom: false, pts: [S4_SAMPLE.start, S4_SAMPLE.end], sig: "sample" };
     var pts = [];
     if (hasS) pts.push({ lat: sp.lat, lng: sp.lng, title: "Start · " + s4Short(sp.text, "Start"), color: "#17693a" });
     if (hasD) pts.push({ lat: dp.lat, lng: dp.lng, title: "End · " + s4Short(dp.text, "Destination"), color: "#a3221b" });
-    return { custom: true, pts: pts, sig: pts.map(function (q) { return q.lat + "," + q.lng; }).join("|") };
+    return { both: !!(hasS && hasD), custom: true, pts: pts, sig: pts.map(function (q) { return q.lat + "," + q.lng; }).join("|") };
   }
   window.gm_authFailure = function () { gm.failed = true; s4MapFallback(); };
   function gmScript() {
@@ -3009,13 +3251,14 @@
     s4.seen[step] = true;
     $("#s4Title").textContent = cfg.title;
     $("#s4Sub").textContent = cfg.sub;
+    document.querySelector("#stage4 .s2-track-caption").textContent = "One cargo · one permit · one journey" + (anyReal() ? "" : " · Sample data");
     $("#s4BackLabel").textContent = cfg.back;
     $("#s4Continue").textContent = cfg.next;
     $("#s4Hint").textContent = s4Hint();
     var cur = step === "B" ? (s4.checked ? s4.result : null) : s4[step];
     $("#s4Body").innerHTML = '<div class="s4-panel"><div class="s4-tabs-row">' + s4Tabs() + '</div>' + (step === "A" ? s4ViewA() : (step === "B" ? s4ViewB() : s4ViewC())) + '</div>' +
-      sampleChips("data-s4-sample", S4_SAMPLES[step], cur || "none") + '<p class="s4-foot">Values are samples. They are not read from your files, and Vahan, Sarathi and FASTag are not connected in this prototype.</p>';
-    if (step === "A") s4InitMap();
+      ((step === "A" && realRoute()) || (step === "C" && s3Real("oem")) ? "" : sampleChips("data-s4-sample", S4_SAMPLES[step], cur || "none")) + '<p class="s4-foot">' + (step !== "B" && anyReal() ? "Values from the planning documents are read from your files. Crane, vehicle and crew papers are still samples." : "Values are samples. They are not read from your files.") + ' Vahan, Sarathi and FASTag are not connected in this prototype.</p>';
+    if (step === "A" && $("#s4MapHost")) s4InitMap();
   }
   function s4Go(step) { s4.cur = step; s4.noteOpen = ""; renderStage4(); window.scrollTo({ top: 0, behavior: "auto" }); }
   function s4Focus(sel) { var n = document.querySelector(sel); if (n) n.focus(); }
@@ -3124,7 +3367,6 @@
       { id: "permH", s: 4, k: "height", n: "Permitted height", d: "5.48 m at most", src: "MoRTH permit p.1" },
       { id: "clearH", s: 4, k: "height", n: "Lowest clearance on the route", d: "[m]", src: "Route survey [page]" }
     ]);
-  var S5_PERMIT_H = 5.48;
   var S5_ANS = { ok: ["ok", "Matches"], no: ["bad", "Doesn’t match"], cant: ["warn", "Can’t see"], rec: ["none", "Recorded"] };
   var S5_IC = {
     close: "m249-207-42-42 231-231-231-231 42-42 231 231 231-231 42 42-231 231 231 231-42 42-231-231-231 231Z",
@@ -3159,7 +3401,19 @@
     var items = bItems(), bad = items.filter(function (i) { return i.kind === "bad"; });
     return items.length ? [bad.length ? "bad" : "warn", items.length + " open" + (bad.length ? ": " + bad[0].t.toLowerCase() : ""), !!bad.length] : ["ok", "Nothing open", false];
   }
-  function s5Leg() { return s4Names().start + " to Shahapur (VS-2)"; }
+  function s5Leg() { var e = routeEnds(); return e.start + " to " + e.end; }
+  // The document side of each check comes from the uploaded files when there are any.
+  function s5Sync() {
+    var put = function (id, v, src) { var c = s5Check(id); if (!c.was) c.was = [c.d, c.src]; if (v == null) { c.d = c.was[0]; c.src = c.was[1]; } else { c.d = v || "Not found"; c.src = src; } };
+    var from = function (id, key, label) { if (!s3Real(key)) { put(id, null); return; } var x = s3V(key, label); put(id, x.v, x.src); };
+    ["puller", "trailer"].forEach(function (k, i) { var e = s4.b[k]; if (anyReal()) put(i ? "plateT" : "plateP", e && e.num ? e.num : "[not added in 4B]", "Vehicles and crew (4B)"); else put(i ? "plateT" : "plateP", null); });
+    from("front", "lashing", "Lashing points"); from("rear", "lashing", "Lashing points"); from("stop", "lashing", "Stoppers"); from("wheel", "stowage", "Wheel seated in saddle"); from("permH", "permit", "Permitted height"); from("clearH", "survey", "Lowest clearance");
+    var lim = s5Limit("permH") + "|" + s5Limit("clearH");
+    if (s5.lim !== lim) { s5.lim = lim; if (s5CanEdit() && Number(s5.height) > 0) s5Compare(); }
+  }
+  function s5Limit(id) { return id === "permH" ? (s3Real("permit") ? s3V("permit", "Permitted height").n : 5.48) : (s3Real("survey") ? s3V("survey", "Lowest clearance").n : null); }
+  // Compares the measured height with a limit. Without a limit the Maker compares it.
+  function s5Compare() { ["permH", "clearH"].forEach(function (id) { var m = s5Limit(id), h = Number(s5.height); if (m) s5.ans[id] = (id === "permH" ? h > m : h >= m) ? "no" : "ok"; else delete s5.ans[id]; }); }
 
   function s5Tabs() {
     return '<div class="s5-bar"><div class="s4-seg s5-seg" role="tablist" aria-label="Loading stages">' + S5_STAGES.map(function (s, i) {
@@ -3202,8 +3456,8 @@
       right = noteOpen ? "" : (a ? st("none", "Recorded") + linkBtn("Edit", 'data-s5-write="' + c.id + '"', "Edit " + c.n) : (p ? secBtn("Write what you see", 'data-s5-write="' + c.id + '"') : st("none", "Needs a photo")));
     } else if (c.k === "height") {
       if (!s5.height) right = st("none", "Needs the height");
-      else if (c.id === "permH") right = st(S5_ANS[a][0], a === "no" ? "Higher than allowed" : "Matches");
-      else { right = s5Buttons(c); if (!a) hint = "This clearance is not in the sample data. Compare it with the route survey."; }
+      else if (s5Limit(c.id) && a) right = st(S5_ANS[a][0], a === "no" ? (c.id === "permH" ? "Higher than allowed" : "Does not fit") : "Matches");
+      else { right = s5Buttons(c); if (!a) hint = c.id === "permH" ? "We did not find this in the permit. Compare it yourself." : (s3Real("survey") ? "We did not find this in the route survey. Compare it yourself." : "This clearance is not in the sample data. Compare it with the route survey."); }
     } else {
       right = s5Buttons(c);
       if (a === "cant") hint = p ? "The Checker decides on this one." : "Add a photo if you can. If not, the Checker decides.";
@@ -3234,24 +3488,23 @@
   function s5Small(title, sub, inner) { return '<section class="s5-card">' + s4Sec(title, sub) + inner + '</section>'; }
 
   function s5Release() {
-    var hold = s5Hold(), pap = s5Papers(), differ = s4.A === "differ", pill = ["none", "Not released"];
-    if (s5.decision) pill = { release: ["ok", "Released for Leg 1"], hold: ["bad", "Kept on Hold"], reject: ["bad", "Rejected"] }[s5.decision];
+    var hold = s5Hold(), pap = s5Papers(), ro = routeOpen(), pill = ["none", "Not released"];
+    if (s5.decision) pill = { release: ["ok", "Released for {leg}"], hold: ["bad", "Kept on Hold"], reject: ["bad", "Rejected"] }[s5.decision];
     else if (s5.phase === "release" && !hold) pill = ["warn", "Waiting for your decision"];
     var line = function (name, tone, text) { return '<div class="s5-rl"><b>' + name + '</b><span class="' + tone + '">' + (tone === "ok" ? icon("check") : (tone === "none" ? "" : icon("warning"))) + escapeHtml(text) + '</span></div>'; };
-    return '<aside class="s5-card s5-rel" aria-label="Release for Leg 1"><h2>Release for Leg 1</h2><p>' + escapeHtml(s5Leg()) + '</p>' + '<span class="st ' + pill[0] + '">' + pill[1] + '</span>' +
+    return '<aside class="s5-card s5-rel" aria-label="Release for {leg}"><h2>Release for {leg}</h2><p>' + escapeHtml(s5Leg()) + '</p>' + '<span class="st ' + pill[0] + '">' + pill[1] + '</span>' +
       line("Inspection sign-off", s5.signed ? "ok" : "none", s5.signed ? "Signed off" : (s5.phase === "signoff" ? "Waiting for you" : "Waiting for the Checker")) +
       line("Engineering Hold · 4C", hold ? "bad" : "ok", hold ? "Open: cargo CG is missing" : "Closed: cargo CG read, OEM drawing p.1") +
       line("Vehicle and crew papers · 4B", pap[0], pap[1]) +
-      line("Route items · 4A", "warn", differ ? "2 open: bridge span, overhead line" : "1 open: overhead line") +
-      '<small>Leg 2 needs its own inspection and release, because the trailer changes at Shahapur.</small></aside>';
+      line("Route items · 4A", ro.length ? "warn" : "ok", ro.length ? ro.length + " open: " + ro.map(function (i) { return i.short; }).join(", ") : "Nothing open") +
+      (realRoute() ? "" : '<small>Leg 2 needs its own inspection and release, because the trailer changes at Shahapur.</small>') + '</aside>';
   }
   function s5RouteItems() {
-    var differ = s4.A === "differ", items = [];
-    if (differ) items.push(["bridge", "Bridge span differs", "Permit C-07 and route survey p.12 give different spans", "View both", '<dl><div><dt>MoRTH permit C-07</dt><dd>[m]</dd></div><div><dt>Route survey p.12</dt><dd>[m]</dd></div></dl>' + (s4.notes.bridges ? '<p class="s5-note"><b>Maker’s note:</b> ' + escapeHtml(s4.notes.bridges) + '</p>' : "")]);
-    items.push(["line", "Overhead line: owner to confirm", "Wire lifting arranged by the transporter · route survey p.9", "View", '<dl><div><dt>Route survey p.9</dt><dd>Wire lifting arranged by the transporter</dd></div><div><dt>Owner of the line</dt><dd>Not confirmed yet</dd></div></dl>']);
+    var items = routeOpen();
+    if (!items.length) return s5Small("Route items", "From the route check (4A).", '<p class="s5-note">Nothing open.</p>');
     return s5Small("Route items still open · " + items.length, "From the route check (4A).", '<div class="ops">' + items.map(function (o) {
-      var on = s5.open === o[0];
-      return '<div class="op"><div class="op-t"><b>' + o[1] + '</b><span>' + o[2] + '</span></div>' + secBtn(on ? "Hide" : o[3], 'data-s5-open="' + o[0] + '" aria-expanded="' + on + '"') + (on ? '<div class="op-x">' + o[4] + '</div>' : "") + '</div>';
+      var on = s5.open === o.key;
+      return '<div class="op"><div class="op-t"><b>' + escapeHtml(o.t) + '</b><span>' + escapeHtml(o.s) + '</span></div>' + secBtn(on ? "Hide" : o.btn, 'data-s5-open="' + o.key + '" aria-expanded="' + on + '"') + (on ? '<div class="op-x">' + o.dl + (s4.notes[o.key] ? '<p class="s5-note"><b>Maker’s note:</b> ' + escapeHtml(s4.notes[o.key]) + '</p>' : "") + '</div>' : "") + '</div>';
     }).join("") + '</div>');
   }
   function s5Main() {
@@ -3262,8 +3515,8 @@
       html += s5Small("Three separate results", "We never join these into one “all clear”.", '<div class="s4-list">' +
         s4Li("Calculation", hold ? "Needs the cargo CG · 4C" : "Safety checks run later · 4C", hold ? "bad" : "none", hold ? "Cannot assess" : "Calculated later") +
         s4Li("Evidence", "Photos and documents" + (acc ? " · " + acc + (acc === 1 ? " check" : " checks") + " accepted with a note" : ""), "none", "Provisional") +
-        s4Li("Release", "Your decision for Leg 1", hold ? "bad" : "none", hold ? "Hold" : "Pending") + '</div>') + s5RouteItems();
-      if (!hold) html += '<section class="s5-card"><fieldset class="s5-choice"><legend>Your decision for Leg 1</legend>' + [["release", "Release Leg 1"], ["hold", "Keep on Hold"], ["reject", "Reject"]].map(function (o) {
+        s4Li("Release", "Your decision for {leg}", hold ? "bad" : "none", hold ? "Hold" : "Pending") + '</div>') + s5RouteItems();
+      if (!hold) html += '<section class="s5-card"><fieldset class="s5-choice"><legend>Your decision for {leg}</legend>' + [["release", "Release {leg}"], ["hold", "Keep on Hold"], ["reject", "Reject"]].map(function (o) {
         var off = o[0] === "release" && pap[2];
         return '<label' + (off ? ' class="off"' : "") + '><input type="radio" name="s5Choice" value="' + o[0] + '"' + (s5.choice === o[0] ? " checked" : "") + (off ? " disabled" : "") + '><span>' + o[1] + (off ? '<small>Not possible yet: ' + escapeHtml(pap[1].replace(/^.*?: /, "")) + ' (4B)</small>' : "") + '</span></label>';
       }).join("") + '</fieldset>' + s5Form({ id: "s5Why", key: "why", label: "Note (optional)", value: s5.why, ph: "Say why, so the Maker and the transporter can see it." }) + '</section>';
@@ -3282,8 +3535,8 @@
     }
     if (s5.phase === "done") {
       var words = { release: ["Released", "ok", "Released"], hold: ["Kept on Hold", "bad", "Hold"], reject: ["Rejected", "bad", "Rejected"] }[s5.decision];
-      html += s5Small("What the Checker decided", "", '<div class="s4-list">' + s4Li(words[0] + " · " + s5Leg(), "Leg 1 only · Ravi Patil (Checker) · " + s5.at.decided, words[1], words[2]) + '</div>' + (s5.why ? '<p class="s5-note"><b>Checker’s note:</b> ' + escapeHtml(s5.why) + '</p>' : "") +
-        (s5.decision === "release" ? '<div class="s5-next">' + s4Sec("Next inspection: Shahapur (VS-2)", "The trailer is changed there. Leg 2 cannot start until it is inspected and released.") + '</div>' : ""));
+      html += s5Small("What the Checker decided", "", '<div class="s4-list">' + s4Li(words[0] + " · " + s5Leg(), "{Leg} only · Ravi Patil (Checker) · " + s5.at.decided, words[1], words[2]) + '</div>' + (s5.why ? '<p class="s5-note"><b>Checker’s note:</b> ' + escapeHtml(s5.why) + '</p>' : "") +
+        (s5.decision === "release" && !realRoute() ? '<div class="s5-next">' + s4Sec("Next inspection: Shahapur (VS-2)", "The trailer is changed there. Leg 2 cannot start until it is inspected and released.") + '</div>' : ""));
     }
     html += s5StageCard();
     if (s5.phase === "maker" && s5.tab === 4 && !n.open) html += s5Small("All five stages are answered · 20 checks", "", s5Counts());
@@ -3306,10 +3559,10 @@
       b.hint = s5.sending ? "Send it back or cancel to continue." : (s5.accept ? "Accept the check or cancel to continue." : (d ? "Decide the open " + (d === 1 ? "check" : "checks") + " to sign off, or send it back." : "Signing off does not release the move."));
     } else if (s5.phase === "release") {
       b.back = "Back to sign-off";
-      if (s5Hold()) { b.next = "Release Leg 1"; b.on = false; b.hint = "The Hold must close before you can release."; }
-      else { var r = s4.A === "differ" ? 2 : 1; b.next = "Save decision"; b.on = !!s5.choice; b.hint = (s5.choice ? "" : "Choose a decision to save. ") + r + (r === 1 ? " route item is" : " route items are") + " still open."; }
+      if (s5Hold()) { b.next = "Release {leg}"; b.on = false; b.hint = "The Hold must close before you can release."; }
+      else { var r = routeOpen().length; b.next = "Save decision"; b.on = !!s5.choice; b.hint = (s5.choice ? "" : "Choose a decision to save. ") + (r ? r + (r === 1 ? " route item is" : " route items are") + " still open." : ""); }
     } else {
-      b.next = s5.decision === "release" ? "Continue to handoff" : ""; b.hint = { release: "Leg 1 can start after the handoff is complete.", hold: "Leg 1 cannot start while it is on Hold.", reject: "Leg 1 cannot start." }[s5.decision];
+      b.next = s5.decision === "release" ? "Continue to handoff" : ""; b.hint = { release: "{Leg} can start after the handoff is complete.", hold: "{Leg} cannot start while it is on Hold.", reject: "{Leg} cannot start." }[s5.decision];
     }
     return b;
   }
@@ -3320,18 +3573,18 @@
     document.querySelector(".side .who").innerHTML = c ? "<b>Ravi Patil</b><small>Checker</small>" : "<b>Anita Sharma</b><small>Maker</small>";
   }
   function renderStage5() {
-    s4Defaults();
+    s4Defaults(); s5Sync();
     if (s5.decision === "release" && s5Hold()) { s5.phase = "release"; s5.decision = s5.choice = ""; showToast("The cargo CG was removed, so the release is cancelled."); }
     var rel = s5.phase === "release", done = s5.phase === "done", b = s5Bar();
     $("#s5Title").textContent = "Stage 5 · " + (rel || done ? "Release" : (s5.phase === "signoff" ? "Inspection sign-off" : "Loading inspection"));
-    $("#s5Sub").textContent = rel ? "Decided here, for Leg 1 only. The handoff shows it but never changes it." : (done ? (s5.decision === "release" ? "Leg 1 is released. Add the transport papers next." : "Leg 1 is not released.") : { maker: "Compare what the documents say with what you see on site.", back: "The Checker sent this back. Fix it, then send it again.", sent: "You sent this inspection. The Checker looks at it next.", signoff: "Check what the Maker found. Signing off does not release the move." }[s5.phase]);
-    $("#s5Caption").textContent = "P01 · " + s4Names().start + " · Leg 1 to Shahapur (VS-2) · Sample data";
-    $("#s5Body").innerHTML = (rel ? "" : s5Tabs()) + '<div class="s5-cols"><div class="s5-main">' + s5Main() + '</div>' + s5Release() + '</div>' +
+    $("#s5Sub").textContent = legText(rel ? "Decided here, for {leg} only. The handoff shows it but never changes it." : (done ? (s5.decision === "release" ? "{Leg} is released. Add the transport papers next." : "{Leg} is not released.") : { maker: "Compare what the documents say with what you see on site.", back: "The Checker sent this back. Fix it, then send it again.", sent: "You sent this inspection. The Checker looks at it next.", signoff: "Check what the Maker found. Signing off does not release the move." }[s5.phase]));
+    $("#s5Caption").textContent = realRoute() ? s5Leg() + " · planning values from your files, the rest is sample data" : "P01 · " + s4Names().start + " · Leg 1 to Shahapur (VS-2) · Sample data";
+    $("#s5Body").innerHTML = legText((rel ? "" : s5Tabs()) + '<div class="s5-cols"><div class="s5-main">' + s5Main() + '</div>' + s5Release() + '</div>' +
       (s5.phase === "sent" ? '<div class="s4-sample"><span>Prototype only:</span><button type="button" data-s5-sample="open">Open as the Checker</button></div>' : "") +
-      sampleChips("data-s5-sample", S5_SAMPLES, s5.sample) + '<p class="s4-foot">Values and results are samples. Your photos stay in this browser. We do not read them in this prototype, and Vahan is not connected.</p>';
-    $("#s5BackLabel").textContent = b.back; $("#s5Hint").textContent = b.hint; $("#s5Draft").hidden = !b.draft;
+      sampleChips("data-s5-sample", S5_SAMPLES.filter(function (k) { return !s3Real("oem") || (k[0] === "hold" ? s5Hold() : ((k[0] !== "decide" && k[0] !== "done") || !s5Hold())); }), s5.sample) + '<p class="s4-foot">' + (anyReal() ? "Planning values come from your files. Vehicle numbers read from photos and all sample states are samples." : "Values and results are samples.") + ' Your photos stay in this browser. We do not read them in this prototype, and Vahan is not connected.</p>');
+    $("#s5BackLabel").textContent = b.back; $("#s5Hint").textContent = legText(b.hint); $("#s5Draft").hidden = !b.draft;
     $("#s5Second").hidden = !b.second; $("#s5Second").textContent = b.second || "Send back";
-    $("#s5Continue").hidden = !b.next; $("#s5Continue").textContent = b.next; $("#s5Continue").disabled = !b.on;
+    $("#s5Continue").hidden = !b.next; $("#s5Continue").textContent = legText(b.next); $("#s5Continue").disabled = !b.on;
     s5User();
     var seg = $("#s5Body .s5-seg"), on = seg && seg.querySelector('[aria-selected="true"]');
     if (on) seg.scrollLeft = on.offsetLeft - 16;
@@ -3339,7 +3592,7 @@
   function s5Top() { renderStage5(); window.scrollTo({ top: 0, behavior: "auto" }); }
   function s5Tab(i) { s5.tab = i; s5.edit = ""; s5Top(); }
   function s5Touch(id) { s5.sample = null; if (s5.phase === "back") { s5.changed = true; } delete s5.accepted[id]; }
-  function s5SetHeight(v) { s5.height = String(v); s5.heightErr = ""; s5.heightEdit = false; s5.ans.permH = Number(v) > S5_PERMIT_H ? "no" : "ok"; delete s5.ans.clearH; s5Touch("permH"); s5Touch("clearH"); }
+  function s5SetHeight(v) { s5.height = String(v); s5.heightErr = ""; s5.heightEdit = false; s5Compare(); s5Touch("permH"); s5Touch("clearH"); }
   function s5SaveHeight() {
     var v = Number($("#s5Height").value);
     if (!(v > 0) || v > 10) { s5.heightErr = "Enter the height in metres, for example 5.40."; renderStage5(); s4Focus("#s5Height"); return; }
@@ -3436,7 +3689,7 @@
   $("#s5Body").addEventListener("change", function (event) {
     if (event.target.name !== "s5Choice") return;
     s5.choice = event.target.value; s5.sample = null; var b = s5Bar();
-    $("#s5Continue").disabled = !b.on; $("#s5Hint").textContent = b.hint;
+    $("#s5Continue").disabled = !b.on; $("#s5Hint").textContent = legText(b.hint);
   });
   $("#s5Body").addEventListener("keydown", function (event) { if (event.key === "Enter" && event.target.id === "s5Height") { event.preventDefault(); s5SaveHeight(); } });
   $("#s5File").addEventListener("change", function (event) {
@@ -3461,7 +3714,7 @@
     var p = s5.phase;
     if (p === "maker" && s5.tab < 4) s5Tab(s5.tab + 1);
     else if (p === "maker" || p === "back") { var o = s5ToDecide()[0]; s5.phase = "sent"; s5.at.sent = s5Now(); s5.sample = "sent"; s5.asked = null; if (o) s5.tab = o.s; s5Top(); showToast("Sent to the Checker."); }
-    else if (p === "signoff") { s5.phase = "release"; s5.signed = true; s5.sample = null; s5Top(); showToast("Inspection signed off. Leg 1 is not released yet."); }
+    else if (p === "signoff") { s5.phase = "release"; s5.signed = true; s5.sample = null; s5Top(); showToast(legText("Inspection signed off. {Leg} is not released yet.")); }
     else if (p === "release") { s5.decision = s5.choice; s5.why = s5.why.trim(); s5.at.decided = s5Now(); s5.phase = "done"; s5.sample = s5.decision === "release" ? "done" : null; s5Top(); showToast("Decision saved. You now see what the Maker sees (prototype only)."); }
     else showToast("Stage 6 · Handoff is the next module.");
   });
