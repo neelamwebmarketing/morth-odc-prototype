@@ -2835,48 +2835,39 @@
     }).join("") + '</div>';
   }
 
-  /* 4A: one value in each cell, the permit beside the route survey */
+  /* 4A: the A3 layout (pages 7 and 8). Route card, permit card, then one table for everything that needs attention. */
   // view = "permit|Conditions" makes the page open that document
   function rcSrc(text, view) { return view ? '<button type="button" class="src-lk rc-src" data-c-view="s3|' + escapeHtml(view) + '" aria-label="' + escapeHtml("Open the " + s3Doc(view.split("|")[0]).short + ", " + text.replace(/^.*p\./, "page ")) + '">' + escapeHtml(text) + '</button>' : escapeHtml(text); }
-  function rcCell(main, sub, page, view) {
-    if (!main) return '<span class="rc-n">Not found</span>';
-    sub = [escapeHtml(String(sub || "").replace(/\.$/, "")), page ? rcSrc("p." + page, view) : ""].filter(Boolean).join(" · ");
-    return escapeHtml(main) + (sub ? '<small>' + sub + '</small>' : "");
+  // One row: { key: its open item, name, says: [[document, value, detail]], src: [[text, view]], st: [kind, words] }. The document name shows only when two are compared.
+  function aSays(x, two) { return '<div class="ra-v">' + (two ? '<span class="ra-l">' + escapeHtml(x[0]) + '</span>' : "") + '<span>' + (x[1] ? escapeHtml(x[1]) : '<span class="rc-n">Not found</span>') + (x[2] ? '<small>' + escapeHtml(x[2]) + '</small>' : "") + '</span></div>'; }
+  function aTable(rows) {
+    var heads = ["Item", "Document says", "Where it comes from", "State"], cell = function (l, html, cls) { return '<td role="cell"' + (cls ? ' class="' + cls + '"' : "") + ' data-l="' + l + '">' + html + '</td>'; };
+    return '<table class="rc rc-c rc-a" role="table" aria-label="Stops and stretches that need attention"><thead role="rowgroup"><tr role="row">' + heads.map(function (h) { return '<th role="columnheader" scope="col">' + h + '</th>'; }).join("") + '</tr></thead><tbody role="rowgroup">' + rows.map(function (r) {
+      var x = r.key ? noteBox(r.key) : "", act = r.key && s4.noteOpen !== r.key ? '<div class="rc-act">' + linkBtn(s4.notes[r.key] ? "Edit note" : "Add a note for the Checker", 'data-s4-note="' + r.key + '" aria-label="' + escapeHtml((s4.notes[r.key] ? "Edit the note" : "Add a note for the Checker") + ": " + r.name.toLowerCase()) + '"') + '</div>' : "";
+      return '<tr role="row"' + (r.key ? ' data-op="' + r.key + '"' : "") + (x ? ' class="rc-has-x"' : "") + '><th role="rowheader" scope="row">' + escapeHtml(r.name) + '</th>' + cell(heads[1], r.says.map(function (v) { return aSays(v, r.says.length > 1); }).join("") + act) +
+        cell(heads[2], r.src.filter(function (v) { return v[0]; }).map(function (v) { return rcSrc(v[0], v[1]); }).join(" · ") || '<span class="rc-n">—</span>') + cell(heads[3], st(r.st[0], r.st[1]), "rc-st") + '</tr>' +
+        (x ? '<tr role="row" class="rc-xr"><td role="cell" colspan="4">' + x + '</td></tr>' : "");
+    }).join("") + '</tbody></table>';
   }
-  // rows: [item, permit cell, survey cell, status kind, status words], or [item, what it says, source, status kind, status words]
-  function rcTable(rows, compare, label) {
-    var heads = compare ? ["Item", "Permit", "Route survey", "Status"] : ["Item", "What the document says", "Status", "Source"];
-    var cell = function (l, html) { return '<td role="cell" data-l="' + l + '">' + html + '</td>'; };
-    return '<table class="rc' + (compare ? "" : " rc-one") + '" role="table" aria-label="' + label + '"><thead role="rowgroup"><tr role="row">' + heads.map(function (h) { return '<th role="columnheader" scope="col">' + h + '</th>'; }).join("") + '</tr></thead><tbody role="rowgroup">' +
-      rows.map(function (r) {
-        var stat = '<td role="cell" class="rc-st">' + st(r[3], r[4]) + '</td>';
-        return '<tr role="row"><th role="rowheader" scope="row">' + r[0] + '</th>' + (compare ? cell("Permit", r[1]) + cell("Route survey", r[2]) + stat : '<td role="cell">' + r[1] + '</td>' + stat + cell("Source", r[2])) + '</tr>';
-      }).join("") + '</tbody></table>';
-  }
-  function rcOrder(rows) { return rows.filter(function (r) { return r[3] === "warn"; }).concat(rows.filter(function (r) { return r[3] !== "warn"; })); }
-  function rcResult(rows) {
+  function aOrder(rows) { return rows.filter(function (r) { return r.st[0] === "warn"; }).concat(rows.filter(function (r) { return r.st[0] !== "warn"; })); }
+  function aResult(rows) { // counts only the rows that compare the permit with the survey
     var seen = [];
-    rows.forEach(function (r) { var hit = seen.filter(function (x) { return x[0] === r[4]; })[0]; if (hit) hit[1]++; else seen.push([r[4], 1]); });
-    return seen.map(function (x) { return x[1] + " " + x[0].charAt(0).toLowerCase() + x[0].slice(1); }).join(" · ");
+    rows.filter(function (r) { return r.says.length > 1 && r.says[0][0] === "Permit"; }).forEach(function (r) { var hit = seen.filter(function (x) { return x[0] === r.st[1]; })[0]; if (hit) hit[1]++; else seen.push([r.st[1], 1]); });
+    return seen.map(function (x) { return x[1] + " " + x[0].charAt(0).toLowerCase() + x[0].slice(1); });
   }
-  function rcCompare(no, conditions, rows, note) {
-    return '<section class="s4-block">' + s4Sec("Permit ↔ Route survey", "Read from both documents. We show both values and do not pick one.") +
-      '<dl class="rc-top"><div><dt>Permit</dt><dd>' + no + '</dd></div><div><dt>Conditions</dt><dd>' + conditions + '</dd></div><div><dt>Result</dt><dd>' + escapeHtml(rcResult(rows)) + '</dd></div></dl>' + rcTable(rows, true, "Permit compared with the route survey") + (note || "") + '</section>';
+  function aCard(name, desc, body, cls) { return '<section class="s2n-card ' + (cls || "") + '"><h2>' + escapeHtml(name) + '</h2>' + (desc ? '<p class="s2n-desc">' + escapeHtml(desc) + '</p>' : "") + body + '</section>'; }
+  // o: title, sub, km, map, no, cond, note, rows, stops, stopsSub
+  function aView(o) {
+    var dd = function (t, v) { return '<div><dt>' + t + '</dt><dd>' + v + '</dd></div>'; }, nf = '<span class="rc-n">Not found</span>', rows = aOrder(o.rows);
+    return '<div class="ra-top"><section class="s2n-card ra-route"><div class="rc-route"><div><h2>' + escapeHtml(o.title) + '</h2><p class="s2n-desc">' + escapeHtml(o.sub) + '</p></div><dl><div><dt>Route survey</dt><dd>' + escapeHtml(o.km || "Not found") + '</dd></div><div id="s4Gkm" hidden><dt>Google Maps</dt><dd></dd></div></dl></div>' + o.map + '</section>' +
+      '<div class="ra-side">' + aCard("Permit ↔ Route survey", "Read from both documents. We show both values and do not pick one.", '<dl class="ra-permit">' + dd("Permit", o.no ? escapeHtml(o.no) : nf) + dd("Conditions", o.cond ? escapeHtml(o.cond) : nf) + dd("Result", aResult(rows).map(function (x) { return '<span>' + escapeHtml(x) + '</span>'; }).join("")) + '</dl>' + (o.note || "")) +
+      rcStops(o.stops, o.stopsSub) + '</div></div>' +
+      aCard("Stops and stretches that need attention", "Rows to check come first. Each source opens the document at that page.", aTable(rows), "ra-att");
   }
-  function rcHead(title, sub, warn, km, mapHtml) {
-    return '<section class="s4-block"><div class="rc-route"><div class="s4-sec-h"><h2>' + escapeHtml(title) + '</h2><p>' + escapeHtml(sub) + '</p>' + (warn ? '<p class="rc-warn">' + escapeHtml(warn) + '</p>' : "") + '</div><dl><div><dt>Route survey</dt><dd>' + escapeHtml(km || "Not found") + '</dd></div><div id="s4Gkm" hidden><dt>Google Maps</dt><dd></dd></div></dl></div>' + mapHtml + '</section>';
-  }
-  function rcAttention(rows) { return '<section class="s4-block">' + s4Sec("Stops and stretches that need attention", "From the route survey.") + rcTable(rows, false, "Stops and stretches that need attention") + '</section>'; }
-  function rcSurvey(hit, label) { return hit.p ? rcSrc("Route survey p." + hit.p, "survey|" + label) : '<span class="rc-n">—</span>'; }
   function rcStops(list, sub) {
     var open = !!s4.stopsOpen;
-    if (!list.length) return s4Block("Stops along the route", "", s4Li("No stops found", "We look for rows that start with km in the route survey."));
-    return '<section class="s4-block rc-stops"><button type="button" data-s4-stops="1" aria-expanded="' + open + '" aria-controls="rcStops"><span><b>' + list.length + (list.length === 1 ? " stop" : " stops") + ' along the route</b><small>' + escapeHtml(sub) + '</small></span><i aria-hidden="true"></i></button><div class="s4-list" id="rcStops"' + (open ? "" : " hidden") + '>' + list.map(function (x) { return s4Li(x[0], x[1]); }).join("") + '</div></section>';
-  }
-  function rcNeed(open) {
-    return '<section class="s4-block s4-need">' + s4Sec("Needs a person", open.length ? open.length + (open.length === 1 ? " item" : " items") : "") + (open.length ? open.map(function (i) {
-      return s4Band("warn", i.t, i.s, noteBox(i.key) + '<div class="s4-band-act">' + noteBtn(i.key) + '</div>');
-    }).join("") : s4Band("ok", "Nothing to fix here", "Nothing on this screen is approved yet.")) + '</section>';
+    if (!list.length) return aCard("Stops along the route", "No stops found. We look for rows that start with km in the route survey.", "");
+    return '<section class="s2n-card rc-stops"><button type="button" data-s4-stops="1" aria-expanded="' + open + '" aria-controls="rcStops"><span><b>' + list.length + (list.length === 1 ? " stop" : " stops") + ' along the route</b><small>' + escapeHtml(sub) + '</small></span><i aria-hidden="true"></i></button><div class="s4-list" id="rcStops"' + (open ? "" : " hidden") + '>' + list.map(function (x) { return s4Li(x[0], x[1]); }).join("") + '</div></section>';
   }
   // "Works, Vadodara, Gujarat, India" gives town "Vadodara" and place "Works"
   function rcPlace(t) {
@@ -2886,45 +2877,37 @@
   }
   function s4ViewReal() {
     var ends = routeEnds(), open = routeOpen(), v = s3State.survey.vals, pv = (s3State.permit && s3State.permit.vals) || [], ph = s3V("permit", "Permitted height"), size = s3V("survey", "Loaded size"), len = s3V("survey", "Route length"), pr = s3V("permit", "National highway route"), low = s3V("survey", "Lowest clearance"), br = s3V("survey", "Bridge"), ol = s3V("survey", "Overhead line"), co = s3V("permit", "Conditions"), no = s3V("permit", "Permit number"), rt = s3V("survey", "Route"), sp = s3V("survey", "Speed");
-    var is = function (k) { return open.some(function (i) { return i.key === k; }); }, NF = '<span class="rc-n">Not found</span>';
+    var is = function (k) { return open.some(function (i) { return i.key === k; }); }, src = function (hit, doc, label) { return hit.p ? [(doc === "permit" ? "Permit p." : "Route survey p.") + hit.p, doc + "|" + label] : [""]; };
     var bs = routeBridges(), cb = pv.bridge, one = bs[0], limit = one && (one.note.match(/limit[^\d]{0,12}([\d.]+)\s*t\b/i) || [])[1], pkm = (pr.v.match(/[\d.,]*\d\s*km\b/i) || [])[0], sn = parseFloat(String(len.v).replace(/,/g, "")), pn = parseFloat(String(pkm || "").replace(/,/g, ""));
-    var bridge = !br.v ? NF : (bs.length === 1 ? rcCell(limit ? limit + " t limit" : one.name, one.km + (limit ? ", " + one.name.replace(/^bridge,\s*/i, "") : ""), br.p, "survey|Bridge") : (bs.length ? rcCell(bs.length + " bridges", bs.map(function (x) { return x.km; }).join(", "), br.p, "survey|Bridge") : rcCell(br.v, "", br.p, "survey|Bridge")));
-    var lenSt = !len.v || !pkm ? ["warn", "Not found"] : (pn <= sn ? ["none", "Explained"] : ["warn", "To check"]);
-    var rows = rcOrder([
-      ["Bridges", cb ? rcCell(cb.v, cb.d, cb.p, "permit|Conditions") : NF, bridge, "warn", br.v ? "To check" : "Not found"],
-      ["Route length", rcCell(pkm, "national highway only", pr.p, "permit|National highway route"), rcCell(len.v, "", len.p, "survey|Route length")].concat(lenSt),
-      ["Height", rcCell(ph.v, "", ph.p, "permit|Permitted height"), rcCell(v.loadedH ? pdShow(v.loadedH) : "", "", size.p, "survey|Loaded size")].concat(!ph.v || !v.loadedH ? ["warn", "Not found"] : (is("height") ? ["warn", "Above the permit"] : ["none", "Checked at inspection"]))
-    ]);
-    var lp = String(low.v).split(" at "), only = rcOrder([
-      ["Overhead line", rcCell(ol.v), rcSurvey(ol, "Overhead line"), "warn", ol.v ? "To check" : "Not found"],
-      ["Speed", rcCell(sp.v), rcSurvey(sp, "Speed")].concat(sp.v ? ["ok", "Read"] : ["warn", "Not found"]),
-      ["Lowest clearance", rcCell(lp[0], lp.slice(1).join(" at ")), rcSurvey(low, "Lowest clearance")].concat(!low.v ? ["warn", "Not found"] : (is("clear") ? ["warn", "Load does not fit"] : ["none", "Checked at inspection"]))
-    ]);
+    var bridge = !br.v ? ["Route survey", ""] : bs.length === 1 ? ["Route survey", (limit ? limit + " t limit at " : one.name + ", ") + one.km, (limit ? one.name + ". " : "") + one.note] : bs.length ? ["Route survey", bs.length + " bridges", bs.map(function (x) { return x.km + ": " + (x.note || x.name); }).join(" ")] : ["Route survey", br.v];
+    var line = ends.stops.filter(function (x) { return /overhead|power line|(HT|LT|kV) line|electric/i.test(x.name + " " + x.note); }), lp = String(low.v).split(" at ");
+    var rows = [
+      { key: is("bridges") ? "bridges" : "", name: "Bridges", says: [["Permit", cb ? cb.v : "", cb ? cb.d : ""], bridge], src: [cb ? src(cb, "permit", "Conditions") : [""], src(br, "survey", "Bridge")], st: ["warn", br.v ? "To check" : "Not found"] },
+      { key: is("line") ? "line" : "", name: "Overhead line", says: [line.length === 1 ? ["", line[0].name + " at " + line[0].km, line[0].note] : ["", ol.v]], src: [src(ol, "survey", "Overhead line")], st: ["warn", ol.v ? "To check" : "Not found"] },
+      { name: "Route length", says: [["Permit", pkm || "", pkm ? "National highway only" : ""], ["Route survey", len.v]], src: [pkm ? src(pr, "permit", "National highway route") : [""], src(len, "survey", "Route length")], st: !len.v || !pkm ? ["warn", "Not found"] : pn <= sn ? ["none", "Explained"] : ["warn", "To check"] },
+      { key: is("height") ? "height" : "", name: "Height", says: [["Permit", ph.v], ["Route survey", v.loadedH ? pdShow(v.loadedH) : ""]], src: [src(ph, "permit", "Permitted height"), v.loadedH ? src(size, "survey", "Loaded size") : [""]], st: !ph.v || !v.loadedH ? ["warn", "Not found"] : is("height") ? ["warn", "Above the permit"] : ["none", "Checked at inspection"] },
+      { key: is("clear") ? "clear" : "", name: "Lowest clearance", says: [["", lp[0], lp.slice(1).join(" at ")]], src: [src(low, "survey", "Lowest clearance")], st: !low.v ? ["warn", "Not found"] : is("clear") ? ["warn", "Load does not fit"] : ["none", "Checked at inspection"] },
+      { name: "Speed", says: [["", sp.v]], src: [src(sp, "survey", "Speed")], st: sp.v ? ["ok", "Read"] : ["warn", "Not found"] }
+    ];
+    if (is("start")) rows.unshift({ key: "start", name: "Start of the route", says: [["Stage 2", stage2State.siteName], ["Route survey", v.from]], src: [src(rt, "survey", "Route")], st: ["warn", "Differs"] });
     var a = rcPlace(ends.start), z = rcPlace(ends.end), both = s4Points().both;
-    var left = rcHead(a.town + " to " + z.town, [a.place && z.place ? a.place + " to " + z.place : "", "Route survey" + (rt.p ? " p." + rt.p : "")].filter(Boolean).join(" · "), is("start") ? "Stage 2 has a different start: " + stage2State.siteName : "", len.v,
-      both ? '<div class="s4-map" id="s4MapHost" role="img" aria-label="Route map"><span>Loading the map</span></div><p class="s4-quiet">The map uses the addresses from Stage 2.</p><p class="s4-quiet" id="s4MapNote" aria-live="polite"></p>' : '<p class="s4-quiet">Pick the start and the destination from the list in Stage 2 to see this route on the map.</p>') +
-      rcCompare(no.v ? escapeHtml(no.v) : NF, co.v ? escapeHtml(co.v) : NF, rows) +
-      rcAttention(only);
-    return s4Cols(left, rcNeed(open) + rcStops(ends.stops.map(function (x) { return [x.km + " · " + x.name, x.note]; }), ends.stops.length ? "Route survey p." + ends.stops[0].p : ""));
+    return aView({ title: a.town + " to " + z.town, sub: [a.place && z.place ? a.place + " to " + z.place : "", "Route survey" + (rt.p ? " p." + rt.p : "")].filter(Boolean).join(" · "), km: len.v, no: no.v, cond: co.v, rows: rows,
+      map: both ? '<div class="s4-map" id="s4MapHost" role="img" aria-label="Route map"><span>Loading the map</span></div><p class="s4-quiet">The map uses the addresses from Stage 2.</p><p class="s4-quiet" id="s4MapNote" aria-live="polite"></p>' : '<div class="s4-map ra-nomap"><p>Pick the start and the destination from the list in Stage 2 to see this route on the map.</p></div>',
+      stops: ends.stops.map(function (x) { return [x.km + " · " + x.name, x.note]; }), stopsSub: ends.stops.length ? "Route survey p." + ends.stops[0].p : "" });
   }
   function s4ViewA() {
     if (realRoute()) return s4ViewReal();
     var differ = s4.A === "differ", start = s4Names().start;
-    var rows = [
-      ["Bridges", rcCell("[m]", "C-07, longest span", 2, "permit|Conditions"), rcCell("[m]", "span", 12, "survey|Bridge span")].concat(differ ? ["warn", "Differs"] : ["ok", "Matches"]),
-      ["Route length", rcCell("[km]", "national highway only", 1, "permit|National highway route"), rcCell("[km]", "", 1, "survey|Route length"), "none", "Explained"],
-      ["Height", rcCell("5.48 m", "", 1, "permit|Permitted height"), rcCell("[m]"), "none", "Checked at inspection"]
-    ];
-    var left = rcHead(start + " to Shahapur (VS-2)", "Leg 1 · route survey", "", "[km]",
-      '<div class="s4-map" id="s4MapHost" role="img" aria-label="Route map"><svg viewBox="0 0 500 200" preserveAspectRatio="none" aria-hidden="true"><path d="M30 160 C120 150 150 60 250 90 S400 40 470 36" fill="none" stroke="#1216f2" stroke-width="3" stroke-linecap="round" stroke-dasharray="1 8"/><circle cx="30" cy="160" r="6" fill="#17693a"/><circle cx="470" cy="36" r="6" fill="#a3221b"/></svg><span>Map · sample route</span></div><p class="s4-quiet">' + (s4Points().custom ? "The map uses the addresses from Stage 2." : "Sample route. Pick the start and destination in Stage 2 to show them here.") + '</p><p class="s4-quiet" id="s4MapNote" aria-live="polite"></p>') +
-      rcCompare("2026/HT5/20271", "C-03, C-07, C-11", rows) +
-      rcAttention((s4.A === "point" ? [["Point [no.] · Underpass", rcCell("Coordinates about 10 km off the route"), "Route survey [page]", "warn", "Needs a look"]] : []).concat([
-        ["Overhead line", rcCell("Wire lifting arranged by the transporter"), rcSurvey({ p: 9 }, "Overhead line"), "warn", "Owner to confirm"],
-        ["Speed", rcCell("[km/h]"), "Route survey [page]", "none", "Read"]]));
-    var right = rcNeed(s4.A === "point" ? routeOpen().filter(function (x) { return x.key === "point"; }) : differ ? [{ key: "bridges", t: "Bridge span differs", s: "Permit C-07 and route survey p.12 give different spans. We show both and do not pick one." }] : []) +
-      rcStops([["P01 · " + start, "Loading inspection"], ["Overhead line", "Route survey p.9"], ["Bridge", "Span check · route survey p.12"], ["Shahapur (VS-2)", "Trailer is reconfigured here"]], "Leg 1 · " + start + " to Shahapur") +
-      '<div class="s4-aside"><b>Leg 2 is not covered here</b><p>The trailer changes at Shahapur. Leg 2 needs its own inspection and release.</p></div>';
-    return s4Cols(left, right);
+    return aView({ title: start + " to Shahapur (VS-2)", sub: "Leg 1 · route survey", km: "[km]", no: "2026/HT5/20271", cond: "C-03, C-07, C-11",
+      map: '<div class="s4-map" id="s4MapHost" role="img" aria-label="Route map"><svg viewBox="0 0 500 200" preserveAspectRatio="none" aria-hidden="true"><path d="M30 160 C120 150 150 60 250 90 S400 40 470 36" fill="none" stroke="#1216f2" stroke-width="3" stroke-linecap="round" stroke-dasharray="1 8"/><circle cx="30" cy="160" r="6" fill="#17693a"/><circle cx="470" cy="36" r="6" fill="#a3221b"/></svg><span>Map · sample route</span></div><p class="s4-quiet">' + (s4Points().custom ? "The map uses the addresses from Stage 2." : "Sample route. Pick the start and destination in Stage 2 to show them here.") + '</p><p class="s4-quiet" id="s4MapNote" aria-live="polite"></p>',
+      note: '<div class="ra-note"><b>Shahapur (VS-2)</b><p>The trailer is reconfigured there. Leg 2 needs its own inspection and release. This check covers Leg 1 only.</p></div>',
+      rows: (s4.A === "point" ? [{ key: "point", name: "Point [no.] · Underpass", says: [["", "Coordinates about 10 km off the route"]], src: [["Route survey [page]"]], st: ["warn", "Needs a look"] }] : []).concat([
+        { key: differ ? "bridges" : "", name: "Bridges", says: [["Permit", "[m]", "C-07, longest span"], ["Route survey", "[m]", "Span"]], src: [["Permit p.2", "permit|Conditions"], ["Route survey p.12", "survey|Bridge span"]], st: differ ? ["warn", "Differs"] : ["ok", "Matches"] },
+        { key: "line", name: "Overhead line", says: [["", "Wire lifting arranged by the transporter"]], src: [["Route survey p.9", "survey|Overhead line"]], st: ["warn", "Owner to confirm"] },
+        { name: "Route length", says: [["Permit", "[km]", "National highway only"], ["Route survey", "[km]"]], src: [["Permit p.1", "permit|National highway route"], ["Route survey p.1", "survey|Route length"]], st: ["none", "Explained"] },
+        { name: "Height", says: [["Permit", "5.48 m"], ["Route survey", "[m]"]], src: [["Permit p.1", "permit|Permitted height"]], st: ["none", "Checked at inspection"] },
+        { name: "Speed", says: [["", "[km/h]"]], src: [["Route survey [page]"]], st: ["none", "Read"] }]),
+      stops: [["P01 · " + start, "Loading inspection"], ["Overhead line", "Route survey p.9"], ["Bridge", "Span check · route survey p.12"], ["Shahapur (VS-2)", "Trailer is reconfigured here"]], stopsSub: "Leg 1 · " + start + " to Shahapur" });
   }
   function s4Cols(l, r) { return '<div class="s4-cols"><div class="s4-left">' + l + '</div><div class="s4-right">' + r + '</div></div>'; }
 
@@ -3618,7 +3601,7 @@
     $("#s4Continue").textContent = cfg.next;
     $("#s4Hint").textContent = s4Hint();
     var cur = step === "B" ? (s4.checked ? s4.result : null) : s4[step];
-    $("#s4Body").innerHTML = '<div class="s4-panel"><div class="s4-tabs-row">' + s4Tabs() + '</div>' + (step === "A" ? s4ViewA() : (step === "B" ? s4ViewB() : "")) + '</div>' + (step === "C" ? s4ViewC() : "") +
+    $("#s4Body").innerHTML = '<div class="s4-panel"><div class="s4-tabs-row">' + s4Tabs() + '</div>' + (step === "B" ? s4ViewB() : "") + '</div>' + (step === "A" ? s4ViewA() : step === "C" ? s4ViewC() : "") +
       ((step === "A" && realRoute()) || (step === "C" && s3Real("oem")) ? "" : sampleChips("data-s4-sample", S4_SAMPLES[step], cur || "none")) + '<p class="s4-foot">' + s4Foot(step) + '</p>';
     if (step === "A" && $("#s4MapHost")) s4InitMap();
   }
