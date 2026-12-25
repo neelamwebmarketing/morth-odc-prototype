@@ -1802,3 +1802,5 @@ button.s5-ph:hover{box-shadow:0 0 0 2px #c3c9f7}
 @media(max-width:900px){.c-kpis{grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}}
 @media(max-width:640px){.rc-c .rc-has-x{border-bottom:0}.rc-c .rc-xr{display:block;padding-top:0}.rc-c .rc-xr td{display:block}.c-card{padding:20px 16px}}
 .s4-panel>.s4-tabs-row:last-child{margin-bottom:0}
+.s1-inline-edit .s4-err:empty{display:none}
+.s1-inline-input[aria-invalid="true"]{border-color:var(--bad)}

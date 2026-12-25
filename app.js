@@ -2105,8 +2105,8 @@
     } else if (def.type === "incoterm") {
       input = '<select class="s1-inline-input" data-field-input="main" aria-label="Incoterm"><option value="">Choose Incoterm</option>' +
         INCOTERM_CODES.map(function (o) { return '<option value="' + o + '">' + o + '</option>'; }).join("") + '</select>' +
-        '<div class="s2n-combo"><svg class="s2n-pin" viewBox="0 -960 960 960" aria-hidden="true"><path d="' + PIN_PATH + '"/></svg><input class="s1-inline-input" id="incPlace" type="text" data-field-input="place" role="combobox" aria-expanded="false" aria-autocomplete="list" aria-controls="incPlaceList" autocomplete="off" placeholder="Named place, e.g. Mundra Port (optional)" aria-label="Named place (optional)"><ul class="s2n-list" id="incPlaceList" role="listbox" aria-label="Named place suggestions" hidden></ul></div>' +
-        '<small class="s2n-pick" id="incPlaceNote" aria-live="polite"></small>';
+        '<div class="s2n-combo"><svg class="s2n-pin" viewBox="0 -960 960 960" aria-hidden="true"><path d="' + PIN_PATH + '"/></svg><input class="s1-inline-input" id="incPlace" type="text" data-field-input="place" role="combobox" aria-expanded="false" aria-autocomplete="list" aria-controls="incPlaceList" autocomplete="off" placeholder="Named place, e.g. Mundra Port" aria-label="Named place"><ul class="s2n-list" id="incPlaceList" role="listbox" aria-label="Named place suggestions" hidden></ul></div>' +
+        '<small class="s2n-pick" id="incPlaceNote" aria-live="polite"></small><small class="s4-err" id="incErr" role="alert"></small>';
     } else if (def.type === "money") {
       input = '<input class="s1-inline-input" type="text" maxlength="3" data-field-input="currency" value="INR" placeholder="Currency, e.g. INR" aria-label="Currency">' +
         '<input class="s1-inline-input" type="number" min="0" step="0.01" data-field-input="main" placeholder="Amount" aria-label="Cargo value amount">';
@@ -2172,6 +2172,14 @@
     if (!isRead(doc)) return;
     function ctl(name) { var c = row.querySelector('[data-field-input="' + name + '"]'); return c ? String(c.value || "").trim() : ""; }
     var main = ctl("main");
+    // The Stage 1 brief: a named place comes with every Incoterm, for example FOB Mundra.
+    if (def.type === "incoterm" && (!main || !ctl("place"))) {
+      var bad = row.querySelector('[data-field-input="' + (main ? "place" : "main") + '"]');
+      row.querySelectorAll("[data-field-input]").forEach(function (c) { c.removeAttribute("aria-invalid"); c.removeAttribute("aria-describedby"); });
+      bad.setAttribute("aria-invalid", "true"); bad.setAttribute("aria-describedby", "incErr");
+      $("#incErr").textContent = main ? "Add the named place. Every Incoterm needs one, for example FOB Mundra." : "Choose the Incoterm, or click Cancel.";
+      bad.focus(); return;
+    }
     if (!main) { showToast("Enter a value or cancel the update."); return; }
     var before = def.doc === "inv" ? (doc.data.fields || {})[def.key] : doc.data[def.key], oldPlace = def.type === "incoterm" && (doc.data.fields || {}).namedPlace;
     if (def.doc === "inv") {
@@ -2183,8 +2191,7 @@
         f.hsnCode = maker(main);
       } else if (def.type === "incoterm") {
         f.incoterm = maker(main);
-        var place = ctl("place");
-        if (place) f.namedPlace = maker(place, stage2State.incPlace ? { place: stage2State.incPlace } : {}); // the picked place keeps its latitude and longitude
+        f.namedPlace = maker(ctl("place"), stage2State.incPlace ? { place: stage2State.incPlace } : {}); // the picked place keeps its latitude and longitude
         doc.data.meta = doc.data.meta || {};
         doc.data.meta.incoterms = main;
       } else if (def.type === "money") {
@@ -2298,6 +2305,7 @@
     }
     if (event.target.id === "incPlace") {
       stage2State.incPlace = null;
+      if (event.target.value.trim()) { event.target.removeAttribute("aria-invalid"); $("#incErr").textContent = ""; }
       s2PlaceNotes();
       s2Suggest("inc", event.target.value);
     }
