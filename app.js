@@ -2417,14 +2417,28 @@
     var kg = function (l, re) { var f = pdFind(doc, re, function (v) { return pdNumKg(v) != null; }); add(l, f, f ? pdNumKg(f.v) : null); };
     var cg = function () {
       var f = null;
-      pdRows(doc, /\b(CG|C\.G\.|COG|centre of gravity|center of gravity)\b/i).some(function (r) {
+      pdRows(doc, /\b(CG|C\.G\.|COG|centre of gravity|center of gravity)\b/i).filter(function (r) { return !/trailer|combined/i.test(r.cells[0].s); }).some(function (r) {
         var s = r.t.replace(/^.*?\b(CG|C\.G\.|COG|centre of gravity|center of gravity)\b/i, "$1");
         var m = s.match(/(?:height|vertical|above|\bz\b)[^\d]{0,24}([\d.]*\d)\s*(mm|cm|m)\b/i) || s.match(/([\d.]*\d)\s*(mm|cm|m)\b[^\d]{0,16}(?:above|high|height|from (?:the )?(?:base|bottom|ground))/i);
         if (m) f = { v: pdShow(pdM(m[1], m[2])), p: r.p, n: pdM(m[1], m[2]) };
         return !!m;
       });
-      if (!f) { var g = pdFind(doc, /\b(CG|C\.G\.|COG|centre of gravity|center of gravity)\b/i, function (v) { return pdNumM(v) != null; }); if (g) f = { v: pdShow(pdNumM(g.v)), p: g.p, n: pdNumM(g.v) }; }
+      if (!f) { var g = pdFind(doc, /^(?!.*(trailer|combined)).*\b(CG|C\.G\.|COG|centre of gravity|center of gravity)\b/i, function (v) { return pdNumM(v) != null; }); if (g) f = { v: pdShow(pdNumM(g.v)), p: g.p, n: pdNumM(g.v) }; }
       add("CG height", f, f && f.n);
+    };
+    // The trailer's own CG height: the stowage or lashing plan usually gives it (Varun, 25 Dec). Listed only when the plan has it.
+    // A sideways or lengthwise CG is not a height, so it is left out. The words after the number say where it is measured from.
+    var tcg = function () {
+      var hit = null;
+      pdRows(doc, /\b(CG|C\.G\.|COG|cent(re|er) of gravity)\b/i).some(function (r) {
+        var l = r.cells[0].s, v = r.cells.slice(1).map(function (c) { return c.s; }).join(" ") || l, all = l + " " + v;
+        if (!/trailer/i.test(l) || !/\b(CG|C\.G\.|COG|cent(re|er) of gravity)\b/i.test(l) || /combined|cargo|sideways|lengthwise|transverse|lateral|longitudinal|from (the )?(front|rear|side|edge)/i.test(all)) return false;
+        if (!/height|vertical/i.test(l) && !/ground|road|above|high/i.test(v)) return false;
+        var n = pdNumM(v); if (!(n > 0)) return false;
+        hit = { v: pdShow(n) + (/ground|road/i.test(all) ? " from the ground" : (all.match(/(above|from) (the )?(trailer )?(deck|base|platform|chassis|bed)/i) || [""])[0].replace(/^(?=.)/, " ")), p: r.p, n: n };
+        return true;
+      });
+      if (hit) add("Trailer CG height", hit, hit.n);
     };
     var from = pdFind(doc, /^(from|origin|start|starting point|loading point|route from)$/i), to = pdFind(doc, /^(to|destination|end|end point|unloading point|route to)$/i);
     if (key === "oem") { len("Cargo length", 0, /^(cargo |overall |total )?length/i); len("Cargo width", 1, /^(cargo |overall |total )?(width|breadth)/i); len("Cargo height", 2, /^(cargo |overall |total )?height$/i); kg("Cargo weight", PD_WEIGHT); cg(); }
@@ -2450,13 +2464,13 @@
       add("Trailer arrangement", pdFind(doc, /(trailer|axle|module|modular)?\s*(arrangement|configuration)$|^axle lines?$|^(number|no\.?) of axle/i) || (function () { var h = pdRows(doc, /\b\d+\s*axle lines?\b/i)[0]; return h && { v: h.t.match(/\b\d+\s*axle lines?\b/i)[0], p: h.p }; })());
       add("Trailer", pdFind(doc, /^(trailer|trailer (type|make|model|used|name)|transport vehicle|vehicle|vehicle type)$/i));
       kg("Trailer weight", /trailer.*(weight|tare|mass)|^tare( weight)?$/i); kg("Cargo weight", PD_WEIGHT);
-      add("Support under the cargo", pdFind(doc, /saddle|support|bearer|dunnage|cradle|packing under|sleepers?$/i));
+      add("Support under the cargo", pdFind(doc, /saddle|support|bearer|dunnage|cradle|packing under|sleepers?$/i)); tcg();
     }
     if (key === "lashing") {
       var lp = pdFind(doc, /^(lashing (points?|method|type|arrangement|material|equipment)|(number|no\.?) of (lashings?|chains?|(lashing )?points?)|lashings?|chains?|total lashings?)$/i), ch = pdFind(doc, /^chain lashings?$|^chains?$/i, function (v) { return /\d/.test(v); });
       add("Lashing points", lp && ch && lp.v !== ch.v ? { v: ch.v + " · " + lp.v, p: lp.p } : lp || ch);
       add("Stoppers", pdFind(doc, /stoppers?|chocks?|blocking/i));
-      len("Cargo width", 1, /^(cargo |overall )?(width|breadth)/i); kg("Trailer weight", /trailer.*(weight|tare|mass)|^tare( weight)?$/i); cg();
+      len("Cargo width", 1, /^(cargo |overall )?(width|breadth)/i); kg("Trailer weight", /trailer.*(weight|tare|mass)|^tare( weight)?$/i); cg(); tcg();
     }
     if (key === "permit") {
       add("Permit number", pdFind(doc, /^(permit|permission|approval|reference|application|ref\.?)\s*(no\.?|number|id|ref\.?)?$/i, function (v) { return /\d/.test(v); }));
@@ -2746,8 +2760,8 @@
       add("Axle lines", /^((no\.?|number) of )?axle lines?$/i, function (v) { return /\d/.test(v); });
       add("Declared axle load", /load per axle|axle load/i, function (v) { return /\d/.test(v); });
       add("Saddles", /^saddles?( type)?$/i); add("Stoppers", /^(stoppers?|chocks?)$/i);
-      // Listed only when the document gives them: not every trailer configuration does. Both are heights from the ground.
-      [["Trailer CG height", /^trailer (cg|c\.g\.|cog|cent(re|er) of gravity)( \((cg|cog)\))? height( \(?(above|from) (the )?ground\)?)?$/i], ["Trailer deck height", /^(trailer )?(deck|platform|loading) height( \(?(above|from) (the )?ground\)?)?$/i]].forEach(function (x) {
+      // Listed only when the document gives it: not every trailer configuration does. It is a height from the ground.
+      [["Trailer deck height", /^(trailer )?(deck|platform|loading) height( \(?(above|from) (the )?ground\)?)?$/i]].forEach(function (x) {
         var f = pdFind(doc, x[1], function (v) { return pdNumM(v) > 0; });
         if (f) list.push({ l: x[0], v: pdShow(pdNumM(f.v)), p: f.p });
       });
@@ -3184,7 +3198,8 @@
   var CMP = {
     width: [["oem", "Cargo width"], ["lashing", "Cargo width"]],
     weight: [["oem", "Cargo weight"], ["stowage", "Cargo weight"], ["survey", "Loaded weight"]],
-    tweight: [["stowage", "Trailer weight"], ["lashing", "Trailer weight"]]
+    tweight: [["stowage", "Trailer weight"], ["lashing", "Trailer weight"]],
+    tcg: [["stowage", "Trailer CG height"], ["lashing", "Trailer CG height"]]
   };
   function docNum(x) { return x.n != null ? x.n : (pdNumKg(x.v) != null ? pdNumKg(x.v) : pdNumM(x.v)); }
   function cGroups() {
@@ -3291,11 +3306,22 @@
       var x = bVal("config", label);
       return x.v ? [label, x.v + " from the ground", conf.from, ["none", "Provisional"], ["b", "config"]] : [label, "", conf ? "Not found in the trailer configuration" : "Trailer configuration not added in 4B", need];
     };
-    return [pick("Cargo weight", "Cargo weight"), cg, pick("Trailer weight", "Trailer weight"), trailer("Trailer CG height"), trailer("Trailer deck height"),
+    return [pick("Cargo weight", "Cargo weight"), cg, pick("Trailer weight", "Trailer weight"), cgTrailer(need), trailer("Trailer deck height"),
       s4.saddle ? ["Saddle or packing height", s4.saddle + " m", "Added by you", ["info", "Added by you"]] : ["Saddle or packing height", "", "Add the saddle height in the Vehicle group", need]];
   }
+  // From the stowage and lashing plans. Both values show when they differ. A height with no "from the ground" is shown but not used.
+  function cgTrailer(need) {
+    var L = "Trailer CG height", got = CMP.tcg.map(function (k) { var x = s3V(k[0], k[1]); x.k = k[0]; return x; }).filter(function (x) { return x.v; });
+    if (!got.length) {
+      var there = CMP.tcg.filter(function (k) { return s3State[k[0]] && s3State[k[0]].status === "read"; }).map(function (k) { return s3Doc(k[0]).short; });
+      return [L, "", there.length ? "Not found in the " + there.join(" or the ") : "Stowage and lashing plans not added in Stage 3", need];
+    }
+    var differ = got.some(function (x) { return x.v !== got[0].v; });
+    return [L, got.map(function (x) { return x.v; }).filter(function (v, i, a) { return a.indexOf(v) === i; }).join(" or "), got.map(function (x) { return x.src; }).join(" · "),
+      differ ? ["warn", "Conflict"] : !/from the ground$/.test(got[0].v) ? ["warn", /(above|from) /.test(got[0].v) ? "Not from the ground" : "Start point not given"] : got.length > 1 ? ["ok", "Verified"] : ["none", "Provisional"], ["s3", got[0].k, L]];
+  }
   function cgResult(rows) {
-    if (rows.some(function (r) { return !r[1] || r[3][1] === "Conflict"; })) return null;
+    if (rows.some(function (r) { return !r[1] || r[3][1] === "Conflict" || r[3][1] === "Not from the ground" || r[3][1] === "Start point not given"; })) return null;
     var cw = pdNumKg(rows[0][1]), ch = pdNumM(rows[1][1]), tw = pdNumKg(rows[2][1]), th = pdNumM(rows[3][1]), deck = pdNumM(rows[4][1]), sad = Number(s4.saddle);
     if (![cw, ch, tw, th, deck, sad].every(function (x) { return x > 0; })) return null;
     var h = deck + sad + ch, kg = function (x) { return Math.round(x).toLocaleString("en-IN") + " kg"; }, m = function (x) { return x.toFixed(2) + " m"; };
@@ -3312,7 +3338,7 @@
       '<p class="c-note">' + (anyReal() ? "Verified: two documents agree, or the OEM drawing gives the CG. Provisional: only one document gives it." : "Provisional: the source is not final yet. The stowage plan is still ‘For approval’.") + " Conflict: two documents differ, and we show both. This screen never releases anything.</p>" +
       groups.map(function (g) { return card(g.key, g.name, "", cTable(g.name, g.rows, open)); }).join("") +
       card("cg", "CG of cargo and trailer together", "On the trailer, the cargo sits higher, so the two share one balance point. We work it out from the weight and CG height of each, measured from the ground. The higher it is, the more easily the load can tip.",
-        cTable("CG of cargo and trailer together", cgIn.concat([cgRes ? ["Result", cgRes.v, cgRes.how, ["none", "Calculated"]] : ["Result", "", cgMiss ? "Worked out only when all six inputs are known" : "Two documents give different values. Fix that first", ["none", "Cannot assess"]]]))) +
+        cTable("CG of cargo and trailer together", cgIn.concat([cgRes ? ["Result", cgRes.v, cgRes.how, ["none", "Calculated"]] : ["Result", "", cgMiss ? "Worked out only when all six inputs are known" : cgIn.some(function (r) { return r[3][1] === "Conflict"; }) ? "Two documents give different values. Fix that first" : "The plan must give the trailer CG height from the ground", ["none", "Cannot assess"]]]))) +
       card("safety", "Safety checks", "", cTable("Safety checks", [["Sideways stability", cgRes ? "The limit is not set yet" : "The CG of cargo and trailer together"], ["Forward and braking", "The lashing plan and trailer weight"], ["Hold-down", "The lashing plan"], ["Combined weight", "Cargo, trailer and puller, against the permit"], ["Width on each stretch", "Cargo width against the lanes on the route"]].map(function (c, i) { return [c[0], "", c[1], ["none", !i ? "Cannot assess" : "Calculated later"]]; }), null, ["Check", "What it needs", "State"]));
   }
 
