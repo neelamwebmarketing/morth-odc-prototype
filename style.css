@@ -1802,7 +1802,7 @@ button.s5-ph:hover{box-shadow:0 0 0 2px #c3c9f7}
 .ra-side{display:grid;gap:16px;min-width:0;align-content:start}
 .ra-route{display:flex;flex-direction:column}
 .ra-nomap p{max-width:44ch;padding:16px;text-align:center;font-size:14px;line-height:20px;color:var(--mut)}
-.ra-route .s4-map{flex:1 0 300px;max-height:460px;margin-top:16px}.ra-route .s4-quiet{margin-top:8px}.ra-route .s4-quiet:empty{display:none}
+.ra-route .s4-map{flex:1 0 300px;margin-top:16px}.ra-route .s4-quiet{margin-top:8px}.ra-route .s4-quiet:empty{display:none}
 .ra-permit{display:grid;gap:12px;margin-top:16px}
 .ra-permit dt{font-size:12px;line-height:18px;color:var(--mut)}.ra-permit dd{font-size:14px;line-height:20px;color:var(--ink);overflow-wrap:anywhere}.ra-permit dd>span{display:block}
 .ra-note{margin-top:16px;padding:12px;border-radius:8px;background:var(--info-bg)}.ra-note b{font-size:13px;line-height:20px;font-weight:500}.ra-note p{font-size:13px;line-height:20px}
