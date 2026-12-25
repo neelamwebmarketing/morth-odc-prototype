@@ -1813,3 +1813,5 @@ button.s5-ph:hover{box-shadow:0 0 0 2px #c3c9f7}
 .ra-l{color:var(--mut)}
 @media(max-width:1100px){.ra-top{grid-template-columns:1fr}}
 @media(max-width:640px){.ra-top{gap:12px}.ra-route .s4-map{flex:none;height:220px}.rc-a tbody tr{row-gap:12px}.rc-a tbody td:nth-child(2){grid-column:1/-1}.rc.rc-a .rc-st{grid-column:auto;margin-top:0}.ra-side .s2n-card,.ra-route,.ra-att{padding:20px 16px}}
+.again{flex:none;justify-self:start;min-height:44px;margin-top:-6px;padding:0}.again[hidden]{display:none}
+.again-dialog{width:min(440px,92vw)}.again-dialog h2{font-size:18px;line-height:26px;font-weight:600}.again-dialog>p{margin-top:8px;font-size:14px;line-height:22px;color:var(--mut)}.again-dialog .ck-f{justify-content:flex-end;margin-top:20px}

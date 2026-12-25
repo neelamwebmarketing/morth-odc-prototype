@@ -12,6 +12,10 @@
   var toastTimer = null;
   var stage2State = { tradeContext: null, tradeContextConfirmed: false, suggestedTradeContext: null, tradeManual: false, inspectionSite: null, siteName: "", sitePlace: null, destination: "", destPlace: null, movementType: "standalone" };
 
+  // Every file the user adds, by its temporary address, so the work can be saved in this browser.
+  var FILES = {}, FILE_IDS = new Map();
+  function fileUrl(file) { var u = URL.createObjectURL(file); FILES[u] = file; return u; }
+
   function escapeHtml(value) {
     return String(value == null ? "" : value).replace(/[&<>"']/g, function (char) {
       return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[char];
@@ -1819,7 +1823,7 @@
     doc.token++;
     doc.name = file.name; doc.data = null; doc.sample = false; doc.error = problem;
     if (problem) { doc.status = "error"; doc.file = null; s1.screen = "upload"; renderStage1(); return; }
-    doc.file = file; doc.url = URL.createObjectURL(file); doc.fileType = key === "inv" ? "pdf" : (isExcel ? "excel" : "pdf");
+    doc.file = file; doc.url = fileUrl(file); doc.fileType = key === "inv" ? "pdf" : (isExcel ? "excel" : "pdf");
     if (key === "inv") resetTrade();
     else { s1.workbook = null; s1.sheetName = ""; s1.sheetPick = ""; s1.changeSheet = false; }
     doc.status = "added"; s1.totalsChoice = {}; s1.editPkg = null;
@@ -2337,7 +2341,7 @@
   $("#s1Back").addEventListener("click", goBack);
   $("#back-stage1").addEventListener("click", function () { setStage(1); });
   $("#continue-stage3").addEventListener("click", function () { if (!$("#continue-stage3").disabled) setStage(3); });
-  ["#draft", "#s2Draft"].forEach(function (id) { $(id).addEventListener("click", function () { showToast("Draft saving is not connected in this prototype yet."); }); });
+  ["#draft", "#s2Draft"].forEach(function (id) { $(id).addEventListener("click", function () { keepNow(); }); });
 
   /* ===== Stage 3 · Planning documents (standalone). Uploaded files are read; sample values show only with the sample chips. ===== */
   // v: value label, value, page. A value in [ ] still needs a real sample. An empty value is shown as "Not given".
@@ -2557,7 +2561,7 @@
   function s3Slot(file) { var hit = S3_DOCS.filter(function (d) { return d.match.test(file.name); })[0]; return hit ? hit.key : null; }
 
   function s3ReadFile(key, file) {
-    var entry = { status: "reading", name: file.name, url: URL.createObjectURL(file), vals: [] };
+    var entry = { status: "reading", name: file.name, url: fileUrl(file), vals: [] };
     if ($("#stage4").hidden) { // your files and the sample documents are never mixed on this screen
       var had = false;
       S3_DOCS.forEach(function (d) { if (s3State[d.key] && s3State[d.key].sample) { delete s3State[d.key]; had = true; } });
@@ -2692,7 +2696,7 @@
     s3AddFiles(event.dataTransfer && event.dataTransfer.files, t.dataset.s3 || "all");
   });
   $("#back-stage2").addEventListener("click", function () { setStage(2); });
-  $("#s3Draft").addEventListener("click", function () { showToast("Draft saving is not connected in this prototype yet."); });
+  $("#s3Draft").addEventListener("click", function () { keepNow(); });
   $("#s3Continue").addEventListener("click", function () { if (!$("#s3Continue").disabled) { s4.cur = "A"; setStage(4); } });
 
   /* ===== Stage 4 · References (standalone, sample data) ===== */
@@ -3017,7 +3021,7 @@
     });
   }
   function bLeave(file, look, why, tip) { s4.loose.push({ id: ++s4.looseId, file: file, look: look, why: why, tip: tip }); }
-  function bExtra(file, L) { return { file: file, look: L, name: file.name, url: URL.createObjectURL(file), until: L.until, p: L.untilP || 1, vals: [{ l: "Registration number", v: L.num, p: 1 }, { l: "Valid until", v: L.until, p: L.untilP }] }; }
+  function bExtra(file, L) { return { file: file, look: L, name: file.name, url: fileUrl(file), until: L.until, p: L.untilP || 1, vals: [{ l: "Registration number", v: L.num, p: 1 }, { l: "Valid until", v: L.until, p: L.untilP }] }; }
   function bExtraRows(key) {
     return ["fit", "pol"].map(function (k) {
       var id = k + ":" + key, e = s4.extra[id], X = B_X[k]; if (!e) return "";
@@ -3130,7 +3134,7 @@
     if (target === "oem") { s3ReadFile("oem", file); return; }
     if (/^x:/.test(target)) { bExtraFile(target.slice(2), file); return; }
     if (target === "lift") { s4.lift = file.name; renderStage4(); showToast("Lift plan added."); return; }
-    var e = { name: file.name, url: URL.createObjectURL(file), image: !/\.pdf$/i.test(file.name), reading: true }, d = bDef(target);
+    var e = { name: file.name, url: fileUrl(file), image: !/\.pdf$/i.test(file.name), reading: true }, d = bDef(target);
     bClearSamples();
     if (target === "puller") s4.pullerGone = false;
     bSet(target, e); renderStage4();
@@ -3690,7 +3694,7 @@
     if (s4.cur === "A") s4Go("B"); else if (s4.cur === "B") s4Go("C");
     else setStage(5);
   });
-  $("#s4Draft").addEventListener("click", function () { showToast("Draft saving is not connected in this prototype yet."); });
+  $("#s4Draft").addEventListener("click", function () { keepNow(); });
 
   /* ===== Stage 5 · Inspection and release =====
      Maker answers 20 checks in five loading stages. The Checker signs off, then decides on Leg 1.
@@ -4048,7 +4052,7 @@
   $("#s5File").addEventListener("change", function (event) {
     var f = event.target.files && event.target.files[0]; if (!f || !s5.pick) return;
     if (!/^image\//.test(f.type)) { showToast("Add a photo, for example a JPG or PNG."); return; }
-    s5AddPhoto(s5.pick, URL.createObjectURL(f)); renderStage5(); s4Focus('[data-s5-view="' + s5.pick + '"]');
+    s5AddPhoto(s5.pick, fileUrl(f)); renderStage5(); s4Focus('[data-s5-view="' + s5.pick + '"]');
   });
   $("#photoClose").addEventListener("click", function () { $("#photoDialog").close(); });
   $("#photoDialog").addEventListener("click", function (event) { if (event.target === $("#photoDialog")) $("#photoDialog").close(); });
@@ -4061,7 +4065,7 @@
     else if (s5.tab) s5Tab(s5.tab - 1);
     else { s4.cur = "C"; setStage(4); }
   });
-  $("#s5Draft").addEventListener("click", function () { showToast("Draft saving is not connected in this prototype yet."); });
+  $("#s5Draft").addEventListener("click", function () { keepNow(); });
   $("#s5Second").addEventListener("click", function () { s5.sending = true; s5.accept = ""; s5.reason = ""; s5Top(); s4Focus("#s5Reason"); });
   $("#s5Continue").addEventListener("click", function () {
     var p = s5.phase;
@@ -4096,5 +4100,135 @@
     renderStage1();
   });
 
-  renderStage1();
+  /* ===== Keep the work after a refresh =====
+     Files and answers stay in this browser (IndexedDB). Nothing is sent anywhere.
+     Change KEEP_V when the shape of the saved state changes: older saved work is then cleared. */
+  var KEEP_V = 1, keep = { db: null, on: false, timer: null, chain: Promise.resolve(), stored: {}, warned: false };
+
+  function keepOpen() {
+    return new Promise(function (ok, no) {
+      var r = indexedDB.open("morth-odc-prototype", 1);
+      r.onupgradeneeded = function () { r.result.createObjectStore("work"); r.result.createObjectStore("files"); };
+      r.onsuccess = function () { ok(r.result); };
+      r.onerror = r.onblocked = function () { no(r.error || new Error("blocked")); };
+    });
+  }
+  function keepTx(mode, fn) {
+    return new Promise(function (ok, no) {
+      var t = keep.db.transaction(["work", "files"], mode), out = fn(t.objectStore("work"), t.objectStore("files"));
+      t.oncomplete = function () { ok(out); }; t.onerror = t.onabort = function () { no(t.error); };
+    });
+  }
+  // Copies the state. Each file is stored once on its own, and the copy only points to it.
+  function keepPack(v, files, seen) {
+    if (typeof v === "string") {
+      if (v.indexOf("blob:") !== 0) return v;
+      if (!FILES[v]) return "";
+      return { $url: keepFile(FILES[v], files) };
+    }
+    if (typeof v === "function") return undefined;
+    if (!v || typeof v !== "object" || v instanceof Date) return v;
+    if (v instanceof Blob) return { $file: keepFile(v, files) };
+    if (seen.has(v)) return seen.get(v);
+    var c = Array.isArray(v) ? [] : {};
+    seen.set(v, c);
+    Object.keys(v).forEach(function (k) { c[k] = k === "workbook" ? v[k] : keepPack(v[k], files, seen); });
+    return c;
+  }
+  function keepFile(f, files) { var id = FILE_IDS.get(f); if (!id) { id = Date.now().toString(36) + Math.random().toString(36).slice(2); FILE_IDS.set(f, id); } files[id] = f; return id; }
+  function keepUnpack(v, files, seen) {
+    if (!v || typeof v !== "object" || v instanceof Date) return v;
+    if (v.$file) return files[v.$file] || null;
+    if (v.$url) return files[v.$url] ? fileUrl(files[v.$url]) : "";
+    if (seen.has(v)) return seen.get(v);
+    var c = Array.isArray(v) ? [] : {};
+    seen.set(v, c);
+    Object.keys(v).forEach(function (k) { c[k] = k === "workbook" ? v[k] : keepUnpack(v[k], files, seen); });
+    return c;
+  }
+  function keepStage() { return [1, 2, 3, 4, 5].filter(function (n) { return !$("#stage" + n).hidden; })[0] || 1; }
+  function keepAny() { return keepStage() > 1 || DOCS.inv.status !== "none" || DOCS.pl.status !== "none" || Object.keys(s3State).length > 0; }
+  // A file that is still being read is saved once the reading ends.
+  function keepBusy() {
+    var reading = function (o) { return Object.keys(o).some(function (k) { return o[k] && (o[k].status === "reading" || o[k].reading); }); };
+    return s1.parsing || s4.sorting || reading(DOCS) || reading(s3State) || reading(s4.b);
+  }
+  function keepSave() {
+    clearTimeout(keep.timer); keep.timer = null;
+    keepButtons();
+    if (!keep.on || keepBusy()) return Promise.resolve(false);
+    var files = {}, any = keepAny(), work;
+    if (any) work = keepPack({ v: KEEP_V, stage: keepStage(), docs: DOCS, gross: selectedGrossSource, s1: s1, s2: stage2State, s3: s3State, s3Sample: s3Sample, s4: s4, s5: s5 }, files, new Map());
+    keep.chain = keep.chain.then(function () {
+      if (!keep.on) return false;
+      return keepTx("readwrite", function (w, f) {
+        if (any) w.put(work, "now"); else w.delete("now");
+        Object.keys(files).forEach(function (id) { if (!keep.stored[id]) f.put(files[id], id); });
+        Object.keys(keep.stored).forEach(function (id) { if (!files[id]) f.delete(id); });
+      }).then(function () { keep.stored = files; keep.warned = false; return true; });
+    }).catch(function () {
+      if (!keep.warned) { keep.warned = true; showToast("This browser could not save your work. A refresh will clear it."); }
+      return false;
+    });
+    return keep.chain;
+  }
+  function keepSoon() { if (!keep.timer) keep.timer = setTimeout(keepSave, 150); }
+  function keepNow() {
+    if (keep.on && keepBusy()) { showToast("We are still reading a file. Try again in a moment."); return; }
+    keepSave().then(function (ok) { showToast(ok ? "Draft saved in this browser." : "This browser could not save your work. A refresh will clear it."); });
+  }
+  function keepLoad() {
+    return keepTx("readonly", function (w, f) { return { work: w.get("now"), ids: f.getAllKeys(), blobs: f.getAll() }; }).then(function (r) {
+      var files = {}, w = r.work.result;
+      r.ids.result.forEach(function (id, i) { files[id] = r.blobs.result[i]; FILE_IDS.set(files[id], id); });
+      keep.stored = files;
+      if (!w || w.v !== KEEP_V) return null;
+      return keepUnpack(w, files, new Map());
+    });
+  }
+  function keepApply(w) {
+    Object.assign(DOCS.inv, w.docs.inv); Object.assign(DOCS.pl, w.docs.pl);
+    selectedGrossSource = w.gross; Object.assign(s1, w.s1); Object.assign(stage2State, w.s2);
+    s3State = w.s3; s3Sample = w.s3Sample; Object.assign(s4, w.s4); Object.assign(s5, w.s5);
+    renderStage1(); setStage(w.stage);
+  }
+  // Start again: a quiet link beside each stage title, with a question before anything is cleared.
+  function keepButtons() { var any = keepAny(); document.querySelectorAll(".again").forEach(function (b) { b.hidden = !any; }); }
+  document.querySelectorAll(".stage-view .s2-title-row").forEach(function (row) { row.insertAdjacentHTML("beforeend", '<button type="button" class="lk again" hidden>Start again</button>'); });
+  document.addEventListener("click", function (event) { if (event.target.closest(".again")) $("#againDialog").showModal(); });
+  $("#againCancel").addEventListener("click", function () { $("#againDialog").close(); });
+  $("#againYes").addEventListener("click", function () {
+    clearTimeout(keep.timer);
+    var wipe = keep.on ? keep.chain.then(function () { return keepTx("readwrite", function (w, f) { w.clear(); f.clear(); }); }) : Promise.resolve();
+    keep.on = false;
+    wipe.then(function () { location.reload(); }, function () { $("#againDialog").close(); keep.on = true; showToast("We could not clear the saved work. Try again."); });
+  });
+
+  function keepWatch() {
+    new MutationObserver(function (list) {
+      if (list.some(function (m) { var n = m.target.nodeType === 1 ? m.target : m.target.parentElement; return n && !n.closest("#s4MapHost,.again"); })) keepSoon();
+    }).observe($(".main"), { childList: true, subtree: true, characterData: true, attributes: true, attributeFilter: ["class", "hidden", "aria-pressed", "aria-expanded"] });
+    document.addEventListener("input", keepSoon); document.addEventListener("change", keepSoon);
+    window.addEventListener("pagehide", function () { if (keep.timer) keepSave(); });
+    document.addEventListener("visibilitychange", function () { if (document.hidden && keep.timer) keepSave(); });
+  }
+
+  // The page stays empty for the moment it takes to look for saved work, so Stage 1 does not flash first.
+  (function () {
+    var main = $(".main"), done = false;
+    main.style.visibility = "hidden";
+    var begin = function (on) { if (done) return; done = true; keep.on = on; main.style.visibility = ""; keepButtons(); keepWatch(); };
+    var fresh = function () { renderStage1(); };
+    fresh();
+    var late = setTimeout(function () { begin(false); }, 3000); // storage does not answer: carry on without saving
+    Promise.resolve().then(keepOpen).then(function (db) { keep.db = db; return keepLoad(); }).then(function (w) {
+      clearTimeout(late);
+      if (done) return;
+      if (w) {
+        try { keepApply(w); showToast("Your earlier work is back."); }
+        catch (e) { keepTx("readwrite", function (a, b) { a.clear(); b.clear(); }).then(function () { location.reload(); }); return; }
+      }
+      begin(true);
+    }).catch(function () { clearTimeout(late); begin(false); });
+  })();
 })();
