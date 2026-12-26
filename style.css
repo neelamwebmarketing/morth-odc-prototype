@@ -1971,3 +1971,21 @@ button.s5-ph:hover{box-shadow:0 0 0 2px #c3c9f7}
 .s2-milestones li:not(:last-child)::after{content:"";position:absolute;top:15px;left:44px;right:12px;height:2px;background:var(--line)}
 .s2-milestones li.done:not(:last-child)::after{background:var(--blue)}
 @media (max-width:760px){.s2-milestones li:not(:last-child)::after{left:38px;right:6px}}
+/* Text hierarchy, the same on every stage (sizes from the live app):
+   page title 24 semi-bold · card title 18 medium · group in a card 14 semi-bold · row name 14 medium · value 14 regular · help text 13 grey · source and file name 12 grey */
+.s2-subtitle{font-size:14px;line-height:20px;margin-top:4px}
+.s3-drop h2,.s2n-kicker,.rc-stops button b{font-size:18px;line-height:26px;font-weight:500;color:var(--ink)}
+.s2n-card.later h2,.s3-what h2,.b-empty .s3-what h2{font-size:14px;line-height:20px;font-weight:600;color:var(--ink)}
+.s2n-trade-copy b,.s2n-choice-copy b{line-height:20px;font-weight:500}.s2n-trade-copy b{margin-top:4px}
+.s3-drop p,.s5-head p{font-size:13px;line-height:20px}
+.s1-field-value.s1-strip-value .s1-strip-empty{font-size:14px;line-height:28px;font-weight:400;color:var(--mut)}
+.s1-strip-label{font-weight:400;color:var(--mut)}
+.s1t-dash,.s1t-foot{color:var(--mut)}
+.stage-view tbody th,#stage1 tbody th,.stage-view tbody th *,#stage1 tbody th *{font-weight:500}
+.s4-counts div b{font-size:20px;line-height:28px}.s4-counts div>span{font-weight:400;color:var(--mut)}
+.rc-route dt,.ra-permit dt{font-size:13px;line-height:20px}.rc-route dd{font-size:14px;line-height:20px;font-weight:500}
+.stage-view .s4-li .s4-li-t b{font-size:14px;line-height:20px}
+.s5-card.s5-rel dt{font-weight:500}.s5-open b{font-size:13px;font-weight:500}.s5-open .lk{font-size:13px}
+.h6-top>span{flex:none;font-size:12px;line-height:16px;font-weight:500;color:#687182;background:#f4f6f9;border-radius:4px;padding:4px 8px}
+.s2-track-badge{font-weight:500}
+@media(max-width:640px){.s2-subtitle{font-size:13px;line-height:18px}.s3-drop h2{font-size:16px;line-height:24px}}
