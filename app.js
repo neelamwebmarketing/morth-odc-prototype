@@ -3885,16 +3885,21 @@
   }
   function s5Small(title, sub, inner) { return '<section class="s5-card">' + s4Sec(title, sub) + inner + '</section>'; }
 
+  // The A3 panel (page 12): one row for each thing, a short status beside it, and the result in a box below.
   function s5Release() {
-    var hold = s5Hold(), pap = s5Papers(), ro = routeOpen(), pill = ["none", "Not released"];
-    if (s5.decision) pill = { release: ["ok", "Released for {leg}"], hold: ["bad", "Kept on Hold"], reject: ["bad", "Rejected"] }[s5.decision];
-    else if (s5.phase === "release" && !hold) pill = ["warn", "Waiting for your decision"];
-    var line = function (name, tone, text) { return '<div class="s5-rl"><b>' + name + '</b><span class="' + tone + '">' + (tone === "ok" ? icon("check") : (tone === "none" ? "" : icon("warning"))) + escapeHtml(text) + '</span></div>'; };
-    return '<aside class="s5-card s5-rel" aria-label="Release for {leg}"><h2>Release for {leg}</h2><p>' + escapeHtml(s5Leg()) + '</p>' + '<span class="st ' + pill[0] + '">' + pill[1] + '</span>' +
-      line("Inspection sign-off", s5.signed ? "ok" : "none", s5.signed ? "Signed off" : (s5.phase === "signoff" ? "Waiting for you" : "Waiting for the Checker")) +
-      line("Engineering Hold · 4C", hold ? "bad" : "ok", hold ? "Open: cargo CG is missing" : "Closed: cargo CG read, OEM drawing p.1") +
-      line("Vehicle and crew papers · 4B", pap[0], pap[1]) +
-      line("Route items · 4A", ro.length ? "warn" : "ok", ro.length ? ro.length + " open: " + ro.map(function (i) { return i.short; }).join(", ") : "Nothing open") +
+    var hold = s5Hold(), pap = s5Papers(), ro = routeOpen(), bad = pap[2], route = s5Leg(), km = "", n;
+    if (realRoute()) { var e = routeEnds(); km = s3V("survey", "Route length").v; route = rcPlace(e.start).town + " to " + rcPlace(e.end).town + (km ? " · " + km : ""); }
+    var line = function (name, tone, text) { return '<div><dt>' + name + '</dt><dd>' + st(tone, text) + '</dd></div>'; }, open = function (list, name) { return list + " open" + (list === 1 && name ? " · " + name : ""); };
+    n = s4.checked ? bItems().length : 0;
+    var need = [s5.signed ? "" : "the Checker’s sign-off", hold ? "the Engineering Hold closed" : "", bad ? "the vehicle papers fixed" : ""].filter(Boolean);
+    var box = { release: ["ok", "Released.", "The move can start after the handoff is complete."], hold: ["bad", "Kept on Hold.", "The move cannot start."], reject: ["bad", "Rejected.", "The move cannot start."] }[s5.decision] ||
+      [hold || bad ? "bad" : "none", "Not released.", (need.length ? "Release needs " + joinAnd(need) + ". " : s5.phase === "release" ? "It is waiting for your decision. " : "It is waiting for the Checker’s decision. ") + (s5.phase === "sent" ? "You can prepare the handoff, but the move cannot start yet." : "The move cannot start yet.")];
+    return '<aside class="s5-card s5-rel" aria-label="Release for {leg}"><h2>Release for {leg}</h2><p>' + escapeHtml(route) + '</p><dl>' +
+      line("Inspection sign-off (Checker)", s5.signed ? "ok" : "none", s5.signed ? "Signed off" : "Waiting") +
+      line("Engineering Hold · cargo CG", hold ? "bad" : "ok", hold ? "Open · blocks" : "Closed") +
+      line("Vehicle and crew papers (4B)", bad ? "bad" : pap[0], !s4.checked ? "Not checked yet" : n ? n + " open" + (bad ? " · blocks" : "") : "Nothing open") +
+      line("Route items (4A)", ro.length ? "warn" : "ok", ro.length ? open(ro.length, ro[0].short) : "Nothing open") + '</dl>' +
+      '<div class="s5-res ' + box[0] + '"><i></i><p><b>' + box[1] + '</b> ' + box[2] + '</p></div>' +
       (realRoute() ? "" : '<small>Leg 2 needs its own inspection and release, because the trailer changes at Shahapur.</small>') + '</aside>';
   }
   function s5RouteItems() {
