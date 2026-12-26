@@ -21,7 +21,7 @@ nav{padding:8px 12px;display:grid;gap:2px;flex:1;align-content:start}
 .collapse svg{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:1.7}
 
 /* main */
-.main{padding:20px 32px 0;min-width:0;max-width:1320px;width:100%}
+.main{padding:20px 32px 0;min-width:0;width:100%}
 .crumb{font-size:12px;color:var(--mut)}
 .titlerow{display:flex;align-items:center;justify-content:space-between;gap:16px;flex-wrap:wrap;margin:6px 0 2px}
 h1{font-size:28px;line-height:1.2;font-weight:600;letter-spacing:-.025em}
@@ -607,7 +607,7 @@ h1{font-size:28px;line-height:1.2;font-weight:600;letter-spacing:-.025em}
 body:has(#stage2:not([hidden])) .app{grid-template-columns:240px minmax(0,1fr)}
 body:has(#stage2:not([hidden])) .side{width:240px}
 body:has(#stage2:not([hidden])) .main{max-width:none;padding:24px 32px 28px;width:100%}
-.s2-page{width:100%;max-width:1200px;margin:0 auto}
+.s2-page{width:100%;margin:0 auto}
 .s2-page-header{display:grid;gap:6px}
 .s2-page-header .crumb{font-size:12px;color:#565e6e}
 .s2-title-row{display:flex;align-items:flex-start;justify-content:space-between;gap:16px}
@@ -1842,3 +1842,7 @@ button.s5-ph:hover{box-shadow:0 0 0 2px #c3c9f7}
 .s6-page .ra-permit small{display:block;margin-top:4px;font-size:12px;line-height:18px;color:var(--mut)}.s6-page .ra-permit .st{display:inline-flex}
 @media(max-width:1100px){.h6-cols{grid-template-columns:minmax(0,1fr)}}
 @media(max-width:640px){.h6-cols,.h6-cols .ra-side{gap:12px}.rc-h tbody tr{row-gap:12px}.rc-h tbody td{grid-column:1/-1}.rc.rc-h .rc-st{margin-top:0}}
+/* One width for every stage: the full page beside the menu, up to 1760 px on very large screens. */
+.main{max-width:none}.stage-view.s2-page{max-width:1760px!important;margin-left:auto!important;margin-right:auto!important}
+.s2-track-badge{flex:none;white-space:nowrap}
+@media(max-width:640px){.s2-track-row{flex-wrap:wrap}}
