@@ -1757,7 +1757,7 @@
     }
     $("#s1Title").textContent = title;
     $("#s1Subtitle").textContent = subtitle;
-    $("#s1Caption").textContent = "Movement type is chosen in Stage 2" + (DOCS.inv.sample || DOCS.pl.sample ? " · Sample data" : "");
+    $("#s1Caption").hidden = !(DOCS.inv.sample || DOCS.pl.sample);
     $("#hint").textContent = hint;
     $("#s1Back").hidden = !backLabel;
     $("#s1BackLabel").textContent = backLabel;

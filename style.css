@@ -2047,3 +2047,4 @@ button.s5-ph:hover{box-shadow:0 0 0 2px #c3c9f7}
 .hh .s2-milestones{margin:16px 0 0;padding:0 0 16px}
 @media(max-width:640px){.hh{margin-bottom:14px}.hh .s2-milestones{margin:12px 0 0;padding:0 0 14px}}
 .hh .s2-page-header{grid-template-columns:minmax(0,1fr)}.hh .s2-title-row>div{min-width:0;flex:1}.hh .again{flex:none}.hh .s2-track-badge.wait{flex:0 1 auto;white-space:normal}
+.s2-track-badge[hidden]{display:none}
