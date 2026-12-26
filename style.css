@@ -1846,3 +1846,15 @@ button.s5-ph:hover{box-shadow:0 0 0 2px #c3c9f7}
 .main{max-width:none}.stage-view.s2-page{max-width:1760px!important;margin-left:auto!important;margin-right:auto!important}
 .s2-track-badge{flex:none;white-space:nowrap}
 @media(max-width:640px){.s2-track-row{flex-wrap:wrap}}
+/* Stage 5: photo list V3 */
+.s5-ph.add{gap:2px;padding:6px 8px}.s5-ph.add b{display:flex;align-items:center;gap:6px;font-size:13px}.s5-ph.add .ic{width:18px;height:18px}
+.s5-guide{width:100%;height:58px;flex:none;fill:none;stroke:#8a93a5;stroke-width:1.5;stroke-linejoin:round;stroke-linecap:round}.s5-guide .fr{stroke:var(--blue);stroke-width:2}
+.s5-g{padding:20px 0 12px;border-top:1px solid var(--line)}.s5-rows .s5-g:first-child{padding-top:16px}
+.s5-g h3,.s5-before h3{font-size:16px;line-height:24px;font-weight:500;color:var(--ink)}.s5-g p,.s5-before>p{font-size:13px;line-height:20px;color:var(--mut)}
+.s5-add{display:flex;flex-wrap:wrap;gap:4px 20px;padding:0 0 12px 180px}.s5-add .lk{padding:0}
+.s5-na{display:flex;gap:12px;align-items:flex-start;padding:12px 16px;margin-bottom:16px;border:1px solid var(--line);border-radius:8px;cursor:pointer}
+.s5-na input{width:20px;height:20px;margin:1px 0 0;flex:none;accent-color:var(--blue)}.s5-na span{font-size:14px;line-height:22px;font-weight:500}.s5-na small{display:block;font-size:13px;line-height:20px;font-weight:400;color:var(--mut)}
+.s5-before{padding:16px;margin-bottom:16px;border-radius:8px;background:#f4f6f9}.s5-before>div{display:flex;flex-wrap:wrap;gap:16px;margin-top:12px}
+.s5-before figure{margin:0;width:160px}.s5-before figcaption{margin-top:6px;font-size:13px;line-height:18px}.s5-before figcaption small{display:block;font-size:12px;line-height:18px;color:var(--mut)}
+@media(max-width:760px){.s5-add{padding-left:108px}.s5-ph.add{padding:4px}.s5-ph.add b{font-size:12px;line-height:16px;gap:4px;text-align:left}.s5-guide{height:40px}}
+@media(max-width:760px){.s5-ans button{flex:1 1 auto}}
