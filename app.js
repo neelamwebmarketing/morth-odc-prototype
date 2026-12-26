@@ -1952,7 +1952,7 @@
     summary.hidden = read;
     summary.innerHTML = read ? "" : '<span>No invoice read yet. Go back to cargo scope and add the commercial invoice.</span><button type="button" class="s2n-textbtn" data-go-stage1>Back to cargo scope</button>';
     var f = (invoice && invoice.fields) || {};
-    $("#s2InvRows").innerHTML = read ? fieldRow("inv", "seller", "Seller", f.seller) + fieldRow("inv", "buyer", "Buyer", f.buyer) + fieldRow("inv", "trade-type", "Trade type", f.tradeType) + incotermRow() : "";
+    $("#s2InvRows").innerHTML = read ? s1Table("Parties and terms", [fieldRow("inv", "seller", "Seller", f.seller), fieldRow("inv", "buyer", "Buyer", f.buyer), fieldRow("inv", "trade-type", "Trade type", f.tradeType), incotermRow()]) : "";
   }
 
   function stage2Todos() {
@@ -2016,7 +2016,7 @@
       button.setAttribute("aria-pressed", selected ? "true" : "false");
     });
     var tendered = stage2State.movementType === "tendered";
-    $("#s2Caption").textContent = (tendered ? "A contract repeats movements on the same corridor" : "One cargo · one permit · one journey") + (DOCS.inv.sample ? " · Sample data" : "");
+    $("#s2Sample").hidden = !(DOCS.inv.sample || DOCS.pl.sample);
     document.querySelectorAll(".steps-4").forEach(function (n) { n.textContent = "4A · 4B · 4C · 4D"; });
     $("#s2TrackBadge").innerHTML = "<i></i>" + (tendered ? "Tendered · repeat corridor" : "One-time movement");
     updateStage2Hint();
@@ -2667,6 +2667,7 @@
 
   function renderStage3() {
     var html;
+    $("#s3Sample").hidden = !S3_DOCS.some(function (d) { return s3State[d.key] && s3State[d.key].sample; });
     if (!s3Any() && s3Sample !== "rows") {
       html = '<div class="s3-empty"><div class="s3-drop" data-s3-drop>' + icon("upfile") + '<h2>Drag and drop your planning documents here, or click to browse</h2>' +
         '<p>Drop all the files here at once. We read each one, put it in the right place and keep its page as the source.</p>' +
@@ -2676,7 +2677,7 @@
     } else {
       var all = S3_DOCS.map(function (d) { return s3State[d.key]; }).filter(Boolean), real = all.some(function (e) { return !e.sample; });
       html = '<section class="s2n-card doc-card"><div class="doc-h"><div><h2>Planning documents</h2><p class="s2n-desc">Open each document, compare the values with the page, then confirm them.</p></div><span>' +
-        (all.filter(function (e) { return e.status === "read"; }).length === 5 ? all.filter(function (e) { return e.confirmed; }).length + ' of 5 confirmed' : all.filter(function (e) { return e.status === "read"; }).length + ' of 5 read') + (real ? "" : " · Sample data") + '</span></div><div class="drs">' + S3_DOCS.map(s3Row).join("") + '</div></section>' +
+        (all.filter(function (e) { return e.status === "read"; }).length === 5 ? all.filter(function (e) { return e.confirmed; }).length + ' of 5 confirmed' : all.filter(function (e) { return e.status === "read"; }).length + ' of 5 read') + '</span></div><div class="drs">' + S3_DOCS.map(s3Row).join("") + '</div></section>' +
         '<section class="s2n-card later"><h2>Comes later in this move</h2><dl><dt>Stage 4B</dt><dd>Crane, puller and trailer papers</dd><dt>Stage 6</dt><dd>E-way bill, LR and challan</dd></dl></section>' +
         '<p class="pg-note">Confirming means the values match the document. Nothing here is approved yet.' + (real ? " The values are read from your files. What we cannot find says Not found." : "") + '</p>';
     }
@@ -3649,7 +3650,7 @@
     s4.seen[step] = true;
     $("#s4Title").textContent = cfg.title;
     $("#s4Sub").textContent = cfg.sub;
-    document.querySelector("#stage4 .s2-track-caption").textContent = "One cargo · one permit · one journey" + (anyReal() ? "" : " · Sample data");
+    $("#s4Sample").hidden = anyReal();
     $("#s4BackLabel").textContent = cfg.back;
     $("#s4Continue").textContent = s4.from5 ? "Back to loading inspection" : cfg.next;
     $("#s4Hint").textContent = s4Hint();
@@ -4135,7 +4136,7 @@
     var rel = s5.phase === "release", done = s5.phase === "done", b = s5Bar();
     $("#s5Title").textContent = "Stage 5 · " + (rel || done ? "Release" : (s5.phase === "signoff" ? "Inspection sign-off" : "Loading inspection"));
     $("#s5Sub").textContent = legText(rel ? "Decided here, for {leg} only. The handoff shows it but never changes it." : (done ? (s5.decision === "release" ? "{Leg} is released. Add the transport papers next." : "{Leg} is not released.") : { maker: "Compare what the documents say with what you see on site.", back: "The Checker sent this back.", signoff: "Check what the Maker found. Signing off does not release the move." }[s5.phase]));
-    $("#s5Caption").textContent = realRoute() ? s5Leg() + " · planning values from your files, the rest is sample data" : "P01 · " + s4Names().start + " · Leg 1 to Shahapur (VS-2) · Sample data";
+    $("#s5Sample").hidden = false; $("#s5Sample").textContent = realRoute() ? "Some sample data" : "Sample data";
     $("#s5Body").innerHTML = legText((rel ? "" : s5Tabs()) + '<div class="s5-cols"><div class="s5-main">' + s5Main() + '</div>' + s5Release() + '</div>' +
       sampleChips("data-s5-sample", S5_SAMPLES.filter(function (k) { return k[0] === "open" ? s5CanEdit() : !s3Real("oem") || (k[0] === "hold" ? s5Hold() : ((k[0] !== "decide" && k[0] !== "done") || !s5Hold())); }), s5.sample) + '<p class="s4-foot">' + (anyReal() ? "Planning values come from your files. Vehicle numbers read from photos and all sample states are samples." : "Values and results are samples.") + ' Your photos stay in this browser. We do not read them in this prototype, and Vahan is not connected.</p>');
     $("#s5BackLabel").textContent = b.back; s5Hint(b); $("#s5Draft").hidden = !b.draft;
@@ -4489,7 +4490,7 @@
         dd("Release (Stage 5)", st(rel[0], rel[1]) + '<small>Shown here, decided in Stage 5</small>') + '</dl>') +
       '<div class="h6-nx"><i aria-hidden="true"></i><p><b>Next inspection: ' + escapeHtml(next[0].charAt(0).toLowerCase() === "u" ? next[0].charAt(0).toLowerCase() + next[0].slice(1) : next[0]) + '.</b> ' + escapeHtml(next[1]) + '</p></div></div></div>' +
       (anyReal() ? "" : sampleChips("data-h6-sample", S6_SAMPLES)) + '<p class="s4-foot">' + (Object.keys(s6.docs).some(function (k) { return s6.docs[k].sample; }) ? "The transport papers are samples." : "We read the PDFs you add.") + ' The e-way bill service is not connected in this prototype.</p>';
-    $("#s6Caption").textContent = anyReal() ? "One cargo · one permit · one journey" : "One cargo · one permit · one journey · Sample data";
+    $("#s6Sample").hidden = anyReal() && !Object.keys(s6.docs).some(function (k) { return s6.docs[k].sample; });
     $("#s6Hint").textContent = h6Hint(list);
     $("#s6Draft").hidden = $("#s6Send").hidden = !!s6.sent;
     $("#s6Send").disabled = !!s6.sorting;
