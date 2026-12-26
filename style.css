@@ -2098,3 +2098,6 @@ button.s5-ph:hover{box-shadow:0 0 0 2px #c3c9f7}
 @media(min-width:1101px){.rc-a thead th:last-child{width:236px}}
 @media(min-width:901px){.rc-a .ra-v:has(.ra-l){grid-template-columns:112px minmax(0,1fr)}}
 .s5-card.s5-rel dd .st{white-space:normal}
+/* 4B: "Not confirmed" stays on one line */
+@media(min-width:761px){.s4-left .dr{grid-template-columns:40px minmax(0,1fr) 164px 184px}}
+.sec-row>.btn{flex:none}
