@@ -1949,3 +1949,5 @@ button.s5-ph:hover{box-shadow:0 0 0 2px #c3c9f7}
 /* Release panel: the open items are named under their row */
 .s5-card.s5-rel .s5-open{grid-column:1/-1;margin-top:-4px}.s5-open ul{list-style:none;margin:0;padding:0;display:grid;gap:10px}.s5-open li{overflow-wrap:anywhere}
 .s5-open b{display:block;font-size:14px;line-height:20px;font-weight:500}.s5-open span{display:block;font-size:13px;line-height:19px;color:var(--mut)}.s5-open .nt{color:var(--ink)}.s5-open .lk{min-height:44px;padding:0;margin-bottom:-10px}
+/* Loaded height lower than the cargo */
+.s5-height>.s5-low{grid-column:1/-1;display:flex;align-items:flex-start;gap:10px;margin-top:0;padding:14px 16px;border-radius:8px;background:var(--warn-bg)}.s5-low>.ic{width:20px;height:20px;flex:none;color:var(--warn)}.s5-low b{display:block;font-size:14px;line-height:20px;font-weight:600;color:var(--ink)}.s5-low p{margin:2px 0 0;font-size:14px;line-height:20px;color:var(--ink)}.s5-low .lk{min-height:44px;padding:0;margin-bottom:-12px}

@@ -3852,12 +3852,15 @@
     var ax = bVal("config", "Axle lines"); if (anyReal()) { put("trE", ax.v || "Axle lines not found", ax.p ? "Trailer configuration p." + ax.p : "Trailer configuration"); } else put("trE", null);
     var lic = bOk("driver"); put("dl", lic ? lic.num || bVal("driver", "Licence number").v || "Number not read" : "Not added", "Vehicles and crew (4B)");
     from("bed", "stowage", "Support under the cargo"); from("front", "lashing", "Lashing points"); from("rear", "lashing", "Lashing points"); from("stop", "lashing", "Stoppers"); from("wheel", "stowage", "Support under the cargo"); from("permH", "permit", "Permitted height"); from("clearH", "survey", "Lowest clearance");
-    var lim = s5Limit("permH") + "|" + s5Limit("clearH");
+    var lim = s5Limit("permH") + "|" + s5Limit("clearH") + "|" + (s5CargoH() || {}).n;
     if (s5.lim !== lim) { s5.lim = lim; if (s5CanEdit() && Number(s5.height) > 0) s5Compare(); }
   }
   function s5Limit(id) { return id === "permH" ? (s3Real("permit") ? s3V("permit", "Permitted height").n : 5.48) : (s3Real("survey") ? s3V("survey", "Lowest clearance").n : null); }
   // Compares the measured height with a limit. Without a limit the Maker compares it.
-  function s5Compare() { ["permH", "clearH"].forEach(function (id) { var m = s5Limit(id), h = Number(s5.height); if (m) s5.ans[id] = (id === "permH" ? h > m : h >= m) ? "no" : "ok"; else delete s5.ans[id]; }); }
+  // A loaded height below the cargo's own height cannot be right, so it is not compared until the Maker changes or keeps it.
+  function s5CargoH() { var x = s3V("oem", "Cargo height"), n = x.n || parseFloat(x.v); return n > 0 ? { n: n, v: x.v, src: x.src } : null; }
+  function s5Low() { var c = s5CargoH(), h = Number(s5.height); return c && h > 0 && h < c.n ? c : null; }
+  function s5Compare() { if (s5Low() && !s5.keepH) { delete s5.ans.permH; delete s5.ans.clearH; return; } ["permH", "clearH"].forEach(function (id) { var m = s5Limit(id), h = Number(s5.height); if (m) s5.ans[id] = (id === "permH" ? h > m : h >= m) ? "no" : "ok"; else delete s5.ans[id]; }); }
 
   function s5Tabs() {
     return '<div class="s5-bar"><div class="s4-seg s5-seg" role="tablist" aria-label="Loading stages">' + S5_STAGES.map(function (s, i) {
@@ -3923,6 +3926,7 @@
     if (!edit) right = st(a ? S5_ANS[a][0] : "none", s5Word(c.id) + (s5.accepted[c.id] ? " · accepted" : ""));
     else if (c.k === "height") {
       if (!s5.height) right = st("none", "Needs the height");
+      else if (s5Low() && !s5.keepH) right = st("warn", "Check the height");
       else if (s5Limit(c.id) && a) right = st(S5_ANS[a][0], a === "no" ? (c.id === "permH" ? "Higher than allowed" : "Does not fit") : "Matches");
       else { right = s5Buttons(c); if (!a) hint = c.id === "permH" ? "We did not find this in the permit. Compare it yourself." : (s3Real("survey") ? "We did not find this in the route survey. Compare it yourself." : "This clearance is not in the sample data. Compare it with the route survey."); }
     } else {
@@ -3986,8 +3990,9 @@
       html += '<div class="s5-before"><h3>Taken before loading</h3><p>' + (before.length ? "From Arrival and identity. You do not take these again." : "No photo was taken in Arrival and identity. Do not take it now, because the trailer is loaded.") + '</p>' + (before.length ? '<div>' + before.map(function (c) { return '<figure>' + s5Photo(c.id, c.n) + '<figcaption>' + escapeHtml(c.n) + '</figcaption></figure>'; }).join("") + '</div>' : "") + '</div>';
     }
     if (i === 4) {
-      var open = edit && (!s5.height || s5.heightEdit);
-      html += '<div class="s5-height">' + s5Photo("height", "Height being measured") + '<div><label for="s5Height">Loaded height in metres</label><div class="s5-hrow">' + (open ? '<input id="s5Height" type="number" inputmode="decimal" min="0.1" max="10" step="0.01" value="' + escapeHtml(s5.height) + '" placeholder="Enter the height"' + (s5.heightErr ? ' aria-invalid="true" aria-describedby="s5HeightE"' : "") + '>' + secBtn("Use this height", 'data-s5-height="save"') + (s5.height ? linkBtn("Cancel", 'data-s5-height="cancel"') : "") : '<b>' + escapeHtml(s5.height) + (s5.height.charAt(0) === "[" ? "" : " m") + '</b>' + (edit ? secBtn("Change height", 'data-s5-height="edit"') : "")) + '</div>' + (s5.heightErr ? '<small class="s4-err" id="s5HeightE">' + s5.heightErr + '</small>' : "") + '<small>Take a photo while the height is measured.</small></div></div>';
+      var open = edit && (!s5.height || s5.heightEdit), low = !open && s5Low();
+      html += '<div class="s5-height">' + s5Photo("height", "Height being measured") + '<div><label for="s5Height">Loaded height in metres</label><div class="s5-hrow">' + (open ? '<input id="s5Height" type="number" inputmode="decimal" min="0.1" max="10" step="0.01" value="' + escapeHtml(s5.height) + '" placeholder="Enter the height"' + (s5.heightErr ? ' aria-invalid="true" aria-describedby="s5HeightE"' : "") + '>' + secBtn("Use this height", 'data-s5-height="save"') + (s5.height ? linkBtn("Cancel", 'data-s5-height="cancel"') : "") : '<b>' + escapeHtml(s5.height) + (s5.height.charAt(0) === "[" ? "" : " m") + '</b>' + (edit ? secBtn("Change height", 'data-s5-height="edit"') : "")) + '</div>' + (s5.heightErr ? '<small class="s4-err" id="s5HeightE">' + s5.heightErr + '</small>' : "") + '<small>Take a photo while the height is measured.</small></div>' +
+        (low ? '<div class="s5-low" role="status">' + icon("warning") + '<div><b>' + (s5.keepH ? (edit ? "You kept this height." : "The Maker kept this height.") : "Check this height") + '</b><p>' + escapeHtml(s5.height) + ' m is lower than the cargo itself, which is ' + escapeHtml(low.v) + ' (' + escapeHtml(low.src) + '). ' + (s5.keepH ? "" : "Measure from the ground to the top of the cargo on the trailer.") + '</p>' + (edit && !s5.keepH ? linkBtn("Keep this height", 'data-s5-height="keep"') : "") + '</div></div>' : "") + '</div>';
     }
     return html + s5List(shown, edit) + '</section>';
   }
@@ -4077,7 +4082,7 @@
     if (s5.phase === "maker") {
       b.next = S5_STAGES[i].next;
       if (busy) { b.on = false; b.hint = "Save or cancel your note to continue."; }
-      else if (i === 4) { b.on = !n.open; b.hint = !s5.height ? "Add the loaded height to finish." : (n.open ? n.open + (n.open === 1 ? " check is" : " checks are") + " not answered yet." : (n.cant + n.no ? "The Checker decides on the " + (n.cant + n.no) + (n.cant + n.no === 1 ? " open check." : " open checks.") : "The Checker looks at it next.")); }
+      else if (i === 4) { b.on = !n.open; b.hint = !s5.height ? "Add the loaded height to finish." : s5Low() && !s5.keepH ? "Check the loaded height to finish." : (n.open ? n.open + (n.open === 1 ? " check is" : " checks are") + " not answered yet." : (n.cant + n.no ? "The Checker decides on the " + (n.cant + n.no) + (n.cant + n.no === 1 ? " open check." : " open checks.") : "The Checker looks at it next.")); }
       else { var m = s5Tally(s5In(i)); b.hint = m.open === s5In(i).length ? "You can add these in any order." : (m.open ? m.open + (m.open === 1 ? " check needs you." : " checks need you.") : (m.cant ? "You can continue. The Checker sees what you could not see." : "You can continue.")); if (m.open === 1) b.one = s5One(s5In(i)); }
       if (i === 4 && !busy && s5.height && n.open === 1) b.one = s5One(s5All());
     } else if (s5.phase === "back") {
@@ -4123,7 +4128,7 @@
   function s5Top() { renderStage5(); window.scrollTo({ top: 0, behavior: "auto" }); }
   function s5Tab(i) { s5.tab = i; s5.edit = ""; s5Top(); }
   function s5Touch(id) { s5.sample = null; if (s5.phase === "back") { s5.changed = true; } delete s5.accepted[id]; }
-  function s5SetHeight(v) { s5.height = String(v); s5.heightErr = ""; s5.heightEdit = false; s5Compare(); s5Touch("permH"); s5Touch("clearH"); }
+  function s5SetHeight(v) { s5.height = String(v); s5.keepH = false; s5.heightErr = ""; s5.heightEdit = false; s5Compare(); s5Touch("permH"); s5Touch("clearH"); }
   function s5SaveHeight() {
     var v = Number($("#s5Height").value);
     if (!(v > 0) || v > 10) { s5.heightErr = "Enter the height in metres, for example 5.40."; renderStage5(); s4Focus("#s5Height"); return; }
@@ -4231,6 +4236,7 @@
     else if (d.s5NoteSave) { x = s5.note.id; s5.notes[x] = s5.draft.trim(); s5.ans[x] = s5Check(x).k === "cond" ? "rec" : "no"; s5.note = null; s5.edit = ""; s5Touch(x); renderStage5(); showToast("Note saved."); s4Focus('[data-s5-row="' + x + '"] .s5-n'); s4Focus('[data-s5-row="' + x + '"] .s5-r button'); }
     else if (d.s5NoteCancel) { x = s5.note.id; s5.note = null; s5.edit = ""; renderStage5(); s4Focus('[data-s5-row="' + x + '"] .s5-n'); s4Focus('[data-s5-row="' + x + '"] .s5-r button'); }
     else if (d.s5Height === "save") s5SaveHeight();
+    else if (d.s5Height === "keep") { s5.keepH = true; s5Compare(); s5Touch("permH"); s5Touch("clearH"); renderStage5(); s4Focus('[data-s5-height="edit"]'); }
     else if (d.s5Height) { s5.heightEdit = d.s5Height === "edit"; s5.heightErr = ""; renderStage5(); s4Focus(s5.heightEdit ? "#s5Height" : '[data-s5-height="edit"]'); }
     else if (d.s5Accept) { s5.accept = d.s5Accept; s5.draft = ""; renderStage5(); s4Focus("#s5Acc"); }
     else if (d.s5Acc) { x = s5.accept; if (d.s5Acc === "save") { s5.accepted[x] = s5.draft.trim(); s5.sample = null; showToast("Check accepted with your note."); } s5.accept = ""; renderStage5(); s4Focus(d.s5Acc === "save" ? "#s5Continue" : '[data-s5-accept="' + x + '"]'); }
