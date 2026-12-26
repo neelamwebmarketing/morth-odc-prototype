@@ -3755,7 +3755,7 @@
     { name: "Lifting", next: "Continue to saddles and placement", sub: "Only if the cargo is lifted onto the trailer. A photo cannot confirm the lifting capacity or a certificate." },
     { name: "Saddles and placement", next: "Continue to lashing and stoppers", sub: "Compare the loaded trailer with the photos taken before loading. A photo cannot confirm the CG or how the load is shared." },
     { name: "Lashing and stoppers", next: "Continue to load-out check", sub: "Compare the plan with what you see. A photo cannot confirm the CG, the weight or a chain’s rated capacity." },
-    { name: "Load-out check", next: "Send to Checker", sub: "Take the final photos and measure the loaded height. We compare the height with the permit and the route survey." }
+    { name: "Load-out check", next: "Continue to handoff", sub: "Take the final photos and measure the loaded height. We compare the height with the permit and the route survey." }
   ];
   var S5_REP = { module: "module", bed: "saddle", sad: "saddle", front: "front chain", rear: "rear chain", tag: "rating tag" };
   var S5_GROUPS = { pFront: ["Puller, trailer & driver", ""], cFront: ["Cargo identity & condition", "Before loading, where you can reach it. Compare with the invoice, packing list and OEM drawing."] };
@@ -3975,7 +3975,7 @@
   };
   function s5StageCard() {
     var i = s5.tab, s = S5_STAGES[i], list = s5In(i), edit = s5CanEdit(), skip = s5.phase === "signoff" ? s5ToDecide() : [];
-    var sub = edit ? s.sub : (s5.phase === "signoff" ? "Sent by Anita Sharma (Maker) · " + s5.at.sent + (list.some(function (c) { return skip.some(function (x) { return x.id === c.id; }); }) ? ". The check to decide is shown above." : "") : (s5.phase === "sent" ? "Your answers. You cannot change them unless the Checker sends this back." : "What the Maker found, after the Checker signed off."));
+    var sub = edit ? s.sub : (s5.phase === "signoff" ? "Answers from Anita Sharma (Maker)" + (list.some(function (c) { return skip.some(function (x) { return x.id === c.id; }); }) ? ". The check to decide is shown above." : "") : "What the Maker found, after the Checker signed off.");
     var skipIds = skip.map(function (c) { return c.id; }), shown = (edit ? s5Raw(i) : s5Raw(i).filter(function (c) { return (c.opt && s5.stat[c.id]) || list.some(function (x) { return x.id === c.id; }); })).filter(function (c) { return skipIds.indexOf(c.id) < 0; });
     var head = function (title, l, text) {
       var t = s5Tally(l), added = l.filter(function (c) { return s5.photos[c.id]; }).length, fresh = edit && l.length && t.open === l.length && l.every(function (c) { return c.ph; });
@@ -4020,7 +4020,7 @@
     n = s4.checked ? bItems().length : 0;
     var need = [s5.signed ? "" : "the Checker’s sign-off", hold ? "the Engineering Hold closed" : "", bad ? "the vehicle papers fixed" : ""].filter(Boolean);
     var box = { release: ["ok", "Released.", "The move can start after the handoff is complete."], hold: ["bad", "Kept on Hold.", "The move cannot start."], reject: ["bad", "Rejected.", "The move cannot start."] }[s5.decision] ||
-      [hold || bad ? "bad" : "none", "Not released.", (need.length ? "Release needs " + joinAnd(need) + ". " : s5.phase === "release" ? "It is waiting for your decision. " : "It is waiting for the Checker’s decision. ") + (s5.phase === "sent" ? "You can prepare the handoff, but the move cannot start yet." : "The move cannot start yet.")];
+      [hold || bad ? "bad" : "none", "Not released.", (need.length ? "Release needs " + joinAnd(need) + ". " : s5.phase === "release" ? "It is waiting for your decision. " : "It is waiting for the Checker’s decision. ") + (s5CanEdit() ? "You can prepare the handoff, but the move cannot start yet." : "The move cannot start yet.")];
     return '<aside class="s5-card s5-rel" aria-label="Release for {leg}"><h2>Release for {leg}</h2><p>' + escapeHtml(route) + '</p><dl>' +
       line("Inspection sign-off (Checker)", s5.signed ? "ok" : "none", s5.signed ? "Signed off" : "Waiting") +
       line("Engineering Hold · cargo CG", hold ? "bad" : "ok", hold ? "Open · blocks" : "Closed") +
@@ -4053,7 +4053,6 @@
       return html;
     }
     if (s5.phase === "back") html += '<div class="s4-band warn s5-band"><div class="s4-band-h">' + s4Icon("warn", 18) + '<b>Sent back by the Checker</b></div><p>“' + escapeHtml(s5.reason) + '” Ravi Patil · ' + s5.at.back + '</p></div>';
-    if (s5.phase === "sent") html += s5Small("What you sent · " + s5All().length + " checks", "Sent to the Checker by Anita Sharma · " + s5.at.sent, s5Counts());
     if (s5.phase === "signoff") {
       if (s5.sending) html += '<section class="s5-card">' + s4Sec("Send back to the Maker", "Say what needs to change. The Maker sees this at the top of the inspection.") + s5Form({ id: "s5Reason", key: "reason", label: "Reason", value: s5.reason, save: "Send back to Maker", saveAttr: 'data-s5-back="send"', cancelAttr: 'data-s5-back="cancel"' }) + '</section>';
       var dec = s5ToDecide();
@@ -4080,31 +4079,29 @@
   }
   function s5Hint(b) {
     var c = b.one && s5Check(b.one);
-    if (b.left) { $("#s5Hint").innerHTML = '<span class="s5-left"><span>' + b.left.reduce(function (a, x) { return a + x.n; }, 0) + ' checks left:</span> ' + b.left.map(function (x) { return linkBtn(x.n + " in " + x.name, 'data-s5-go="' + x.id + '"'); }).join(" ") + '</span>'; return; }
-    $("#s5Hint").innerHTML = c ? "1 check needs you: " + linkBtn(c.n, 'data-s5-go="' + c.id + '"') : escapeHtml(legText(b.hint));
+    if (b.left) { $("#s5Hint").innerHTML = '<span class="s5-left"><span>' + (b.lead || "") + b.left.reduce(function (a, x) { return a + x.n; }, 0) + ' checks left:</span> ' + b.left.map(function (x) { return linkBtn(x.n + " in " + x.name, 'data-s5-go="' + x.id + '"'); }).join(" ") + '</span>'; return; }
+    $("#s5Hint").innerHTML = c ? (b.lead ? b.lead + "1 check left: " : "1 check needs you: ") + linkBtn(c.n, 'data-s5-go="' + c.id + '"') : escapeHtml(legText(b.hint));
   }
   function s5Go(id) { // open the tab, bring the check into view and mark it for a moment
     var c = s5Check(id); if (!c) return;
     if (s5.tab !== c.s) s5Tab(c.s);
     var row = document.querySelector('[data-s5-row="' + id + '"]'); if (!row) return;
-    var to = row.querySelector(".s5-ans button") || row.querySelector(".s5-n") || row.querySelector("button"); if (to) to.focus({ preventScroll: true });
+    var to = c.k === "height" && (!s5.height || s5Low()) && ($("#s5Height") || document.querySelector("[data-s5-height]")) || row.querySelector(".s5-ans button") || row.querySelector(".s5-n") || row.querySelector("button"); if (to) to.focus({ preventScroll: true });
     row.scrollIntoView({ block: "center" }); row.classList.add("found"); setTimeout(function () { row.classList.remove("found"); }, 2000);
   }
+  // A3 page 12: "Release pending", and the Maker can continue with checks still open
+  function s5Pending(b, open) { b.hint = "Release pending"; b.lead = "Release pending · "; if (open === 1) b.one = s5One(s5All()); else if (open) b.left = s5Left(); }
   function s5Bar() {
     var n = s5Tally(s5All()), i = s5.tab, busy = !!s5.note, b = { back: i ? "Back to " + S5_STAGES[i - 1].name.toLowerCase() : "Back to movement", next: "", on: true, hint: "", draft: s5CanEdit(), second: "" };
     if (s5.phase === "maker") {
       b.next = S5_STAGES[i].next;
       if (busy) { b.on = false; b.hint = "Save or cancel your note to continue."; }
-      else if (i === 4) { b.on = !n.open; b.hint = !s5.height ? "Add the loaded height to finish." : s5Low() && !s5.keepH ? "Check the loaded height to finish." : (n.open ? n.open + (n.open === 1 ? " check is" : " checks are") + " not answered yet." : (n.cant + n.no ? "The Checker decides on the " + (n.cant + n.no) + (n.cant + n.no === 1 ? " open check." : " open checks.") : "The Checker looks at it next.")); }
+      else if (i === 4) s5Pending(b, n.open);
       else { var m = s5Tally(s5In(i)); b.hint = m.open === s5In(i).length ? "You can add these in any order." : (m.open ? m.open + (m.open === 1 ? " check needs you." : " checks need you.") : (m.cant ? "You can continue. The Checker sees what you could not see." : "You can continue.")); if (m.open === 1) b.one = s5One(s5In(i)); }
-      if (i === 4 && !busy && s5.height && n.open === 1) b.one = s5One(s5All());
-      if (i === 4 && !busy && s5.height && !(s5Low() && !s5.keepH) && n.open > 1) b.left = s5Left();
     } else if (s5.phase === "back") {
-      b.next = "Send to Checker again"; b.on = s5.changed && !n.open && !busy;
-      b.hint = busy ? "Save or cancel your note to continue." : (n.open ? n.open + (n.open === 1 ? " check is" : " checks are") + " not answered yet." : (s5.changed ? "Ready to send again." : "Fix what the Checker asked for."));
-      if (!busy && n.open === 1) b.one = s5One(s5All());
-      if (!busy && n.open > 1) b.left = s5Left();
-    } else if (s5.phase === "sent") { b.next = "Continue to handoff"; b.hint = "You can prepare the handoff. The move cannot start yet."; }
+      b.next = "Continue to handoff"; b.on = !busy;
+      if (busy) b.hint = "Save or cancel your note to continue."; else s5Pending(b, n.open);
+    }
     else if (s5.phase === "signoff") {
       var d = s5ToDecide().length;
       b.back = "Back to inspections"; b.second = s5.sending ? "" : "Send back"; b.next = "Sign off inspection"; b.on = !d && !s5.sending && !s5.accept;
@@ -4118,7 +4115,7 @@
     }
     return b;
   }
-  var S5_SAMPLES = [["start", "Start"], ["read", "Numbers read"], ["cant", "One can’t be seen"], ["ready", "Ready to send"], ["sent", "Sent"], ["checker", "Checker view"], ["back", "Sent back"], ["hold", "Signed off, Hold open"], ["decide", "Ready to decide"], ["done", "Released"]];
+  var S5_SAMPLES = [["start", "Start"], ["read", "Numbers read"], ["cant", "One can’t be seen"], ["ready", "All answered"], ["open", "Open my answers as the Checker"], ["checker", "Checker view"], ["back", "Sent back"], ["hold", "Signed off, Hold open"], ["decide", "Ready to decide"], ["done", "Released"]];
   function s5User() {
     var c = !$("#stage5").hidden && s5Checker();
     document.querySelector(".side .av").textContent = c ? "RP" : "AS";
@@ -4126,14 +4123,14 @@
   }
   function renderStage5() {
     s4Defaults(); s5Sync();
+    if (s5.phase === "sent") s5.phase = "maker"; // work saved before "Send to Checker" was removed
     if (s5.decision === "release" && s5Hold()) { s5.phase = "release"; s5.decision = s5.choice = ""; showToast("The cargo CG was removed, so the release is cancelled."); }
     var rel = s5.phase === "release", done = s5.phase === "done", b = s5Bar();
     $("#s5Title").textContent = "Stage 5 · " + (rel || done ? "Release" : (s5.phase === "signoff" ? "Inspection sign-off" : "Loading inspection"));
-    $("#s5Sub").textContent = legText(rel ? "Decided here, for {leg} only. The handoff shows it but never changes it." : (done ? (s5.decision === "release" ? "{Leg} is released. Add the transport papers next." : "{Leg} is not released.") : { maker: "Compare what the documents say with what you see on site.", back: "The Checker sent this back. Fix it, then send it again.", sent: "You sent this inspection. The Checker looks at it next.", signoff: "Check what the Maker found. Signing off does not release the move." }[s5.phase]));
+    $("#s5Sub").textContent = legText(rel ? "Decided here, for {leg} only. The handoff shows it but never changes it." : (done ? (s5.decision === "release" ? "{Leg} is released. Add the transport papers next." : "{Leg} is not released.") : { maker: "Compare what the documents say with what you see on site.", back: "The Checker sent this back.", signoff: "Check what the Maker found. Signing off does not release the move." }[s5.phase]));
     $("#s5Caption").textContent = realRoute() ? s5Leg() + " · planning values from your files, the rest is sample data" : "P01 · " + s4Names().start + " · Leg 1 to Shahapur (VS-2) · Sample data";
     $("#s5Body").innerHTML = legText((rel ? "" : s5Tabs()) + '<div class="s5-cols"><div class="s5-main">' + s5Main() + '</div>' + s5Release() + '</div>' +
-      (s5.phase === "sent" ? '<div class="s4-sample"><span>Prototype only:</span><button type="button" data-s5-sample="open">Open as the Checker</button></div>' : "") +
-      sampleChips("data-s5-sample", S5_SAMPLES.filter(function (k) { return !s3Real("oem") || (k[0] === "hold" ? s5Hold() : ((k[0] !== "decide" && k[0] !== "done") || !s5Hold())); }), s5.sample) + '<p class="s4-foot">' + (anyReal() ? "Planning values come from your files. Vehicle numbers read from photos and all sample states are samples." : "Values and results are samples.") + ' Your photos stay in this browser. We do not read them in this prototype, and Vahan is not connected.</p>');
+      sampleChips("data-s5-sample", S5_SAMPLES.filter(function (k) { return k[0] === "open" ? s5CanEdit() : !s3Real("oem") || (k[0] === "hold" ? s5Hold() : ((k[0] !== "decide" && k[0] !== "done") || !s5Hold())); }), s5.sample) + '<p class="s4-foot">' + (anyReal() ? "Planning values come from your files. Vehicle numbers read from photos and all sample states are samples." : "Values and results are samples.") + ' Your photos stay in this browser. We do not read them in this prototype, and Vahan is not connected.</p>');
     $("#s5BackLabel").textContent = b.back; s5Hint(b); $("#s5Draft").hidden = !b.draft;
     $("#s5Second").hidden = !b.second; $("#s5Second").textContent = b.second || "Send back";
     $("#s5Continue").hidden = !b.next; $("#s5Continue").textContent = legText(b.next); $("#s5Continue").disabled = !b.on;
@@ -4221,7 +4218,6 @@
     if (kind === "cant") { s5Top(); return; }
     s5Raw(4).forEach(fill); s5.height = "[height]"; s5.photos.height = "sample"; s5.ans.permH = s5.ans.clearH = "ok";
     if (kind === "ready") { s5.tab = 4; s5Top(); return; }
-    if (kind === "sent") s5.phase = "sent";
     if (kind === "checker") s5.phase = "signoff";
     if (kind === "back") { s5.phase = "back"; s5.reason = "Add a photo of the stopper at the rear saddle."; s5.asked = ["stop"]; }
     if (kind === "hold" || kind === "decide" || kind === "done") {
@@ -4329,7 +4325,6 @@
   $("#s5Continue").addEventListener("click", function () {
     var p = s5.phase;
     if (p === "maker" && s5.tab < 4) s5Tab(s5.tab + 1);
-    else if (p === "maker" || p === "back") { var o = s5ToDecide()[0]; s5.phase = "sent"; s5.at.sent = s5Now(); s5.sample = "sent"; s5.asked = null; if (o) s5.tab = o.s; s5Top(); showToast("Sent to the Checker."); }
     else if (p === "signoff") { s5.phase = "release"; s5.signed = true; s5.sample = null; s5Top(); showToast(legText("Inspection signed off. {Leg} is not released yet.")); }
     else if (p === "release") { s5.decision = s5.choice; s5.why = s5.why.trim(); s5.at.decided = s5Now(); s5.phase = "done"; s5.sample = s5.decision === "release" ? "done" : null; s5Top(); showToast("Decision saved. You now see what the Maker sees (prototype only)."); }
     else setStage(6);
@@ -4463,16 +4458,11 @@
   }
   function h6Hint(list) {
     if (s6.sent) return "The Checker has the handoff.";
-    var need = S6_DOCS.filter(function (d) { return d.need && !h6Ok(d.key); }).map(function (d) { return d.short; });
-    if (need.length) return "Add the " + joinAnd(need) + " to send the handoff.";
-    if (!h6Released()) return s5.decision ? "This movement is not released, so the handoff cannot be sent." : "You can prepare the handoff now. Send it after the release in Stage 5.";
-    var open = h6Open(list).length;
-    if (open) return "You can send it. The Checker sees the " + (open === 1 ? "open item." : open + " open items.");
-    var wait = S6_DOCS.filter(function (d) { return h6Ok(d.key) && !h6Ok(d.key).confirmed; }).length;
-    return wait ? wait + (wait === 1 ? " paper is" : " papers are") + " not confirmed yet. You can still send it." : "Sending the handoff is not a release.";
+    var rel = h6Released() ? "" : "Not released yet · ", miss = S6_DOCS.filter(function (d) { return d.need && !h6Ok(d.key); }).map(function (d) { return d.short; }), open = h6Open(list).length;
+    if (miss.length) return rel + (rel ? "no " : "No ") + miss.join(" or ") + " added";
+    return rel + (open ? open + (open === 1 ? " item open" : " items open") : rel ? "nothing else open" : "Nothing open");
   }
   function renderStage6() {
-    if (s6.sent && !h6Released()) { s6.sent = ""; showToast("The release has changed, so the handoff is no longer sent."); }
     var list = h6Checks(), open = h6Open(list), any = Object.keys(s6.docs).length || s6.loose.length || s6.sorting, next = h6Next();
     var need = function (n, t) { return '<div class="s3-what-item">' + icon("doc") + '<div><b>' + n + '</b><span>' + t + '</span></div></div>'; }, read = S6_DOCS.filter(function (d) { return h6Ok(d.key); }).length + (s3State.permit && s3State.permit.status === "read" ? 1 : 0);
     var papers = any ? (s6.sent ? "" : '<div class="b-more h6-more" data-h6-drop="all">' + icon("upfile") + '<div><b>' + (s6.sorting ? "Reading " + s6.sorting + (s6.sorting === 1 ? " file" : " files") : "Add more papers") + '</b><span>We put each one in the right place.</span></div>' + (s6.sorting ? "" : secBtn("Browse files", 'data-h6-pick="all"')) + '</div>') +
@@ -4493,7 +4483,7 @@
     $("#s6Caption").textContent = anyReal() ? "One cargo · one permit · one journey" : "One cargo · one permit · one journey · Sample data";
     $("#s6Hint").textContent = h6Hint(list);
     $("#s6Draft").hidden = $("#s6Send").hidden = !!s6.sent;
-    $("#s6Send").disabled = !(h6Ok("ewb") && h6Ok("lr") && h6Released() && !s6.sorting);
+    $("#s6Send").disabled = !!s6.sorting;
   }
   function loadStage6(kind) {
     s6.run++; s6.sorting = 0; s6.docs = {}; s6.loose = []; s6.sent = "";
