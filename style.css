@@ -1951,3 +1951,6 @@ button.s5-ph:hover{box-shadow:0 0 0 2px #c3c9f7}
 .s5-open b{display:block;font-size:14px;line-height:20px;font-weight:500}.s5-open span{display:block;font-size:13px;line-height:19px;color:var(--mut)}.s5-open .nt{color:var(--ink)}.s5-open .lk{min-height:44px;padding:0;margin-bottom:-10px}
 /* Loaded height lower than the cargo */
 .s5-height>.s5-low{grid-column:1/-1;display:flex;align-items:flex-start;gap:10px;margin-top:0;padding:14px 16px;border-radius:8px;background:var(--warn-bg)}.s5-low>.ic{width:20px;height:20px;flex:none;color:var(--warn)}.s5-low b{display:block;font-size:14px;line-height:20px;font-weight:600;color:var(--ink)}.s5-low p{margin:2px 0 0;font-size:14px;line-height:20px;color:var(--ink)}.s5-low .lk{min-height:44px;padding:0;margin-bottom:-12px}
+/* Checks left, by tab */
+.s5-left{display:inline-flex;flex-wrap:wrap;align-items:center;gap:0 14px}
+@media (max-width:760px){.s2n-bar .s2n-hint .s5-left{gap:0 16px}.s2n-bar .s2n-hint .s5-left .lk{min-height:36px;display:inline-flex;align-items:center}}

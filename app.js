@@ -4073,8 +4073,14 @@
     return html;
   }
   function s5One(l) { var o = l.filter(function (c) { return !s5.ans[c.id]; }); return o.length === 1 ? o[0].id : ""; } // the only check left, so the bar can name it
+  // Several checks left: how many in each tab, and a link to the first open one there
+  function s5Left() {
+    var short = ["Arrival", "Lifting", "Saddles", "Lashing", "Load-out"];
+    return short.map(function (name, i) { var o = s5In(i).filter(function (c) { return !s5.ans[c.id]; }); return o.length ? { n: o.length, name: name, id: o[0].id } : null; }).filter(Boolean);
+  }
   function s5Hint(b) {
     var c = b.one && s5Check(b.one);
+    if (b.left) { $("#s5Hint").innerHTML = '<span class="s5-left"><span>' + b.left.reduce(function (a, x) { return a + x.n; }, 0) + ' checks left:</span> ' + b.left.map(function (x) { return linkBtn(x.n + " in " + x.name, 'data-s5-go="' + x.id + '"'); }).join(" ") + '</span>'; return; }
     $("#s5Hint").innerHTML = c ? "1 check needs you: " + linkBtn(c.n, 'data-s5-go="' + c.id + '"') : escapeHtml(legText(b.hint));
   }
   function s5Go(id) { // open the tab, bring the check into view and mark it for a moment
@@ -4092,9 +4098,12 @@
       else if (i === 4) { b.on = !n.open; b.hint = !s5.height ? "Add the loaded height to finish." : s5Low() && !s5.keepH ? "Check the loaded height to finish." : (n.open ? n.open + (n.open === 1 ? " check is" : " checks are") + " not answered yet." : (n.cant + n.no ? "The Checker decides on the " + (n.cant + n.no) + (n.cant + n.no === 1 ? " open check." : " open checks.") : "The Checker looks at it next.")); }
       else { var m = s5Tally(s5In(i)); b.hint = m.open === s5In(i).length ? "You can add these in any order." : (m.open ? m.open + (m.open === 1 ? " check needs you." : " checks need you.") : (m.cant ? "You can continue. The Checker sees what you could not see." : "You can continue.")); if (m.open === 1) b.one = s5One(s5In(i)); }
       if (i === 4 && !busy && s5.height && n.open === 1) b.one = s5One(s5All());
+      if (i === 4 && !busy && s5.height && !(s5Low() && !s5.keepH) && n.open > 1) b.left = s5Left();
     } else if (s5.phase === "back") {
       b.next = "Send to Checker again"; b.on = s5.changed && !n.open && !busy;
       b.hint = busy ? "Save or cancel your note to continue." : (n.open ? n.open + (n.open === 1 ? " check is" : " checks are") + " not answered yet." : (s5.changed ? "Ready to send again." : "Fix what the Checker asked for."));
+      if (!busy && n.open === 1) b.one = s5One(s5All());
+      if (!busy && n.open > 1) b.left = s5Left();
     } else if (s5.phase === "sent") { b.next = "Continue to handoff"; b.hint = "You can prepare the handoff. The move cannot start yet."; }
     else if (s5.phase === "signoff") {
       var d = s5ToDecide().length;
