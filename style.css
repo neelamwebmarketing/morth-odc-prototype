@@ -1968,6 +1968,6 @@ button.s5-ph:hover{box-shadow:0 0 0 2px #c3c9f7}
 .s2-milestones li,.s2-milestones li:not(:last-child){padding:0;align-items:flex-start;text-align:left}
 .s2-milestones li:last-child{flex:0 0 auto}
 .s2-milestones li+li::before{display:none}
-.s2-milestones li:not(:last-child)::after{content:"";position:absolute;top:15px;left:calc(50% + 4px);width:24px;height:2px;background:var(--line)}
+.s2-milestones li:not(:last-child)::after{content:"";position:absolute;top:15px;left:44px;right:12px;height:2px;background:var(--line)}
 .s2-milestones li.done:not(:last-child)::after{background:var(--blue)}
-@media (max-width:760px){.s2-milestones li:not(:last-child)::after{left:calc(50% + 8px);width:16px}}
+@media (max-width:760px){.s2-milestones li:not(:last-child)::after{left:38px;right:6px}}
