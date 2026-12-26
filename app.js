@@ -2498,7 +2498,7 @@
       var codes = [], first = null;
       pdRows(doc, /\bC-?\d{1,2}\b/).forEach(function (r) { (r.t.match(/\bC-?\d{1,2}\b/g) || []).forEach(function (c) { if (codes.indexOf(c) < 0) codes.push(c); }); first = first || r.p; });
       add("Conditions", codes.length ? { v: codes.join(", "), p: first } : pdFind(doc, /^(special |permit )?conditions?$/i) || pdFind(doc, /^(travel( time)?|(movement|travel) (restrictions?|hours|time)|restrictions?)$/i));
-      var cb = pdRows(doc, /\b(bridge|culvert)\b/i)[0];
+      var cb = pdRows(doc, /\b(bridges?|culverts?)\b/i)[0];
       list.bridge = cb ? { v: cb.cells.length > 1 ? cb.cells[0].s : cb.t, d: cb.cells.length > 1 ? cb.cells.slice(1).map(function (c) { return c.s; }).join(" ") : "", p: cb.p } : null;
     }
     return list;
@@ -2539,6 +2539,13 @@
   }
   function routeBridges() { return routeEnds().stops.filter(function (x) { return /\b(bridge|culvert)\b/i.test(x.name + " " + x.note); }); }
   // Route items a person still has to look at. Stage 4A and Stage 5 use the same list.
+  // A3 page 7: "Matches" only when every surveyed span is within the span in the permit condition. Without both spans nothing is compared.
+  function bridgeState() {
+    var span = function (t) { var m = /\bspans?\b/i.test(t) && t.match(/([\d.]+)\s*(?:m|metres?|meters?)\b/i); return m ? Number(m[1]) : 0; };
+    var cb = ((s3State.permit && s3State.permit.vals) || []).bridge, max = cb ? span(cb.v + " " + (cb.d || "")) : 0, all = routeBridges().map(function (x) { return span(x.name + " " + x.note); });
+    if (!max || !all.length || all.indexOf(0) >= 0) return ["warn", "Not compared yet"];
+    return all.every(function (n) { return n <= max; }) ? ["ok", "Matches"] : ["warn", "Differs"];
+  }
   function routeOpen() {
     var dl = function (rows) { return '<dl>' + rows.map(function (r) { return '<div><dt>' + escapeHtml(r[0]) + '</dt><dd>' + escapeHtml(r[1]) + '</dd></div>'; }).join("") + '</dl>'; }, list = [];
     if (!realRoute()) {
@@ -2552,8 +2559,8 @@
     if (lh && ph.n && lh > ph.n) list.push({ key: "height", t: "Loaded height is above the permit", s: "Survey " + pdShow(lh) + " · permit " + ph.v, btn: "View both", short: "loaded height", dl: dl([[size.src, pdShow(lh)], [ph.src, ph.v]]) });
     if (lh && low.n && lh >= low.n) list.push({ key: "clear", t: "Load does not fit the lowest clearance", s: "Loaded height " + pdShow(lh) + " · clearance " + low.v, btn: "View both", short: "clearance", dl: dl([["Loaded height", pdShow(lh)], ["Lowest clearance", low.v]]) });
     var bs = routeBridges();
-    if (br.v) list.push({ key: "bridges", t: bs.length === 1 ? "Bridge at " + bs[0].km : (bs.length ? bs.length + " bridges on the route" : "Bridge on the route"), s: (bs.length === 1 && bs[0].note ? bs[0].note.replace(/\.$/, "") : br.v) + " · route survey p." + br.p, btn: "View", short: "bridge", dl: dl([[br.src, br.v], ["Cargo weight in the survey", s3V("survey", "Loaded weight").v || "Not found"], ["Permit conditions", s3V("permit", "Conditions").v || "Not found"]]) });
-    if (ol.v) list.push({ key: "line", t: "Overhead line on the route", s: ol.v + " · route survey p." + ol.p, btn: "View", short: "overhead line", dl: dl([[ol.src, ol.v]]) });
+    if (br.v && bridgeState()[0] !== "ok") list.push({ key: "bridges", t: bs.length === 1 ? "Bridge at " + bs[0].km : (bs.length ? bs.length + " bridges on the route" : "Bridge on the route"), s: (bs.length === 1 && bs[0].note ? bs[0].note.replace(/\.$/, "") : br.v) + " · route survey p." + br.p, btn: "View", short: "bridge", dl: dl([[br.src, br.v], ["Cargo weight in the survey", s3V("survey", "Loaded weight").v || "Not found"], ["Permit conditions", s3V("permit", "Conditions").v || "Not found"]]) });
+    if (ol.v) list.push({ key: "line", t: "Overhead line: owner to confirm", s: ol.v + " · route survey p." + ol.p, btn: "View", short: "overhead line", dl: dl([[ol.src, ol.v]]) });
     return list;
   }
 
@@ -2870,7 +2877,7 @@
     return '<div class="ra-top"><section class="s2n-card ra-route"><div class="rc-route"><div><h2>' + escapeHtml(o.title) + '</h2><p class="s2n-desc">' + escapeHtml(o.sub) + '</p></div><dl><div><dt>Route survey</dt><dd>' + escapeHtml(o.km || "Not found") + '</dd></div><div id="s4Gkm" hidden><dt>Google Maps</dt><dd></dd></div></dl></div>' + o.map + '</section>' +
       '<div class="ra-side">' + aCard("Permit ↔ Route survey", "Read from both documents. We show both values and do not pick one.", '<dl class="ra-permit">' + dd("Permit", o.no ? escapeHtml(o.no) : nf) + dd("Conditions", o.cond ? escapeHtml(o.cond) : nf) + dd("Result", aResult(rows).map(function (x) { return '<span>' + escapeHtml(x) + '</span>'; }).join("")) + '</dl>' + (o.note || "")) +
       rcStops(o.stops, o.stopsSub) + '</div></div>' +
-      aCard("Stops and stretches that need attention", "Rows to check come first. Each source opens the document at that page.", aTable(rows), "ra-att");
+      aCard("Stops and stretches that need attention", "Open rows come first. Each source opens the document at that page.", aTable(rows), "ra-att");
   }
   function rcStops(list, sub) {
     var open = !!s4.stopsOpen;
@@ -2890,9 +2897,9 @@
     var bridge = !br.v ? ["Route survey", ""] : bs.length === 1 ? ["Route survey", (limit ? limit + " t limit at " : one.name + ", ") + one.km, (limit ? one.name + ". " : "") + one.note] : bs.length ? ["Route survey", bs.length + " bridges", bs.map(function (x) { return x.km + ": " + (x.note || x.name); }).join(" ")] : ["Route survey", br.v];
     var line = ends.stops.filter(function (x) { return /overhead|power line|(HT|LT|kV) line|electric/i.test(x.name + " " + x.note); }), lp = String(low.v).split(" at ");
     var rows = [
-      { key: is("bridges") ? "bridges" : "", name: "Bridges", says: [["Permit", cb ? cb.v : "", cb ? cb.d : ""], bridge], src: [cb ? src(cb, "permit", "Conditions") : [""], src(br, "survey", "Bridge")], st: ["warn", br.v ? "To check" : "Not found"] },
-      { key: is("line") ? "line" : "", name: "Overhead line", says: [line.length === 1 ? ["", line[0].name + " at " + line[0].km, line[0].note] : ["", ol.v]], src: [src(ol, "survey", "Overhead line")], st: ["warn", ol.v ? "To check" : "Not found"] },
-      { name: "Route length", says: [["Permit", pkm || "", pkm ? "National highway only" : ""], ["Route survey", len.v]], src: [pkm ? src(pr, "permit", "National highway route") : [""], src(len, "survey", "Route length")], st: !len.v || !pkm ? ["warn", "Not found"] : pn <= sn ? ["none", "Explained"] : ["warn", "To check"] },
+      { key: is("bridges") ? "bridges" : "", name: "Bridges", says: [["Permit", cb ? cb.v : "", cb ? cb.d : ""], bridge], src: [cb ? src(cb, "permit", "Conditions") : [""], src(br, "survey", "Bridge")], st: br.v ? bridgeState() : ["warn", "Not found"] },
+      { key: is("line") ? "line" : "", name: "Overhead line", says: [line.length === 1 ? ["", line[0].name + " at " + line[0].km, line[0].note] : ["", ol.v]], src: [src(ol, "survey", "Overhead line")], st: ["warn", ol.v ? "Owner to confirm" : "Not found"] },
+      { name: "Route length", says: [["Permit", pkm || "", pkm ? "National highway only" : ""], ["Route survey", len.v]], src: [pkm ? src(pr, "permit", "National highway route") : [""], src(len, "survey", "Route length")], st: !len.v || !pkm ? ["warn", "Not found"] : pn <= sn ? ["none", "Explained"] : ["warn", "Needs a look"] },
       { key: is("height") ? "height" : "", name: "Height", says: [["Permit", ph.v], ["Route survey", v.loadedH ? pdShow(v.loadedH) : ""]], src: [src(ph, "permit", "Permitted height"), v.loadedH ? src(size, "survey", "Loaded size") : [""]], st: !ph.v || !v.loadedH ? ["warn", "Not found"] : is("height") ? ["warn", "Above the permit"] : ["none", "Checked at inspection"] },
       { key: is("clear") ? "clear" : "", name: "Lowest clearance", says: [["", lp[0], lp.slice(1).join(" at ")]], src: [src(low, "survey", "Lowest clearance")], st: !low.v ? ["warn", "Not found"] : is("clear") ? ["warn", "Load does not fit"] : ["none", "Checked at inspection"] },
       { name: "Speed", says: [["", sp.v]], src: [src(sp, "survey", "Speed")], st: sp.v ? ["ok", "Read"] : ["warn", "Not found"] }
