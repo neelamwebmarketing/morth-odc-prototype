@@ -1921,10 +1921,12 @@
     $("#stage3").hidden = stage !== 3;
     $("#stage4").hidden = stage !== 4;
     $("#stage5").hidden = stage !== 5;
+    $("#stage6").hidden = stage !== 6;
     if (stage === 2) renderStage2();
     if (stage === 3) renderStage3();
     if (stage === 4) renderStage4();
     if (stage === 5) renderStage5();
+    if (stage === 6) renderStage6();
     s5User();
     window.scrollTo({ top: 0, behavior: "auto" });
   }
@@ -4112,8 +4114,200 @@
     else if (p === "maker" || p === "back") { var o = s5ToDecide()[0]; s5.phase = "sent"; s5.at.sent = s5Now(); s5.sample = "sent"; s5.asked = null; if (o) s5.tab = o.s; s5Top(); showToast("Sent to the Checker."); }
     else if (p === "signoff") { s5.phase = "release"; s5.signed = true; s5.sample = null; s5Top(); showToast(legText("Inspection signed off. {Leg} is not released yet.")); }
     else if (p === "release") { s5.decision = s5.choice; s5.why = s5.why.trim(); s5.at.decided = s5Now(); s5.phase = "done"; s5.sample = s5.decision === "release" ? "done" : null; s5Top(); showToast("Decision saved. You now see what the Maker sees (prototype only)."); }
-    else showToast("Stage 6 · Handoff is the next module.");
+    else setStage(6);
   });
+
+  /* ===== Stage 6 · Handoff (A3 page 13, and Handoff_References in the internal API map) =====
+     The Maker adds the transport papers, we compare them, and the handoff goes to the Checker.
+     Release is shown here, never decided here. A cross-check shows only when both papers are added. */
+  var S6_DOCS = [
+    { key: "ewb", name: "E-way bill", short: "e-way bill", why: "Shows the vehicle, the LR number, the HSN code and how long it is valid.", src: "E-way bill p.", need: true },
+    { key: "lr", name: "LR", short: "LR", why: "Lorry receipt from the transporter. Shows the LR number and the vehicle.", src: "LR p.", need: true },
+    { key: "ch", name: "Delivery challan (optional)", short: "delivery challan", why: "Only if one was issued.", src: "Challan p." }
+  ];
+  var S6_SAMPLES = [["start", "Start"], ["read", "Papers read"], ["differ", "A vehicle differs"]];
+  var s6 = { docs: {}, loose: [], looseId: 0, sorting: 0, run: 0, pick: "", sent: "" };
+  function h6Def(k) { return S6_DOCS.filter(function (d) { return d.key === k; })[0]; }
+  function h6Ok(k) { var e = s6.docs[k]; return e && e.status === "read" ? e : null; }
+  function h6Val(k, label) { var e = h6Ok(k); return (e && e.vals.filter(function (v) { return v.l === label; })[0]) || { v: "", p: null }; }
+  function h6Plate(t) { var m = String(t || "").match(B_PLATE); return m ? m[0].toUpperCase().replace(/[\s-]/g, "") : ""; }
+  function h6Extract(key, doc) {
+    var list = [], add = function (l, re, test, fix) { var h = pdFind(doc, re, function (v) { return !/^\[|^(nil|n\/?a|-+)$/i.test(v.trim()) && (!test || test(v)); }); list.push({ l: l, v: h ? (fix ? fix(h.v) : h.v) : "", p: h ? h.p : null }); };
+    var veh = function () { add("Vehicle number", /^(vehicle|truck|lorry)( (reg(istration)?|no|number))*\.?$/i, h6Plate, h6Plate); }, digit = function (v) { return /\d/.test(v); };
+    if (key === "ewb") {
+      add("E-way bill number", /^e-?\s?way bill (no|number)\.?$/i, digit); add("E-way bill date", /^(e-?\s?way bill|generated) (date|on)$/i, digit);
+      add("Valid until", /^valid(ity)?( (until|till|up ?to|to))?$/i, bDay); veh();
+      add("LR number", /^(lr|transport(er)? doc(ument)?|trans\.? doc)\.? (no|number)\.?$/i, digit); add("HSN code", /^hsn( code)?$/i, digit);
+    } else if (key === "lr") { add("LR number", /^(lr|lorry receipt|consignment note|gr) (no|number)\.?$/i, digit); veh(); }
+    else { add("Challan number", /^(delivery )?challan (no|number)\.?$/i, digit); veh(); }
+    return list;
+  }
+  function h6Kind(file, doc) {
+    var head = doc && doc[0] ? doc[0].rows.slice(0, 3).map(function (r) { return r.map(function (c) { return c.s; }).join(" "); }).join(" \n ") : "", name = file.name.replace(/\.[a-z0-9]+$/i, "").replace(/[-_.]+/g, " ");
+    var list = [["ewb", /\be ?-?\s?way ?bill\b|\bewb\b/i], ["ch", /\bchallan\b/i], ["lr", /\blorry receipt\b|\bconsignment note\b|\bgoods receipt\b|\blr\b/i]], hit = "";
+    [head, name].some(function (t) { var h = list.filter(function (x) { return x[1].test(t); })[0]; hit = h ? h[0] : ""; return hit; });
+    return hit;
+  }
+  function h6Clear() { // your files and the samples are never mixed
+    if (Object.keys(s6.docs).some(function (k) { return s6.docs[k].sample; })) { s6.docs = {}; showToast("The sample papers are cleared, so only your files show."); }
+  }
+  // key "all": we place each file. A file added on a row must be that paper.
+  function h6Add(files, key) {
+    var list = Array.prototype.slice.call(files || []), run = s6.run;
+    if (!list.length || s6.sent) return;
+    h6Clear();
+    if (key && key !== "all" && list.length === 1) s6.docs[key] = { status: "reading", name: list[0].name, vals: [] };
+    s6.sorting += list.length; renderStage6();
+    Promise.all(list.map(function (f) {
+      return (/\.pdf$/i.test(f.name) ? f.arrayBuffer().then(pdRead).then(function (d) { return { doc: d }; }, function (e) { return { err: /scan or a picture|reader did not load/.test(e && e.message) ? e.message : "We could not read this file. Add a clearer PDF copy." }; })
+        : Promise.resolve({ err: "This prototype reads PDFs, not photos. Add a PDF." })).then(function (r) { r.file = f; r.kind = h6Kind(f, r.doc); return r; });
+    })).then(function (all) {
+      if (run !== s6.run) return;
+      s6.sorting -= list.length;
+      all.forEach(function (r) {
+        var row = key && key !== "all" && list.length === 1 ? key : "", k = row || r.kind, why = "";
+        if (row && r.kind && r.kind !== row) r.err = "This is the " + h6Def(r.kind).short + ", not the " + h6Def(row).short + ". Replace it.";
+        if (!k) why = r.err || "This does not look like an e-way bill, LR or delivery challan.";
+        else if (!row && s6.docs[k] && s6.docs[k].status !== "fail") why = "There is already a file for the " + h6Def(k).short + ".";
+        if (why) { s6.loose.push({ id: ++s6.looseId, file: r.file, why: why, tip: k ? "To change it, use Replace on its row" : "If it is needed, upload it on its row" }); return; }
+        var e = { status: "read", name: r.file.name, url: fileUrl(r.file), image: !/\.pdf$/i.test(r.file.name), vals: [] };
+        if (!r.err) { e.vals = h6Extract(k, r.doc); if (!e.vals.some(function (v) { return v.v; })) r.err = "We could not find the values we need. Check that this is the right file."; }
+        if (r.err) { e.status = "fail"; e.why = r.err; }
+        s6.docs[k] = e;
+      });
+      renderStage6();
+    });
+  }
+  function h6Pick(key) { s6.pick = key; var inp = $("#s6File"); inp.multiple = key === "all"; inp.value = ""; inp.click(); }
+  function h6Remove(key) {
+    var was = s6.docs[key]; delete s6.docs[key]; renderStage6();
+    showUndo(h6Def(key).name.replace(" (optional)", "") + " removed", function () { if (!s6.docs[key]) s6.docs[key] = was; renderStage6(); });
+  }
+  MENU.h6 = { replace: h6Pick, remove: h6Remove };
+  function h6Check(key, readOnly, on) {
+    var d = h6Def(key), e = h6Ok(key), hit = e.vals.filter(function (v) { return v.l === on && v.p; })[0];
+    openCheck({ title: (readOnly ? "" : "Check the ") + (readOnly ? d.name.replace(" (optional)", "") : d.short), paper: d.short.toUpperCase(), file: { name: e.name, url: e.url || "", image: e.image }, values: e.vals, on: hit ? hit.l : null, page: hit ? hit.p : null, readOnly: readOnly, fromFile: !e.sample,
+      confirm: function () { e.confirmed = true; renderStage6(); showToast("Values in the " + d.short + " confirmed."); }, replace: s6.sent ? null : function () { h6Pick(key); } });
+  }
+  function h6Row(d) {
+    var e = s6.docs[d.key], o = { id: "h6-" + d.key, name: d.name, drop: 'data-h6-drop="' + d.key + '"' };
+    if (!e) { o.values = d.why; o.muted = true; o.source = "No file added"; o.status = ["none", "Not added"]; if (!s6.sent) o.action = secBtn("Upload", 'data-h6-pick="' + d.key + '" aria-label="Upload the ' + d.short + '"', "upfile"); return docRow(o); }
+    if (e.status === "reading") { o.values = d.why; o.muted = true; o.source = "Reading " + e.name; o.status = ["info", "Reading"]; return docRow(o); }
+    if (!s6.sent) o.menu = "h6:" + d.key;
+    if (e.status === "fail") { o.values = e.why; o.muted = true; o.source = e.name; o.status = ["bad", "Could not read"]; o.action = linkBtn("Replace", 'data-h6-pick="' + d.key + '"', "Replace the " + d.short); return docRow(o); }
+    var got = e.vals.filter(function (v) { return v.v; }), miss = e.vals.length - got.length, veh = h6Val(d.key, "Vehicle number").v;
+    o.values = [e.vals[0].v, veh ? "vehicle " + veh : ""].filter(Boolean).join(" · ") || got[0].l + " " + got[0].v;
+    o.source = e.name + (e.sample ? " · sample" : " · " + got.length + " of " + e.vals.length + " values found");
+    o.status = confStatus(miss ? miss + " not found" : "", e.confirmed);
+    o.action = e.confirmed || s6.sent ? linkBtn("View", 'data-h6-view="' + d.key + '"', "View the " + d.short) : secBtn("Confirm values", 'data-h6-check="' + d.key + '" aria-label="Confirm values in the ' + d.short + '"');
+    return docRow(o);
+  }
+  function h6PermitRow() {
+    var e = s3State.permit, no = s3V("permit", "Permit number"), veh = h6Plate(s3V("permit", "Vehicle on the permit").v), ok = e && e.status === "read";
+    return docRow({ id: "h6-permit", name: "MoRTH permit", values: ok ? [no.v || "Permit number not found", veh ? "vehicle " + veh : ""].filter(Boolean).join(" · ") : "Add the permit in Stage 3.", muted: !ok, source: ok ? "From Stage 3 · checked against the route survey in 4A" : "No file added", status: ok ? ["ok", "Already read"] : ["warn", "Not added"], action: ok ? linkBtn("View", 'data-h6-src="s3|permit|Permit number"', "View the MoRTH permit") : "" });
+  }
+  /* Cross-checks: { n: name, a and b: [paper, value, page text, view], st, open: short name for the open list } */
+  function h6Checks() {
+    var out = [], has = { ewb: h6Ok("ewb"), lr: h6Ok("lr"), ch: h6Ok("ch"), permit: s3State.permit && s3State.permit.status === "read" };
+    var side = function (k, label, text) { var v = k === "permit" ? s3V("permit", label) : h6Val(k, label), d = k === "permit" ? null : h6Def(k); return { paper: d ? d.name.replace(" (optional)", "") : "MoRTH permit", v: text ? text(v.v) : v.v, src: v.p ? (d ? d.src : "MoRTH permit p.") + v.p : "", view: (k === "permit" ? "s3|permit|" : "h6|" + k + "|") + label }; };
+    var same = function (a, b, eq) { return !a.v || !b.v ? ["warn", "Not found"] : eq(a.v, b.v) ? ["ok", "Matches"] : ["warn", "Differs"]; }, flat = function (t) { return String(t).toUpperCase().replace(/[^A-Z0-9]/g, ""); }, eqv = function (x, y) { return flat(x) === flat(y); };
+    var pair = function (n, short, a, b, st) { out.push({ n: n, short: short, a: a, b: b, st: st || same(a, b, eqv) }); };
+    if (has.ewb && has.permit) pair("E-way bill vehicle and permit vehicle", "permit vehicle", side("ewb", "Vehicle number"), side("permit", "Vehicle on the permit", h6Plate));
+    if (has.ewb && has.lr) {
+      pair("E-way bill vehicle and LR vehicle", "LR vehicle", side("ewb", "Vehicle number"), side("lr", "Vehicle number"));
+      pair("LR number on the e-way bill", "LR number", side("ewb", "LR number"), side("lr", "LR number"));
+    }
+    if (has.ewb && has.ch) pair("E-way bill vehicle and challan vehicle", "challan vehicle", side("ewb", "Vehicle number"), side("ch", "Vehicle number"));
+    var f = isRead(DOCS.inv) && DOCS.inv.data.fields ? DOCS.inv.data.fields.hsnCode : null;
+    if (has.ewb && f && /\d/.test(f.value)) { var a = side("ewb", "HSN code"), b = { paper: "Invoice", v: String(f.value), src: "Invoice p." + (f.page || 1) }; pair("HSN code", "HSN code", a, b); }
+    if (has.ewb && s4.moveDate) {
+      var u = side("ewb", "Valid until"), end = u.v && bDay(u.v), day = s4.moveDate.split("-"), move = new Date(+day[0], day[1] - 1, +day[2]);
+      pair("E-way bill is valid on the movement date", "e-way bill dates", u, { paper: "Movement date", v: dDay(s4.moveDate), src: "Movement (4D)" }, !end ? ["warn", "Not found"] : end >= move ? ["ok", "Valid that day"] : ["warn", "Ends before the move"]);
+    }
+    if (Number(s5.height) > 0 && has.permit) {
+      var ph = side("permit", "Permitted height"), lim = s5Limit("permH");
+      pair("Loaded height is within the permit", "loaded height", { paper: "Loaded height", v: s5.height + " m", src: "Measured in Stage 5" }, ph, !lim ? ["warn", "Not found"] : Number(s5.height) > lim ? ["warn", "Higher than allowed"] : ["ok", "Matches"]);
+    }
+    return out;
+  }
+  function h6Open(list) { return list.filter(function (c) { return c.st[0] !== "ok"; }); }
+  function h6Table(list) {
+    var heads = ["Check", "Papers say", "Result"], src = function (s) { return !s.src ? '<span class="rc-n">—</span>' : s.view ? '<button type="button" class="src-lk rc-src" data-h6-src="' + escapeHtml(s.view) + '" aria-label="Open the ' + escapeHtml(s.src.replace(" p.", ", page ")) + '">' + escapeHtml(s.src) + '</button>' : escapeHtml(s.src); };
+    return '<table class="rc rc-c rc-h" role="table" aria-label="Cross-checks"><thead role="rowgroup"><tr role="row">' + heads.map(function (h) { return '<th role="columnheader" scope="col">' + h + '</th>'; }).join("") + '</tr></thead><tbody role="rowgroup">' + list.map(function (c) {
+      return '<tr role="row"><th role="rowheader" scope="row">' + escapeHtml(c.n) + '</th><td role="cell" data-l="' + heads[1] + '">' + [c.a, c.b].map(function (s) { return '<div class="ra-v"><span class="ra-l">' + escapeHtml(s.paper) + '</span><span>' + (s.v ? escapeHtml(s.v) : '<span class="rc-n">Not found</span>') + '</span><span class="h6-src">' + src(s) + '</span></div>'; }).join("") + '</td><td role="cell" class="rc-st" data-l="' + heads[2] + '">' + st(c.st[0], c.st[1]) + '</td></tr>';
+    }).join("") + '</tbody></table>';
+  }
+  function h6Released() { return s5.decision === "release"; }
+  function h6Next() { // the point after this inspection: unloading, or the place where the trailer changes
+    if (!realRoute()) return ["Shahapur (VS-2)", "The trailer is changed there. Leg 2 cannot start until it is inspected and released."];
+    var to = rcPlace(stage2State.destination || routeEnds().end).town;
+    return ["Unloading at " + to, "The unloading has its own inspection."];
+  }
+  function h6Hint(list) {
+    if (s6.sent) return "The Checker has the handoff.";
+    var need = S6_DOCS.filter(function (d) { return d.need && !h6Ok(d.key); }).map(function (d) { return d.short; });
+    if (need.length) return "Add the " + joinAnd(need) + " to send the handoff.";
+    if (!h6Released()) return s5.decision ? "This movement is not released, so the handoff cannot be sent." : "You can prepare the handoff now. Send it after the release in Stage 5.";
+    var open = h6Open(list).length;
+    if (open) return "You can send it. The Checker sees the " + (open === 1 ? "open item." : open + " open items.");
+    var wait = S6_DOCS.filter(function (d) { return h6Ok(d.key) && !h6Ok(d.key).confirmed; }).length;
+    return wait ? wait + (wait === 1 ? " paper is" : " papers are") + " not confirmed yet. You can still send it." : "Sending the handoff is not a release.";
+  }
+  function renderStage6() {
+    if (s6.sent && !h6Released()) { s6.sent = ""; showToast("The release has changed, so the handoff is no longer sent."); }
+    var list = h6Checks(), open = h6Open(list), any = Object.keys(s6.docs).length || s6.loose.length || s6.sorting, next = h6Next();
+    var need = function (n, t) { return '<div class="s3-what-item">' + icon("doc") + '<div><b>' + n + '</b><span>' + t + '</span></div></div>'; }, read = S6_DOCS.filter(function (d) { return h6Ok(d.key); }).length + (s3State.permit && s3State.permit.status === "read" ? 1 : 0);
+    var papers = any ? (s6.sent ? "" : '<div class="b-more h6-more" data-h6-drop="all">' + icon("upfile") + '<div><b>' + (s6.sorting ? "Reading " + s6.sorting + (s6.sorting === 1 ? " file" : " files") : "Add more papers") + '</b><span>We put each one in the right place.</span></div>' + (s6.sorting ? "" : secBtn("Browse files", 'data-h6-pick="all"')) + '</div>') +
+      (s6.loose.length ? '<div class="h6-loose">' + s4Sec("Not used · " + s6.loose.length, "We could not place these papers. The reason is on each one.") + '<div class="drs">' + s6.loose.map(function (x) { return docRow({ id: "h6l-" + x.id, name: x.file.name, values: x.why, muted: true, source: x.tip, status: ["warn", "Not used"], action: linkBtn("Remove", 'data-h6-loose="' + x.id + '"', "Remove " + x.file.name) }); }).join("") + '</div></div>' : "") +
+      '<div class="drs">' + h6PermitRow() + S6_DOCS.map(h6Row).join("") + '</div>'
+      : '<div class="s3-empty b-empty h6-empty"><div class="s3-drop" data-h6-drop="all">' + icon("upfile") + '<h2>Drag and drop the transport papers here, or click to browse</h2><p>Drop all the files here at once. We read each one and put it in the right place.</p><button type="button" class="btn pri b44" data-h6-pick="all">Browse files</button></div><aside class="s3-what"><div>' +
+        need("MoRTH permit", s3State.permit ? "Not needed. It is already read in Stage 3." : "Add it in Stage 3.") + S6_DOCS.map(function (d) { return need(d.name, d.why); }).join("") + '</div></aside></div>';
+    var rel = { release: ["ok", "Released"], hold: ["bad", "Kept on Hold"], reject: ["bad", "Rejected"] }[s5.decision] || ["none", "Not released yet"], dd = function (t, v) { return '<div><dt>' + t + '</dt><dd>' + v + '</dd></div>'; };
+    var waits = !h6Ok("ewb") || !h6Ok("lr") ? (list.length ? "More checks appear" : "The checks appear") + " when the e-way bill and the LR are added." : !s4.moveDate ? "Add the movement date in 4D to compare it with the e-way bill." : "";
+    $("#s6Body").innerHTML = (s6.sent ? '<div class="s4-band ok h6-sent"><div class="s4-band-h">' + s4Icon("ok", 18) + '<b>Handoff sent to the Checker</b></div><p>Sent by Anita Sharma (Maker) · ' + escapeHtml(s6.sent) + '</p></div>' : "") +
+      '<section class="s2n-card doc-card"><div class="doc-h"><div><h2>Transport papers</h2><p class="s2n-desc">The permit was read earlier. Here we add the transport papers and compare them with it.</p></div>' + (any ? '<span>' + read + ' of 4 read</span>' : "") + '</div>' + papers + '</section>' +
+      '<div class="h6-cols">' + '<section class="s2n-card"><h2>Cross-checks</h2><p class="s2n-desc">A check appears only when both papers in it are added.</p>' + (list.length ? h6Table(list) : "") + (waits ? '<p class="s4-quiet h6-wait">' + waits + '</p>' : "") + '</section>' +
+      '<div class="ra-side">' + aCard("Handoff", "What the transporter receives for this movement.", '<dl class="ra-permit">' +
+        dd("Papers", read + " read" + (h6Ok("ch") ? "" : " · no delivery challan added")) + dd("Open in the cross-checks", !list.length ? "Nothing compared yet" : open.length ? open.length + ": " + escapeHtml(open.map(function (c) { return c.short; }).join(", ")) : "None") +
+        dd("Release", st(rel[0], rel[1]) + '<small>Decided in Stage 5</small>') + '</dl>') +
+      '<section class="s2n-card"><h2>Next inspection</h2><p class="h6-next"><b>' + escapeHtml(next[0]) + '</b>' + escapeHtml(next[1]) + '</p></section></div></div>' +
+      (anyReal() ? "" : sampleChips("data-h6-sample", S6_SAMPLES)) + '<p class="s4-foot">' + (Object.keys(s6.docs).some(function (k) { return s6.docs[k].sample; }) ? "The transport papers are samples." : "We read the PDFs you add.") + ' The e-way bill service is not connected in this prototype.</p>';
+    $("#s6Caption").textContent = anyReal() ? "One cargo · one permit · one journey" : "One cargo · one permit · one journey · Sample data";
+    $("#s6Hint").textContent = h6Hint(list);
+    $("#s6Draft").hidden = $("#s6Send").hidden = !!s6.sent;
+    $("#s6Send").disabled = !(h6Ok("ewb") && h6Ok("lr") && h6Released() && !s6.sorting);
+  }
+  function loadStage6(kind) {
+    s6.run++; s6.sorting = 0; s6.docs = {}; s6.loose = []; s6.sent = "";
+    if (kind !== "start") {
+      var no = h6Plate(s3V("permit", "Vehicle on the permit").v) || "MH46H1063", other = kind === "differ" ? "MH04LH3544" : no, mk = function (n, v) { return { status: "read", sample: true, name: n, vals: v.map(function (x) { return { l: x[0], v: x[1], p: 1 }; }) }; };
+      s6.docs.ewb = mk("E-way-bill.pdf", [["E-way bill number", "[e-way bill number]"], ["E-way bill date", "[date]"], ["Valid until", ""], ["Vehicle number", no], ["LR number", "LR 0147"], ["HSN code", ""]]);
+      s6.docs.lr = mk("LR.pdf", [["LR number", "LR 0147"], ["Vehicle number", other]]);
+    }
+    renderStage6();
+  }
+  $("#s6Body").addEventListener("click", function (event) {
+    var t = event.target.closest("button"); if (!t) return;
+    var d = t.dataset;
+    if (d.h6Pick) h6Pick(d.h6Pick);
+    else if (d.h6Check) h6Check(d.h6Check, false);
+    else if (d.h6View) h6Check(d.h6View, true);
+    else if (d.h6Src) { var p = d.h6Src.split("|"); if (p[0] === "s3") s3Check(p[1], true, p[2]); else h6Check(p[1], true, p[2]); }
+    else if (d.h6Loose) { s6.loose = s6.loose.filter(function (x) { return String(x.id) !== d.h6Loose; }); renderStage6(); }
+    else if (d.h6Sample) loadStage6(d.h6Sample);
+  });
+  $("#s6File").addEventListener("change", function (event) { h6Add(event.target.files, s6.pick); });
+  ["dragover", "dragleave", "drop"].forEach(function (name) {
+    $("#s6Body").addEventListener(name, function (event) {
+      var t = event.target.closest("[data-h6-drop]"); if (!t || s6.sent) return;
+      if (name !== "dragleave") event.preventDefault();
+      t.classList.toggle("over", name === "dragover");
+      if (name === "drop") h6Add(event.dataTransfer && event.dataTransfer.files, t.dataset.h6Drop);
+    });
+  });
+  $("#s6Back").addEventListener("click", function () { setStage(5); });
+  $("#s6Draft").addEventListener("click", function () { keepNow(); });
+  $("#s6Send").addEventListener("click", function () { if ($("#s6Send").disabled) return; s6.sent = s5Now(); renderStage6(); window.scrollTo({ top: 0, behavior: "auto" }); showToast("Handoff sent to the Checker."); });
 
   var contentEl = $("#s1Content");
   ["dragenter","dragover"].forEach(function (name) {
@@ -4185,19 +4379,19 @@
     Object.keys(v).forEach(function (k) { c[k] = k === "workbook" ? v[k] : keepUnpack(v[k], files, seen); });
     return c;
   }
-  function keepStage() { return [1, 2, 3, 4, 5].filter(function (n) { return !$("#stage" + n).hidden; })[0] || 1; }
+  function keepStage() { return [1, 2, 3, 4, 5, 6].filter(function (n) { return !$("#stage" + n).hidden; })[0] || 1; }
   function keepAny() { return keepStage() > 1 || DOCS.inv.status !== "none" || DOCS.pl.status !== "none" || Object.keys(s3State).length > 0; }
   // A file that is still being read is saved once the reading ends.
   function keepBusy() {
     var reading = function (o) { return Object.keys(o).some(function (k) { return o[k] && (o[k].status === "reading" || o[k].reading); }); };
-    return s1.parsing || s4.sorting || reading(DOCS) || reading(s3State) || reading(s4.b);
+    return s1.parsing || s4.sorting || s6.sorting || reading(DOCS) || reading(s3State) || reading(s4.b);
   }
   function keepSave() {
     clearTimeout(keep.timer); keep.timer = null;
     keepButtons();
     if (!keep.on || keepBusy()) return Promise.resolve(false);
     var files = {}, any = keepAny(), work;
-    if (any) work = keepPack({ v: KEEP_V, stage: keepStage(), docs: DOCS, gross: selectedGrossSource, s1: s1, s2: stage2State, s3: s3State, s3Sample: s3Sample, s4: s4, s5: s5 }, files, new Map());
+    if (any) work = keepPack({ v: KEEP_V, stage: keepStage(), docs: DOCS, gross: selectedGrossSource, s1: s1, s2: stage2State, s3: s3State, s3Sample: s3Sample, s4: s4, s5: s5, s6: s6 }, files, new Map());
     keep.chain = keep.chain.then(function () {
       if (!keep.on) return false;
       return keepTx("readwrite", function (w, f) {
@@ -4228,7 +4422,7 @@
   function keepApply(w) {
     Object.assign(DOCS.inv, w.docs.inv); Object.assign(DOCS.pl, w.docs.pl);
     selectedGrossSource = w.gross; Object.assign(s1, w.s1); Object.assign(stage2State, w.s2);
-    s3State = w.s3; s3Sample = w.s3Sample; Object.assign(s4, w.s4); Object.assign(s5, w.s5);
+    s3State = w.s3; s3Sample = w.s3Sample; Object.assign(s4, w.s4); Object.assign(s5, w.s5); Object.assign(s6, w.s6);
     renderStage1(); setStage(w.stage);
   }
   // Start again: a quiet link beside each stage title, with a question before anything is cleared.

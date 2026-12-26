@@ -1825,3 +1825,16 @@ button.s5-ph:hover{box-shadow:0 0 0 2px #c3c9f7}
   .rc-d td[data-l]::before{content:attr(data-l);display:block;font-size:12px;line-height:18px;color:var(--mut)}
 }
 @media(max-width:640px){.rc-d tbody tr{grid-template-columns:repeat(2,minmax(0,1fr))}}
+/* Stage 6 */
+.s6-page [hidden]{display:none!important}
+.h6-empty{margin:16px 0}.h6-empty .s3-what{display:block}
+.h6-more{margin:16px 0}.h6-loose{margin-bottom:16px}
+.h6-sent{margin-bottom:16px}
+.h6-cols{display:grid;grid-template-columns:minmax(0,1fr) 340px;gap:16px;margin-top:16px;align-items:start}
+.rc-h thead th:nth-child(1){width:28%}.rc-h thead th:nth-child(2){width:auto}.rc-h thead th:last-child{width:178px}
+.rc-h .ra-v:has(.ra-l){grid-template-columns:112px minmax(0,1fr)}.h6-src{grid-column:2;font-size:13px}
+.h6-wait{margin-top:16px}
+.h6-next{margin-top:8px;font-size:14px;line-height:20px;color:var(--mut)}.h6-next b{display:block;font-weight:500;color:var(--ink)}
+.s6-page .ra-permit small{display:block;margin-top:4px;font-size:12px;line-height:18px;color:var(--mut)}.s6-page .ra-permit .st{display:inline-flex}
+@media(max-width:1100px){.h6-cols{grid-template-columns:minmax(0,1fr)}}
+@media(max-width:640px){.h6-cols,.h6-cols .ra-side{gap:12px}.rc-h tbody tr{row-gap:12px}.rc-h tbody td{grid-column:1/-1}.rc.rc-h .rc-st{margin-top:0}}
