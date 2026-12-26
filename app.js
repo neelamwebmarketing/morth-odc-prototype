@@ -1608,7 +1608,10 @@
   });
   $("#checkDialog").addEventListener("close", function () { if (checkPane) checkPane.clear(); checkPane = null; $("#checkDoc").classList.remove("pv", "pv-plain"); $("#checkDoc").innerHTML = ""; });
   // Preview states. These chips are part of the prototype, not of the product.
+  // Hidden since 27 Dec (Neelam). They show only when the address ends with ?samples, for the Checker screens and other states.
+  var SAMPLES_ON = /[?&]samples\b/.test(location.search);
   function sampleChips(attr, list, cur) {
+    if (!SAMPLES_ON) return "";
     return '<div class="s4-sample"><span>Prototype only. Preview a state with sample data:</span>' + list.map(function (o) {
       return '<button type="button" ' + attr + '="' + o[0] + '"' + (cur != null ? ' aria-pressed="' + (cur === o[0]) + '"' : "") + '>' + escapeHtml(o[1]) + '</button>';
     }).join("") + '</div>';

@@ -2092,3 +2092,9 @@ button.s5-ph:hover{box-shadow:0 0 0 2px #c3c9f7}
 @media(max-width:640px){.ck-doc.pv{height:min(300px,38vh)}}
 @keyframes justrow{0%{background-color:#e0e2fe;box-shadow:-8px 0 0 #e0e2fe,8px 0 0 #e0e2fe}40%{background-color:#e9ebff;box-shadow:-8px 0 0 #e9ebff,8px 0 0 #e9ebff}100%{background-color:transparent;box-shadow:-8px 0 0 transparent,8px 0 0 transparent}}
 .dr.just{border-radius:0;animation-name:justrow}
+/* Status labels stay inside their column, also when the browser shows larger text */
+.rc-c .st,.vals.tb .st,.s1t-pill{white-space:normal;max-width:100%}
+.rc-c .st .ic,.vals.tb .st .ic,.s1t-pill svg{flex:none}
+@media(min-width:1101px){.rc-a thead th:last-child{width:236px}}
+@media(min-width:901px){.rc-a .ra-v:has(.ra-l){grid-template-columns:112px minmax(0,1fr)}}
+.s5-card.s5-rel dd .st{white-space:normal}
