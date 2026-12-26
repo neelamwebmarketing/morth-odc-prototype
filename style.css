@@ -2053,3 +2053,42 @@ button.s5-ph:hover{box-shadow:0 0 0 2px #c3c9f7}
 .rc.rc-c{padding:0}
 @media(min-width:641px){.rc-c .rc-act{margin-bottom:-8px}}
 @media(min-width:641px) and (max-width:900px){.rc-a thead th:nth-child(1){width:18%}.rc-a thead th:nth-child(2){width:32%}.rc-a .ra-v:has(.ra-l){grid-template-columns:minmax(0,1fr)}.rc-a thead th:last-child{width:150px}.rc-c .st{white-space:normal}}
+
+/* Uploaded PDF with the value marked on its page */
+.pv{position:relative;display:flex;flex-direction:column;min-width:0;background:#f1f2f5}
+.pv[hidden]{display:none}
+.ck-doc.pv{padding:0;height:min(460px,52vh);overflow:hidden}
+.source-dialog-body .pv{height:100%;min-height:0;overflow:hidden}
+.pv-scroll{flex:1;min-height:0;overflow:auto;position:relative}
+.pv-scroll:focus-visible{outline:2px solid var(--blue);outline-offset:-2px}
+.pv-pages{position:relative;display:grid;gap:8px}
+.pv-page{position:relative;width:100%;background:#fff}
+.pv-page canvas{display:block;position:absolute;inset:0;width:100%;height:100%}
+.pv-plain .pv-pages{height:100%}.pv-plain .pv-pages iframe{width:100%;height:100%;border:0}
+.pv-mark{position:absolute;border-radius:3px;background:rgba(18,22,242,.14);box-shadow:0 0 0 2px var(--blue);animation:pvmark .5s ease-out}
+@keyframes pvmark{from{opacity:0;transform:scale(1.12)}}
+.pv-note{padding:10px 16px;background:var(--warn-bg);color:var(--ink);font-size:13px;line-height:18px}.pv-note[hidden]{display:none}
+.pv-wait{padding:24px;font-size:13px;line-height:18px;color:var(--mut)}
+.pv-zoom{position:absolute;right:12px;bottom:12px;display:flex;border:1px solid var(--line);border-radius:8px;background:#fff;overflow:hidden}.pv-zoom[hidden]{display:none}
+.pv-zoom button{width:44px;height:44px;border:0;background:none;display:grid;place-items:center;color:var(--ink);cursor:pointer}.pv-zoom button+button{border-left:1px solid var(--line)}
+.pv-zoom button:hover:not(:disabled){background:#f4f6f9}.pv-zoom button:disabled{color:#a5abb8;cursor:default}.pv-zoom button:focus-visible{outline:2px solid var(--blue);outline-offset:-3px}
+.pv-zoom .ic{width:20px;height:20px;fill:currentColor}
+.source-text-panel mark{background:#dfe1fd;color:var(--ink);border-radius:3px}
+/* Finished stages open from the steps */
+.stp-go{position:relative;display:flex;flex-direction:column;align-items:flex-start;gap:8px;padding:0;border:0;background:none;font:inherit;text-align:left;color:inherit;cursor:pointer;border-radius:8px}
+.stp-go::after{content:"";position:absolute;inset:-6px}
+.stp-go b{transition:color .15s}.stp-go .stp{transition:background .15s,box-shadow .15s}
+.stp-go:hover:not(:disabled) b{color:var(--blue)!important;text-decoration:underline;text-underline-offset:3px}
+.stp-go:hover:not(:disabled) .stp{box-shadow:0 0 0 4px #e6e7fe}
+.stp-go:focus-visible{outline:2px solid var(--blue);outline-offset:4px}
+.stp-go:disabled{cursor:default}
+.hh h1:focus{outline:none}
+/* A soft flash on what just changed */
+@keyframes just{0%{background-color:#e0e2fe}40%{background-color:#e9ebff}100%{background-color:transparent}}
+.just{animation:just 1.4s ease-out var(--just,0ms) backwards}
+.dr.just{border-radius:8px}
+@media(min-width:761px){.vals.tb .just{border-radius:0}}
+.source-dialog{margin:auto}
+@media(max-width:640px){.ck-doc.pv{height:min(300px,38vh)}}
+@keyframes justrow{0%{background-color:#e0e2fe;box-shadow:-8px 0 0 #e0e2fe,8px 0 0 #e0e2fe}40%{background-color:#e9ebff;box-shadow:-8px 0 0 #e9ebff,8px 0 0 #e9ebff}100%{background-color:transparent;box-shadow:-8px 0 0 transparent,8px 0 0 transparent}}
+.dr.just{border-radius:0;animation-name:justrow}

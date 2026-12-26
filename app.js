@@ -1355,7 +1355,7 @@
     m.rows.forEach(function (r) {
       var diff = r.diff == null ? '<span class="s1t-dash">—</span>' : (Math.abs(r.diff) < 0.005 ? "0" + (r.unit ? " " + r.unit : "") : escapeHtml((r.diff < 0 ? "−" : "+") + fmt(Math.abs(r.diff), 2) + (r.unit ? " " + r.unit : "")));
       var at = sourceText("pl", m.data[r.key] && m.data[r.key].page, decl.sourceRow);
-      var src = !r.source ? '<span class="s1t-dash">—</span>' : (r.source === "maker" ? "Added by you" : '<button type="button" class="src-lk" data-source="pl" data-page="' + ((m.data[r.key] && m.data[r.key].page) || 1) + '"' + sourceAria("pl", at) + '>' + escapeHtml(at) + '</button>');
+      var src = !r.source ? '<span class="s1t-dash">—</span>' : (r.source === "maker" ? "Added by you" : '<button type="button" class="src-lk" data-source="pl" data-page="' + ((m.data[r.key] && m.data[r.key].page) || 1) + '" data-value="' + (r.declared == null ? "" : escapeHtml(fmt(r.declared, 2) + (r.unit ? " " + r.unit : ""))) + '" data-label="' + escapeHtml(r.label) + '" data-rownum="' + (String(decl.sourceRow || "").match(/^(?:row )?(\d+)$/) || ["", ""])[1] + '"' + sourceAria("pl", at) + '>' + escapeHtml(at) + '</button>');
       html += '<tr><th scope="row">' + escapeHtml(r.label) + '</th><td class="num">' + (r.declared == null ? "Not stated" : escapeHtml(fmt(r.declared, 2) + (r.unit ? " " + r.unit : ""))) + '</td><td class="num">' + s1tNum(r.computed, r.unit) + '</td><td class="num' + (r.differs ? " warn" : "") + '">' + diff + '</td><td><span class="s1t-pill ' + r.kind + '">' + s1tIcon(r.kind === "ok" ? "check_circle" : (r.kind === "none" ? "info" : "error"), 16) + escapeHtml(r.result) + '</span></td><td class="s1t-src">' + src + '</td></tr>';
     });
     html += '</tbody></table></div>' + totalsPanel(m) + '<p class="s1t-foot">Each value keeps its source. This compares the packing list with its own rows. Nothing here is approved yet.</p></section>';
@@ -1365,6 +1365,8 @@
 
   /* ===== Shared pattern: document row, value row, status, row menu, Undo, Check values ===== */
   var IC = {
+    plus: "M450-450H200v-60h250v-250h60v250h250v60H510v250h-60v-250Z",
+    minus: "M200-450v-60h560v60H200Z",
     doc: "M319-250h322v-60H319v60Zm0-170h322v-60H319v60ZM220-80q-24 0-42-18t-18-42v-680q0-24 18-42t42-18h361l219 219v521q0 24-18 42t-42 18H220Zm331-554v-186H220v680h520v-494H551ZM220-820v186-186 680-680Z",
     upfile: "M452-202h60v-201l82 82 42-42-156-152-154 154 42 42 84-84v201ZM220-80q-24 0-42-18t-18-42v-680q0-24 18-42t42-18h361l219 219v521q0 24-18 42t-42 18H220Zm331-554v-186H220v680h520v-494H551ZM220-820v186-186 680-680Z",
     check: "M378-246 154-470l43-43 181 181 384-384 43 43-427 427Z",
@@ -1454,6 +1456,114 @@
     var fn = undoFn; undoFn = null; $("#toast").hidden = true; fn();
   });
 
+  /* Shows an uploaded PDF and marks one value on its page.
+     A value is marked only when its words, or the same size or weight, are found on that page. Otherwise a line says it could not be marked. */
+  function pvNorm(t) { return String(t || "").toLowerCase().replace(/&/g, "and").replace(/[^a-z0-9]+/g, ""); }
+  function pvNums(t) { // every size in metres and weight in kg in a text
+    var m = [], k = [], x, re = /([\d.,]*\d)\s*(mm|cm|m|kgs?|mt|t|tonnes?|tons?)(?![a-z\/])/gi, s = pdSize(t);
+    while ((x = re.exec(t))) { if (/^(mm|cm|m)$/i.test(x[2])) m.push(pdM(x[1], x[2])); else k.push(pdNumKg(x[0])); }
+    return { m: m.concat(s || []), k: k };
+  }
+  function pvSame(a, b) { return a.some(function (n) { return b.some(function (q) { return Math.abs(n - q) < 0.0006 * Math.max(1, Math.abs(n)); }); }); }
+  // rows: lines of { s } cells. Returns the cells to mark.
+  function pvFind(rows, value, label) {
+    var words = String(label || "").toLowerCase().split(/[^a-z0-9]+/).filter(function (w) { return w.length > 1 && !/^(the|and|of|on|no|to|by|date|number|value)$/.test(w); });
+    var near = function (i) { var t = " " + [rows[i - 1] && rows[i - 1].length === 1 ? rows[i - 1] : [], rows[i]].map(function (r) { return r.map(function (c) { return c.s; }).join(" "); }).join(" ").toLowerCase().replace(/[^a-z0-9]+/g, " "); return words.filter(function (w) { return t.indexOf(" " + w) > -1; }).length / (words.length || 1); };
+    var find = function (part, whole) {
+      var v = pvNorm(part), q = pvNums(part), best = 0, hits = [];
+      if (!v) return [];
+      rows.forEach(function (r, i) {
+        r.forEach(function (c, j) {
+          var n = pvNorm(c.s), after = pvNorm(c.s.replace(/^[^:]{2,48}:/, "")), s = 0, cq;
+          if (n === v || after === v) s = 10; // the whole cell is this value
+          else if (v.length > 3 && n.indexOf(v) > -1) s = 8;
+          else if (whole && (q.m.length || q.k.length)) { cq = pvNums(c.s); if (pvSame(q.m, cq.m) || pvSame(q.k, cq.k)) s = 7; }
+          if (!s) return;
+          s += 4 * near(i) - (words.length && j === 0 && r[1] && n !== v ? 0.5 : 0);
+          if (s > best + 0.01) { best = s; hits = [c]; } else if (Math.abs(s - best) <= 0.01) hits.push(c);
+        });
+      });
+      return best < 7 || (best < 10 && hits.length > 1 && words.length && !hits.some(function (c) { return near(rows.findIndex(function (r) { return r.indexOf(c) > -1; })) > 0; }) && q.m.length + q.k.length) || hits.length > 3 ? [] : hits;
+    };
+    var all = find(value, true), out = [];
+    if (all.length) return all;
+    [/\s*[;·×]\s*|\s+(?:to|at)\s+/, /,\s+|:\s+/].some(function (cut) { // a value we joined from several places on the page: mark each place once
+      String(value || "").split(cut).forEach(function (p) { var c = pvNorm(p).length > 1 && find(p, false)[0]; if (c && out.indexOf(c) < 0) out.push(c); });
+      return out.length;
+    });
+    return out;
+  }
+  function pdfPane(host) {
+    var run = 0, cur = null;
+    host.innerHTML = '<p class="pv-note" role="status" hidden></p><div class="pv-scroll" tabindex="0" role="group"><div class="pv-pages"></div></div><div class="pv-zoom" hidden><button type="button" data-pv="-1" aria-label="Zoom out">' + icon("minus") + '</button><button type="button" data-pv="1" aria-label="Zoom in">' + icon("plus") + '</button></div>';
+    var box = host.querySelector(".pv-scroll"), wrap = host.querySelector(".pv-pages"), note = host.querySelector(".pv-note"), zoomBox = host.querySelector(".pv-zoom"), ZOOM = [1, 1.5, 2, 3];
+    function say(t, quiet) { note.textContent = t; note.hidden = !t; note.classList.toggle("s2-visually-hidden", !!quiet); }
+    function plain(o) { host.classList.add("pv-plain"); wrap.innerHTML = '<iframe src="' + o.url + '#page=' + o.page + '" title="' + escapeHtml(o.name) + '"></iframe>'; zoomBox.hidden = true; }
+    function draw(p) { // draws a page once for each size
+      var w = Math.round(p.el.clientWidth), id = run;
+      if (!w || p.w === w) return;
+      p.w = w;
+      var base = p.pg.getViewport({ scale: 1 }), vp = p.pg.getViewport({ scale: w / base.width * Math.min(2, window.devicePixelRatio || 1) }), c = document.createElement("canvas");
+      c.width = vp.width; c.height = vp.height; c.setAttribute("aria-hidden", "true");
+      p.pg.render({ canvasContext: c.getContext("2d"), viewport: vp }).promise.then(function () { if (id !== run || p.w !== w) return; var old = p.el.querySelector("canvas"); if (old) old.remove(); p.el.insertBefore(c, p.el.firstChild); }, function () {});
+    }
+    function drawNear() { if (cur) cur.pages.forEach(function (p) { var t = p.el.offsetTop - box.scrollTop; if (t < box.clientHeight * 2 && t + p.el.offsetHeight > -box.clientHeight) draw(p); }); }
+    function pageAt() { var y = box.scrollTop + box.clientHeight / 3, n = 1; cur.pages.forEach(function (p) { if (p.el.offsetTop <= y) n = p.n; }); return n; }
+    box.addEventListener("scroll", function () { if (!cur) return; drawNear(); if (cur.o.onPage) cur.o.onPage(pageAt(), cur.pages.length); }, { passive: true });
+    window.addEventListener("resize", function () { if (cur && box.offsetParent) drawNear(); });
+    zoomBox.addEventListener("click", function (event) {
+      var b = event.target.closest("[data-pv]"); if (!b || !cur) return;
+      var i = Math.max(0, Math.min(ZOOM.length - 1, cur.z + Number(b.dataset.pv))), at = box.scrollTop / wrap.offsetHeight; cur.z = i; size();
+      var m = wrap.querySelector(".pv-mark"); if (m) center(m); else box.scrollTop = at * wrap.offsetHeight;
+      drawNear();
+    });
+    function size() { wrap.style.width = ZOOM[cur.z] * 100 + "%"; zoomBox.children[0].disabled = !cur.z; zoomBox.children[1].disabled = cur.z === ZOOM.length - 1; }
+    function center(m) { var a = m.getBoundingClientRect(), b = box.getBoundingClientRect(); box.scrollTop += a.top - b.top - (box.clientHeight - a.height) / 2; box.scrollLeft += a.left - b.left - Math.max(12, (box.clientWidth - a.width) / 2); }
+    function mark(o) {
+      wrap.querySelectorAll(".pv-mark").forEach(function (m) { m.remove(); });
+      var p = cur.pages[o.page - 1] || cur.pages[0], id = run;
+      cur.o = o; say("");
+      if (!o.value) { box.scrollTop = p.n === 1 ? 0 : p.el.offsetTop - 8; drawNear(); if (o.onPage) o.onPage(p.n, cur.pages.length); return; }
+      box.scrollTop = p.n === 1 ? 0 : p.el.offsetTop - 8; drawNear();
+      p.pg.getTextContent().then(function (tc) {
+        if (id !== run || cur.o !== o) return;
+        var vp = p.pg.getViewport({ scale: 1 }), hits = pvFind(pdLines(tc.items), o.value, o.label);
+        hits.forEach(function (c) {
+          var q = vp.convertToViewportRectangle([c.x, c.y - c.h * 0.28, c.end, c.y + c.h * 0.92]), l = Math.min(q[0], q[2]) - 3, t = Math.min(q[1], q[3]) - 1, m = document.createElement("i");
+          m.className = "pv-mark"; m.style.cssText = "left:" + l / vp.width * 100 + "%;top:" + t / vp.height * 100 + "%;width:" + (Math.abs(q[2] - q[0]) + 6) / vp.width * 100 + "%;height:" + (Math.abs(q[3] - q[1]) + 2) / vp.height * 100 + "%";
+          p.el.appendChild(m);
+        });
+        if (o.onPage) o.onPage(p.n, cur.pages.length);
+        if (hits.length) { // small print: zoom in until the value can be read
+          var m0 = p.el.querySelector(".pv-mark").getBoundingClientRect(), tall = Math.min(m0.height, m0.width) / ZOOM[cur.z], z = cur.z;
+          while (z < ZOOM.length - 1 && tall * ZOOM[z] < 14) z++;
+          if (z !== cur.z) { cur.z = z; size(); }
+          center(p.el.querySelector(".pv-mark")); drawNear(); say((o.label || "The value") + " is marked on page " + p.n + ".", true); }
+        else say("We could not mark this value. Look for it on page " + p.n + ".");
+      }, function () {});
+    }
+    return {
+      show: function (o) { // o: url, name, page, value, label, onPage(page, pages)
+        if (cur && cur.url === o.url) { mark(o); return; }
+        var id = ++run, lib = window.pdfjsLib; cur = null; host.classList.remove("pv-plain"); wrap.innerHTML = '<p class="pv-wait">Opening the document</p>'; wrap.style.width = "100%"; zoomBox.hidden = true; say("");
+        box.setAttribute("aria-label", o.name);
+        if (!lib || !lib.getDocument) { plain(o); return; }
+        lib.GlobalWorkerOptions.workerSrc = "vendor/pdf.worker.min.js";
+        fetch(o.url).then(function (r) { return r.arrayBuffer(); }).then(function (b) { return lib.getDocument({ data: new Uint8Array(b) }).promise; }).then(function (pdf) {
+          var n = [], i; for (i = 1; i <= pdf.numPages; i++) n.push(i);
+          return Promise.all(n.map(function (k) { return pdf.getPage(k); }));
+        }).then(function (pages) {
+          if (id !== run) return;
+          wrap.innerHTML = ""; cur = { url: o.url, o: o, z: 0 };
+          cur.pages = pages.map(function (pg, k) { var v = pg.getViewport({ scale: 1 }), el = document.createElement("div"); el.className = "pv-page"; el.style.aspectRatio = v.width + " / " + v.height; wrap.appendChild(el); return { n: k + 1, pg: pg, el: el, w: 0 }; });
+          zoomBox.hidden = false; size(); mark(o);
+        }).catch(function () { if (id === run) plain(o); });
+      },
+      clear: function () { run++; cur = null; wrap.innerHTML = ""; say(""); zoomBox.hidden = true; }
+    };
+  }
+  var checkPane = null, sourcePane = null;
+
   /* Check values. o: title, file {name, url, sample}, values [{ l, v, p }], readOnly, confirm(), replace() */
   var chk = null;
   function chkPages() { return chk.values.map(function (v) { return v.p; }).filter(function (p, i, a) { return p && a.indexOf(p) === i; }).sort(function (a, b) { return a - b; }); }
@@ -1464,8 +1574,15 @@
     $("#checkFile").textContent = (o.file && o.file.name || "Document") + (real ? "" : " · sample");
     $("#checkPage").textContent = "Page " + o.page;
     $("#checkPrev").disabled = pi <= 0; $("#checkNext").disabled = pi < 0 || pi >= pages.length - 1;
-    $("#checkDoc").innerHTML = real
-      ? (o.file.image ? '<img src="' + o.file.url + '" alt="Uploaded document">' : '<iframe src="' + o.file.url + '#page=' + o.page + '" title="' + escapeHtml(o.file.name) + '"></iframe>')
+    var pdf = real && !o.file.image, on = o.values.filter(function (v) { return v.l === o.on; })[0];
+    $("#checkDoc").classList.toggle("pv", !!pdf);
+    if (pdf) {
+      if (!checkPane) checkPane = pdfPane($("#checkDoc"));
+      checkPane.show({ url: o.file.url, name: o.file.name, page: o.page, value: on && on.p === o.page ? on.v : "", label: on && on.l, onPage: function (n, all) {
+        if (chk !== o) return;
+        o.page = n; o.all = all; $("#checkPage").textContent = "Page " + n + " of " + all; $("#checkPrev").disabled = n <= 1; $("#checkNext").disabled = n >= all;
+      } });
+    } else $("#checkDoc").innerHTML = real ? '<img src="' + o.file.url + '" alt="Uploaded document">'
       : '<div class="ck-paper"><b>' + escapeHtml(o.paper) + ' · SAMPLE</b>' + o.values.filter(function (v) { return v.p === o.page; }).map(function (v) { return '<p class="' + (v.l === o.on ? "on" : "") + '">' + escapeHtml(v.l + ": " + (v.v || "not given")) + '</p>'; }).join("") + '</div>';
     $("#checkVals").innerHTML = o.values.map(function (v, i) {
       return '<div class="ck-v' + (v.l === o.on ? " on" : "") + '"><div><span>' + escapeHtml(v.l) + '</span><b class="' + (v.v ? "" : "miss") + '">' + escapeHtml(v.v || (o.fromFile ? "Not found in this file" : "Not given")) + '</b></div>' + (v.p ? linkBtn("p." + v.p, 'data-ck-page="' + i + '"', "Show " + v.l + " on page " + v.p) : "") + '</div>';
@@ -1477,19 +1594,19 @@
   }
   function openCheck(o) {
     chk = o; o.page = o.page || chkPages()[0] || 1;
-    chkRender(); $("#checkDialog").showModal();
+    $("#checkDialog").showModal(); chkRender();
   }
   $("#checkDialog").addEventListener("click", function (event) {
     var t = event.target, pages = chkPages();
     if (t === $("#checkDialog") || t.closest("#checkClose") || t.closest("#checkCancel")) { $("#checkDialog").close(); return; }
     var pg = t.closest("[data-ck-page]");
     if (pg) { var v = chk.values[Number(pg.dataset.ckPage)]; chk.on = v.l; chk.page = v.p; chkRender(); var again = document.querySelector('[data-ck-page="' + pg.dataset.ckPage + '"]'); if (again) again.focus(); return; }
-    if (t.closest("#checkPrev")) { chk.page = pages[pages.indexOf(chk.page) - 1]; chk.on = null; chkRender(); return; }
-    if (t.closest("#checkNext")) { chk.page = pages[pages.indexOf(chk.page) + 1]; chk.on = null; chkRender(); return; }
+    if (t.closest("#checkPrev")) { chk.page = chk.all ? Math.max(1, chk.page - 1) : pages[pages.indexOf(chk.page) - 1]; chk.on = null; chkRender(); return; }
+    if (t.closest("#checkNext")) { chk.page = chk.all ? Math.min(chk.all, chk.page + 1) : pages[pages.indexOf(chk.page) + 1]; chk.on = null; chkRender(); return; }
     if (t.closest("#checkConfirm")) { $("#checkDialog").close(); chk.confirm(); return; }
     if (t.closest("#checkReplace")) { $("#checkDialog").close(); chk.replace(); }
   });
-  $("#checkDialog").addEventListener("close", function () { $("#checkDoc").innerHTML = ""; });
+  $("#checkDialog").addEventListener("close", function () { if (checkPane) checkPane.clear(); checkPane = null; $("#checkDoc").classList.remove("pv", "pv-plain"); $("#checkDoc").innerHTML = ""; });
   // Preview states. These chips are part of the prototype, not of the product.
   function sampleChips(attr, list, cur) {
     return '<div class="s4-sample"><span>Prototype only. Preview a state with sample data:</span>' + list.map(function (o) {
@@ -1546,7 +1663,7 @@
     else status = o.notStated ? ["none", "Not stated"] : ["warn", "Not found"];
     if (has) source = fieldSource(key, f);
     else source = key === "inv" ? "Not on the invoice" : "Not on the packing list";
-    var sourceHtml = has && f.source !== "maker" ? '<button type="button" class="src-lk" data-source="' + key + '" data-page="' + (f.page || 1) + '"' + sourceAria(key, source) + '>' + escapeHtml(source) + '</button>' : "";
+    var sourceHtml = has && f.source !== "maker" ? '<button type="button" class="src-lk" data-source="' + key + '" data-page="' + (f.page || 1) + '" data-value="' + escapeHtml(o.value || f.value) + '" data-label="' + escapeHtml(name) + '" data-rownum="' + (String(f.row || "").match(/^(?:row )?(\d+)$/) || ["", ""])[1] + '"' + sourceAria(key, source) + '>' + escapeHtml(source) + '</button>' : "";
     return valRow({ id: slug, name: name, value: value, source: source, sourceHtml: sourceHtml, status: status, extra: o.extra,
       action: o.action || linkBtn(has ? "Edit" : "Add", 'data-update-field="' + slug + '"', (has ? "Edit " : "Add ") + name.toLowerCase()) });
   }
@@ -1902,24 +2019,31 @@
 
 
 
-  function showSource(key, pageNumber) {
+  // Plain text of a page or worksheet, with the line that holds the value marked.
+  function sourceLines(lines, on) {
+    $("#sourceText").innerHTML = lines.map(function (t, i) { return on(t, i) ? '<mark>' + escapeHtml(t) + '</mark>' : escapeHtml(t); }).join("\n");
+    var m = $("#sourceText mark"); if (m) m.scrollIntoView({ block: "center" });
+  }
+  function showSource(key, pageNumber, value, label, rowNo) {
     var doc = DOCS[key];
     if (!isRead(doc)) return;
     if (doc.fileType === "excel") {
-      var rows = s1.workbook && s1.workbook.Sheets[s1.sheetName]
-        ? window.XLSX.utils.sheet_to_json(s1.workbook.Sheets[s1.sheetName], { header: 1, defval: "", blankrows: false }) : [];
+      var sheet = s1.workbook && s1.workbook.Sheets[s1.sheetName], top = sheet && sheet["!ref"] ? window.XLSX.utils.decode_range(sheet["!ref"]).s.r : 0;
+      var rows = sheet ? window.XLSX.utils.sheet_to_json(sheet, { header: 1, defval: "", blankrows: true }).map(function (r, i) { return { n: top + i + 1, t: r.join(" | ") }; }).filter(function (r) { return r.t.replace(/[ |]/g, ""); }) : [];
       $("#sourceTitle").textContent = doc.name;
       $("#sourceMeta").textContent = s1.sheetName + " · original worksheet values";
-      $("#sourcePdf").hidden = true; $("#sourceDialog").classList.add("text-only"); $("#sourceText").textContent = rows.map(function (r) { return r.join(" | "); }).join("\n");
-      $("#sourceDialog").showModal(); return;
+      $("#sourcePdf").hidden = true; $("#sourceDialog").classList.add("text-only"); $("#sourceDialog").showModal();
+      var cells = rowNo || !value ? [] : pvFind(rows.map(function (r) { return r.t.split(" | ").map(function (c) { return { s: c, row: r.n }; }); }), value, label).map(function (c) { return c.row; });
+      sourceLines(rows.map(function (r) { return r.t; }), function (t, i) { return rowNo ? rows[i].n === rowNo : cells.indexOf(rows[i].n) > -1; }); return;
     }
     var page = doc.data.pages && doc.data.pages.find(function (p) { return p.number === Number(pageNumber); });
     if (!page) return;
     $("#sourceTitle").textContent = doc.name;
     $("#sourceMeta").textContent = "Page " + page.number + (doc.sample ? " · Sample document" : " · The preview stays in this browser.");
-    $("#sourceDialog").classList.toggle("text-only", !doc.url); $("#sourcePdf").hidden = !doc.url; if (doc.url) $("#sourcePdf").src = doc.url + "#page=" + page.number;
-    $("#sourcePdf").title = doc.name + ", page " + page.number; $("#sourceText").textContent = page.text || "No selectable text found.";
-    $("#sourceDialog").showModal();
+    $("#sourceDialog").classList.toggle("text-only", !doc.url); $("#sourcePdf").hidden = !doc.url; $("#sourceDialog").showModal();
+    if (doc.url) { if (!sourcePane) sourcePane = pdfPane($("#sourcePdf")); sourcePane.show({ url: doc.url, name: doc.name, page: page.number, value: value, label: label }); }
+    var lines = (page.text || "No selectable text found.").split("\n"), hit = value ? pvFind(lines.map(function (t) { return [{ s: t }]; }), value, label).map(function (c) { return c.s; }) : [];
+    sourceLines(lines, function (t) { return t.length < 160 && hit.indexOf(t) > -1; });
   }
 
     function setStage(stage) {
@@ -2266,7 +2390,7 @@
     if (saveField) saveInvoiceField(saveField.dataset.saveField, saveField);
     if (cancelField) { renderStage1(); if (!$("#stage2").hidden) renderStage2(); }
     if (pick) { s1.pickAny = pick.dataset.pick === "any"; $("#f-" + (s1.pickAny ? "inv" : pick.dataset.pick)).click(); }
-    if (source) showSource(source.dataset.source, source.dataset.page || 1);
+    if (source) showSource(source.dataset.source, source.dataset.page || 1, source.dataset.value, source.dataset.label, Number(source.dataset.rownum));
     if (view) { s1.screen = view.dataset.openView; renderStage1(); window.scrollTo({ top: 0, behavior: "auto" }); }
     var hit = target.closest("[data-s1-sample],[data-inc-use],[data-inc-keep],[data-pk-edit],[data-pk-fix],[data-pk-save],[data-pk-cancel]");
     if (hit) {
@@ -2385,9 +2509,9 @@
       l.parts.sort(function (a, b) { return a.x - b.x; }).forEach(function (p) {
         var c = cells[cells.length - 1], gap = c ? p.x - c.end : 0;
         if (c && gap < p.h * 1.1) { c.s += (gap > p.h * 0.12 && !/\s$/.test(c.s) ? " " : "") + p.s; c.end = p.x + p.w; }
-        else cells.push({ x: p.x, end: p.x + p.w, s: p.s });
+        else cells.push({ x: p.x, end: p.x + p.w, s: p.s, y: l.y, h: p.h });
       });
-      return cells.map(function (c) { return { x: c.x, s: c.s.replace(/\s+/g, " ").trim() }; });
+      return cells.map(function (c) { return { x: c.x, s: c.s.replace(/\s+/g, " ").trim(), end: c.end, y: c.y, h: c.h }; });
     });
   }
   // Finds "Label   value", "Label: value", or a value under its label.
@@ -3171,10 +3295,11 @@
       renderStage4();
     }).catch(function (err) { fail(/scan or a picture|reader did not load/.test(err && err.message) ? err.message : "We could not read this file. Add a clearer PDF copy."); });
   }
-  function bCheck(key) {
+  function bCheck(key, on) {
     var d = bDef(key), e = s4.b[key];
     var vals = e.vals ? e.vals : isVeh(key) ? [{ l: "Registration number", v: e.num, p: 1 }] : (isCrew(key) ? [{ l: "Licence number", v: "[licence number]", p: 1 }] : d.v.map(function (v) { return { l: v[0], v: v[1], p: v[2] }; }));
-    openCheck({ title: (e.confirmed ? "" : "Check · ") + d.name, paper: e.permit ? "MORTH PERMIT" : d.name.toUpperCase(), file: { name: e.permit ? "MoRTH-permit.pdf" : (e.name || (isVeh(key) ? "RC.pdf" : (isCrew(key) ? "Licence.jpg" : d.src.replace(/ p\.\d+$/, "").replace(/ /g, "-") + ".pdf"))), url: e.url || "", image: e.image }, values: vals, readOnly: !!e.confirmed, fromFile: !!e.vals,
+    var hit = on && vals.filter(function (v) { return v.p && (v.l === on || (/^load/.test(key) && v.l === "Capacity by distance")); })[0];
+    openCheck({ title: (e.confirmed ? "" : "Check · ") + d.name, paper: e.permit ? "MORTH PERMIT" : d.name.toUpperCase(), file: { name: e.permit ? "MoRTH-permit.pdf" : (e.name || (isVeh(key) ? "RC.pdf" : (isCrew(key) ? "Licence.jpg" : d.src.replace(/ p\.\d+$/, "").replace(/ /g, "-") + ".pdf"))), url: e.url || "", image: e.image }, values: vals, on: hit ? hit.l : null, page: hit ? hit.p : null, readOnly: !!e.confirmed, fromFile: !!e.vals,
       confirm: function () { e.confirmed = true; renderStage4(); showToast(d.name + " confirmed."); }, replace: function () { bPick(key); } });
   }
   MENU.bx = { replace: function (m) { bPick("x:" + m.replace("-", ":")); }, remove: function (m) {
@@ -3290,7 +3415,7 @@
     var at = r[4], same;
     if (!at) return escapeHtml(r[2]);
     var link = function (text, view) { return '<button type="button" class="src-lk rc-src" data-c-view="' + escapeHtml(view.join("|")) + '" aria-label="' + escapeHtml("Open the source of " + r[0].toLowerCase() + ": " + text) + '">' + escapeHtml(text) + '</button>'; };
-    if (at[0] !== "s3") return link(r[2], at);
+    if (at[0] !== "s3") return link(r[2], at.length > 2 ? at : at.concat(r[0]));
     same = Object.keys(CMP).map(function (k) { return CMP[k]; }).filter(function (l) { return l.some(function (x) { return x[0] === at[1] && x[1] === at[2]; }); })[0] || [];
     return r[2].split(" · ").map(function (part) {
       var d = S3_DOCS.filter(function (x) { return part.toLowerCase().indexOf(x.short.toLowerCase() + " p.") === 0; })[0], hit;
@@ -3723,7 +3848,7 @@
     else if (d.s4Stops) { s4.stopsOpen = !s4.stopsOpen; renderStage4(); s4Focus("[data-s4-stops]"); }
     else if (d.cView) {
       var p = d.cView.split("|");
-      if (p[0] === "s3") s3Check(p[1], true, p[2]); else { var e = s4.b[p[1]], was = e.confirmed; e.confirmed = true; bCheck(p[1]); e.confirmed = was; }
+      if (p[0] === "s3") s3Check(p[1], true, p[2]); else { var e = s4.b[p[1]], was = e.confirmed; e.confirmed = true; bCheck(p[1], p[2]); e.confirmed = was; }
     }
   });
   $("#s4Body").addEventListener("change", function (event) {
@@ -4126,6 +4251,7 @@
   var S5_SAMPLES = [["start", "Start"], ["read", "Numbers read"], ["cant", "One can’t be seen"], ["ready", "All answered"], ["open", "Open my answers as the Checker"], ["checker", "Checker view"], ["back", "Sent back"], ["hold", "Signed off, Hold open"], ["decide", "Ready to decide"], ["done", "Released"]];
   function s5User() {
     var c = !$("#stage5").hidden && s5Checker();
+    document.querySelectorAll("#stage5 .stp-go").forEach(function (b) { b.disabled = c; }); // the earlier stages are the Maker\u2019s screens
     document.querySelector(".side .av").textContent = c ? "RP" : "AS";
     document.querySelector(".side .who").innerHTML = c ? "<b>Ravi Patil</b><small>Checker</small>" : "<b>Anita Sharma</b><small>Maker</small>";
   }
@@ -4539,6 +4665,7 @@
     if (d && file) addFiles(event.dataTransfer.files, d.dataset.doc);
   });
 
+  $("#sourceDialog").addEventListener("close", function () { if (sourcePane) sourcePane.clear(); });
   $("#sourceDialog").addEventListener("click", function (event) { if (event.target === $("#sourceDialog")) $("#sourceDialog").close(); });
   window.addEventListener("beforeunload", function () {
     ["inv","pl"].forEach(function (key) { if (DOCS[key].url) URL.revokeObjectURL(DOCS[key].url); });
@@ -4643,6 +4770,53 @@
     s3State = w.s3; s3Sample = w.s3Sample; Object.assign(s4, w.s4); if (w.s5 && w.s5.v === s5.v) Object.assign(s5, w.s5); Object.assign(s6, w.s6);
     renderStage1(); setStage(w.stage);
   }
+  // A finished stage can be opened from the steps, like the Back button. Later stages are not links.
+  document.querySelectorAll(".stage-view .s2-milestones").forEach(function (ol) {
+    Array.prototype.forEach.call(ol.children, function (li, i) {
+      if (!li.classList.contains("done")) return;
+      var b = document.createElement("button"); b.type = "button"; b.className = "stp-go"; b.dataset.goStage = i + 1;
+      b.setAttribute("aria-label", "Go back to stage " + (i + 1) + ", " + li.querySelector("b").textContent);
+      while (li.firstChild) b.appendChild(li.firstChild);
+      li.appendChild(b);
+    });
+    ol.addEventListener("click", function (event) {
+      var b = event.target.closest("[data-go-stage]"); if (!b || b.disabled) return;
+      if (!$("#stage5").hidden && s5.note) { showToast("Save or cancel your open note first."); return; }
+      s4.from5 = false; setStage(Number(b.dataset.goStage));
+      var t = document.querySelector("#stage" + b.dataset.goStage + " h1"); if (t) { t.tabIndex = -1; t.focus({ preventScroll: true }); }
+    });
+  });
+
+  /* A soft flash on what just changed: a document that was read, or a value after an edit.
+     Nothing flashes when a stage opens or when a sample button is used. */
+  var flash = { view: "", seen: {}, at: {}, quiet: false, wasReading: false }, FLASH_MS = 1400;
+  document.addEventListener("click", function (event) { if (event.target.closest(".s4-sample")) flash.quiet = true; }, true);
+  function flashRows() {
+    var s = [].filter.call(document.querySelectorAll(".stage-view"), function (e) { return !e.hidden; })[0], out = [], t = function (r, q) { return [].map.call(r.querySelectorAll(q), function (e) { return e.textContent; }).join("|"); };
+    if (!s) return out;
+    s.querySelectorAll("[data-dr]").forEach(function (r) { out.push({ k: "d" + r.dataset.dr, el: r, s: t(r, ".dr-t,.dr-s") }); });
+    s.querySelectorAll(".s1-value-row[data-row]").forEach(function (r) { out.push({ k: "v" + r.dataset.row, el: r, s: t(r, ".vr-v>b,.vr-s"), val: true }); });
+    s.querySelectorAll(".pk tbody tr:not(.ed):not(.ed-b),.rc-c tbody tr:not(.rc-xr),.s1t-table tbody tr").forEach(function (r) {
+      var th = r.querySelector("th"), c = r.cloneNode(true); if (!th) return;
+      c.querySelectorAll(".rc-act").forEach(function (e) { e.remove(); });
+      out.push({ k: "t" + ((r.closest("table").getAttribute("aria-label") || "") + th.textContent), el: r, s: c.textContent });
+    });
+    return out;
+  }
+  function flashCheck() {
+    var now = Date.now(), rows = flashRows(), view = [keepStage(), s1.screen, s4.cur, s5.tab].join("|"), same = view === flash.view, seen = same ? flash.seen : {}, n = 0;
+    var reading = rows.some(function (r) { return /Reading/.test(r.s); }) || !!document.querySelector(".stage-view:not([hidden]) .val-wait");
+    if (!same || flash.quiet) flash.at = {};
+    rows.forEach(function (r) {
+      var old = seen[r.k], fresh = same && !flash.quiet && !/Reading/.test(r.s) && (old == null ? r.val && flash.wasReading : old !== r.s);
+      if (fresh) flash.at[r.k] = now + 60 * Math.min(n++, 8);
+      if (flash.at[r.k] && now < flash.at[r.k] + FLASH_MS) { r.el.classList.add("just"); r.el.style.setProperty("--just", flash.at[r.k] - now + "ms"); setTimeout(function () { r.el.classList.remove("just"); }, flash.at[r.k] - now + FLASH_MS); }
+      seen[r.k] = r.s;
+    });
+    flash.view = view; flash.seen = seen; flash.quiet = false; flash.wasReading = reading;
+  }
+  new MutationObserver(flashCheck).observe($(".main"), { childList: true, subtree: true });
+
   // Start again: a quiet link beside each stage title, with a question before anything is cleared.
   function keepButtons() { var any = keepAny(); document.querySelectorAll(".again").forEach(function (b) { b.hidden = !any; }); }
   document.querySelectorAll(".stage-view .s2-title-row").forEach(function (row) { row.insertAdjacentHTML("beforeend", '<button type="button" class="lk again" hidden>Start again</button>'); });
