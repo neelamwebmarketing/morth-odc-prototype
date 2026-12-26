@@ -3752,57 +3752,41 @@
   var S5_REP = { module: "module", bed: "saddle", sad: "saddle", front: "front chain", rear: "rear chain", tag: "rating tag" };
   var S5_GROUPS = { pFront: ["Puller, trailer & driver", ""], cFront: ["Cargo identity & condition", "Before loading, where you can reach it. Compare with the invoice, packing list and OEM drawing."] };
   var S5_CHECKS = [
-    { id: "pFront", s: 0, k: "cmp", g: "puller", n: "Puller — front / side overview", look: "Cab, body and tyres. Any damage you can see. If it is already coupled, leave it coupled.", d: "MH46H1063", src: "Vehicles and crew (4B)", ph: "V-01" },
-    { id: "pRear", s: 0, k: "cmp", g: "coupling", n: "Puller — rear / coupling view", look: "Rear frame and coupling. Any damage you can see.", d: "MH46H1063", src: "Vehicles and crew (4B)", ph: "V-02" },
-    { id: "plateP", s: 0, k: "read", g: "plate", n: "Puller registration / identity close-up", d: "MH46H1063", src: "Vehicles and crew (4B)", ph: "V-03" },
-    { id: "trE", s: 0, k: "cmp", g: "trailer", n: "Empty trailer / module overview", look: "The whole trailer with an empty bed. Modules, axles and any damage.", d: "8 lines", src: "Trailer configuration p.1", ph: "1-6" },
-    { id: "axle", s: 0, k: "cmp", g: "axle", rep: "module", n: "Empty trailer — module / axle close-up", look: "Axle rows, tyres and frame. Any oil leak or damage.", src: "Trailer configuration and RC", ph: "V-04" },
-    { id: "plateT", s: 0, k: "read", unread: true, g: "plate", rep: "module", n: "Trailer / module identification close-up", d: "MH06AQ7352", src: "Vehicles and crew (4B)", ph: "V-05", d2: ["Compare it with the RC of this module", "Module RC"] },
-    { id: "dl", s: 0, k: "cmp", g: "licence", n: "Driver licence / identity evidence", look: "The licence, clear enough to read. A photo cannot confirm that it is valid.", d: "", src: "Vehicles and crew (4B)", ph: "V-06" },
-    { id: "bed", s: 0, k: "cmp", g: "support", rep: "bed", n: "Before loading — empty bed / saddle baseline", look: "The bed and saddles before loading. We show this photo again in Saddles and placement.", d: "[support]", src: "Stowage plan p.5", ph: "3-1" },
-    { id: "cFront", s: 0, k: "cmp", g: "cargo", n: "Front overview", look: "The whole front. Markings and any damage.", src: "Invoice, packing list and OEM drawing", ph: "1-1" },
-    { id: "cRear", s: 0, k: "cmp", g: "cargo", n: "Rear overview", look: "The whole rear. Markings and any damage.", src: "Invoice, packing list and OEM drawing", ph: "1-2" },
-    { id: "cLeft", s: 0, k: "cmp", g: "side", n: "Left-side overview", look: "The whole left side. Markings and any damage.", src: "Invoice, packing list and OEM drawing", ph: "1-3" },
-    { id: "cRight", s: 0, k: "cmp", g: "side", n: "Right-side overview", look: "The whole right side. Compare it with the left side.", src: "Invoice, packing list and OEM drawing", ph: "1-4" },
-    { id: "cPlate", s: 0, k: "cmp", g: "nameplate", n: "Cargo/equipment nameplate", look: "Serial number, model and equipment number.", src: "Invoice, packing list and OEM drawing", ph: "1-5" },
-    { id: "lift1", s: 1, k: "cmp", g: "lift", n: "Lifting/handling overview", look: "How the cargo is lifted, and where it is.", src: "Lift plan", ph: "2-1" },
-    { id: "lift2", s: 1, k: "cmp", g: "chain", n: "Lifting gear condition", look: "Slings, chains, hooks and shackles. Any damage you can see.", src: "Lift plan", ph: "2-2" },
-    { id: "lift3", s: 1, k: "cmp", g: "chain", n: "Lifting-point close-up", look: "Where the gear is fixed to the cargo, and its condition.", src: "OEM drawing", ph: "2-3" },
-    { id: "lift4", s: 1, k: "cmp", g: "tag", n: "Rating plate/tag close-up", look: "The tag, close enough to read.", src: "Lifting gear papers", ph: "2-4" },
-    { id: "sad1", s: 2, k: "cmp", g: "loaded", rep: "sad", n: "After stowing", look: "Cargo seated in place, facing the right way.", src: "Stowage plan", ph: "3-2" },
-    { id: "sad2", s: 2, k: "cmp", g: "support", rep: "sad", n: "Saddle/support close-up", look: "Saddle in line and touching the cargo. Any damage.", src: "Stowage plan", ph: "3-3" },
-    { id: "sad3", s: 2, k: "cmp", g: "support", rep: "sad", n: "Contact surface", look: "Packing, stoppers, gaps and dirt where the cargo rests.", src: "Stowage plan", ph: "3-4" },
+    { id: "pFront", s: 0, k: "cmp", n: "Puller — front / side overview", look: "Cab, body and tyres. Any damage you can see. If it is already coupled, leave it coupled.", d: "MH46H1063", src: "Vehicles and crew (4B)", ph: "V-01" },
+    { id: "pRear", s: 0, k: "cmp", n: "Puller — rear / coupling view", look: "Rear frame and coupling. Any damage you can see.", d: "MH46H1063", src: "Vehicles and crew (4B)", ph: "V-02" },
+    { id: "plateP", s: 0, k: "read", n: "Puller registration / identity close-up", d: "MH46H1063", src: "Vehicles and crew (4B)", ph: "V-03" },
+    { id: "trE", s: 0, k: "cmp", n: "Empty trailer / module overview", look: "The whole trailer with an empty bed. Modules, axles and any damage.", d: "8 lines", src: "Trailer configuration p.1", ph: "1-6" },
+    { id: "axle", s: 0, k: "cmp", rep: "module", n: "Empty trailer — module / axle close-up", look: "Axle rows, tyres and frame. Any oil leak or damage.", src: "Trailer configuration and RC", ph: "V-04" },
+    { id: "plateT", s: 0, k: "read", unread: true, rep: "module", n: "Trailer / module identification close-up", d: "MH06AQ7352", src: "Vehicles and crew (4B)", ph: "V-05", d2: ["Compare it with the RC of this module", "Module RC"] },
+    { id: "dl", s: 0, k: "cmp", n: "Driver licence / identity evidence", look: "The licence, clear enough to read. A photo cannot confirm that it is valid.", d: "", src: "Vehicles and crew (4B)", ph: "V-06" },
+    { id: "bed", s: 0, k: "cmp", rep: "bed", n: "Before loading — empty bed / saddle baseline", look: "The bed and saddles before loading. We show this photo again in Saddles and placement.", d: "[support]", src: "Stowage plan p.5", ph: "3-1" },
+    { id: "cFront", s: 0, k: "cmp", n: "Front overview", look: "The whole front. Markings and any damage.", src: "Invoice, packing list and OEM drawing", ph: "1-1" },
+    { id: "cRear", s: 0, k: "cmp", n: "Rear overview", look: "The whole rear. Markings and any damage.", src: "Invoice, packing list and OEM drawing", ph: "1-2" },
+    { id: "cLeft", s: 0, k: "cmp", n: "Left-side overview", look: "The whole left side. Markings and any damage.", src: "Invoice, packing list and OEM drawing", ph: "1-3" },
+    { id: "cRight", s: 0, k: "cmp", n: "Right-side overview", look: "The whole right side. Compare it with the left side.", src: "Invoice, packing list and OEM drawing", ph: "1-4" },
+    { id: "cPlate", s: 0, k: "cmp", n: "Cargo/equipment nameplate", look: "Serial number, model and equipment number.", src: "Invoice, packing list and OEM drawing", ph: "1-5" },
+    { id: "lift1", s: 1, k: "cmp", n: "Lifting/handling overview", look: "How the cargo is lifted, and where it is.", src: "Lift plan", ph: "2-1" },
+    { id: "lift2", s: 1, k: "cmp", n: "Lifting gear condition", look: "Slings, chains, hooks and shackles. Any damage you can see.", src: "Lift plan", ph: "2-2" },
+    { id: "lift3", s: 1, k: "cmp", n: "Lifting-point close-up", look: "Where the gear is fixed to the cargo, and its condition.", src: "OEM drawing", ph: "2-3" },
+    { id: "lift4", s: 1, k: "cmp", n: "Rating plate/tag close-up", look: "The tag, close enough to read.", src: "Lifting gear papers", ph: "2-4" },
+    { id: "sad1", s: 2, k: "cmp", rep: "sad", n: "After stowing", look: "Cargo seated in place, facing the right way.", src: "Stowage plan", ph: "3-2" },
+    { id: "sad2", s: 2, k: "cmp", rep: "sad", n: "Saddle/support close-up", look: "Saddle in line and touching the cargo. Any damage.", src: "Stowage plan", ph: "3-3" },
+    { id: "sad3", s: 2, k: "cmp", rep: "sad", n: "Contact surface", look: "Packing, stoppers, gaps and dirt where the cargo rests.", src: "Stowage plan", ph: "3-4" },
     { id: "ba", s: 2, k: "cmp", n: "Before and after loading", look: "Compare the photos taken before loading with the loaded trailer.", src: "Photos taken before loading" },
-    { id: "over", s: 3, k: "cmp", g: "lash", n: "Lashing overview", look: "All chains, their number and direction.", d: "", src: "Lashing plan p.2", ph: "4-1" },
-    { id: "front", s: 3, k: "cmp", g: "chain", rep: "front", n: "Front chain point", look: "Both ends of the chain, edge protection and condition.", d: "Chain at the front", src: "Lashing plan p.2", ph: "4-2" },
-    { id: "rear", s: 3, k: "cmp", g: "chain", rep: "rear", n: "Rear chain point", look: "Both ends of the chain, edge protection and condition.", d: "Chain at the rear", src: "Lashing plan p.2", ph: "4-3" },
-    { id: "wheel", s: 3, k: "cmp", g: "wheel", n: "Wheel in saddle", look: "Cargo seated in the saddle, with the stopper in view.", d: "Required", src: "Stowage plan p.5", ph: "4-4" },
+    { id: "over", s: 3, k: "cmp", n: "Lashing overview", look: "All chains, their number and direction.", d: "", src: "Lashing plan p.2", ph: "4-1" },
+    { id: "front", s: 3, k: "cmp", rep: "front", n: "Front chain point", look: "Both ends of the chain, edge protection and condition.", d: "Chain at the front", src: "Lashing plan p.2", ph: "4-2" },
+    { id: "rear", s: 3, k: "cmp", rep: "rear", n: "Rear chain point", look: "Both ends of the chain, edge protection and condition.", d: "Chain at the rear", src: "Lashing plan p.2", ph: "4-3" },
+    { id: "wheel", s: 3, k: "cmp", n: "Wheel in saddle", look: "Cargo seated in the saddle, with the stopper in view.", d: "Required", src: "Stowage plan p.5", ph: "4-4" },
     { id: "stop", s: 3, k: "cmp", pid: "wheel", n: "Stopper at rear saddle", look: "Use the “Wheel in saddle” photo. If you cannot see the stopper, take a closer photo.", d: "Stopper listed", src: "Lashing plan p.2" },
-    { id: "tag", s: 3, k: "cmp", opt: true, g: "tag", rep: "tag", n: "Marking/rating close-up", look: "Only if you cannot read a chain’s rating in the other photos.", src: "Lashing plan", ph: "4-R" },
+    { id: "tag", s: 3, k: "cmp", opt: true, rep: "tag", n: "Marking/rating close-up", look: "Only if you cannot read a chain’s rating in the other photos.", src: "Lashing plan", ph: "4-R" },
     { id: "permH", s: 4, k: "height", n: "Permitted height", d: "5.48 m at most", src: "MoRTH permit p.1" },
     { id: "clearH", s: 4, k: "height", n: "Lowest clearance on the route", d: "[m]", src: "Route survey [page]" },
-    { id: "endF", s: 4, k: "cmp", g: "loaded", n: "Final front condition", look: "Cargo in its final place. Any movement or damage.", src: "Front overview photo", ph: "5-1" },
-    { id: "endR", s: 4, k: "cmp", g: "lash", n: "Final rear condition", look: "Rear of the cargo, with its chains and stoppers.", src: "Rear overview photo", ph: "5-2" },
-    { id: "endT", s: 4, k: "cmp", g: "loaded", n: "Final trailer condition", look: "The whole loaded trailer and its number plate.", src: "Empty trailer / module overview photo", ph: "5-3" },
-    { id: "fix", s: 4, k: "cmp", opt: true, g: "chain", n: "Corrective-action photo", look: "Only if something was repaired, tightened or moved.", src: "The check that was corrected", ph: "5-4" }
+    { id: "endF", s: 4, k: "cmp", n: "Final front condition", look: "Cargo in its final place. Any movement or damage.", src: "Front overview photo", ph: "5-1" },
+    { id: "endR", s: 4, k: "cmp", n: "Final rear condition", look: "Rear of the cargo, with its chains and stoppers.", src: "Rear overview photo", ph: "5-2" },
+    { id: "endT", s: 4, k: "cmp", n: "Final trailer condition", look: "The whole loaded trailer and its number plate.", src: "Empty trailer / module overview photo", ph: "5-3" },
+    { id: "fix", s: 4, k: "cmp", opt: true, n: "Corrective-action photo", look: "Only if something was repaired, tightened or moved.", src: "The check that was corrected", ph: "5-4" }
   ];
   // Simple framing drawings. They are guides, never evidence.
-  function s5Guide(k) {
-    var w = function (list, y, q) { return list.map(function (x) { return '<circle cx="' + x + '" cy="' + y + '" r="' + q + '"/>'; }).join(""); }, bed = '<path d="M24 42h112v5H24z"/>' + w([34, 46, 58, 70, 90, 102, 114, 126], 52, 4);
-    var art = {
-      puller: '<path d="M36 44V20h24l8 12v12zM68 38h56v6H68zM42 25h14v8H42z"/>' + w([48, 90, 106, 120], 49, 6),
-      coupling: '<path d="M30 38h100v7H30z"/><ellipse cx="80" cy="33" rx="20" ry="5"/>' + w([52, 80, 108], 50, 6),
-      trailer: bed, axle: '<path d="M26 22h108v8H26zM52 30v8M80 30v8M108 30v8"/>' + w([52, 80, 108], 44, 9),
-      plate: '<rect x="36" y="22" width="88" height="22" rx="4"/><path d="M42 22v22M52 28h7v10h-7zM63 28h7v10h-7zM74 28h7v10h-7zM90 28h7v10h-7zM101 28h7v10h-7zM112 28h7v10h-7z"/>',
-      licence: '<rect x="50" y="14" width="60" height="36" rx="4"/><circle cx="64" cy="27" r="4"/><path d="M56 41c1-9 15-9 16 0zM80 25h22M80 32h22M80 39h14"/>', nameplate: '<rect x="48" y="12" width="64" height="40" rx="3"/><path d="M58 22h44M58 30h18M82 30h20M58 38h18M82 38h20"/><circle cx="52" cy="16" r="1"/><circle cx="108" cy="16" r="1"/><circle cx="52" cy="48" r="1"/><circle cx="108" cy="48" r="1"/>',
-      tag: '<path d="M48 18h44l16 14-16 14H48zM56 27h24M56 34h16"/><circle cx="96" cy="32" r="3"/><path d="M99 32c8-2 6-10 14-10"/>', support: '<path d="M24 44h112v7H24zM42 44l5-14h16l5 14M92 44l5-14h16l5 14"/>',
-      cargo: '<path d="M56 14h48v36H56zM56 14l48 36M104 14L56 50"/>', side: '<path d="M34 18h92v32H34zM57 18v32M80 18v32M103 18v32"/>',
-      lift: '<path d="M80 8v8M80 16L52 32M80 16l28 16M44 32h72v20H44z"/>', chain: '<rect x="34" y="26" width="28" height="14" rx="7"/><rect x="54" y="26" width="28" height="14" rx="7"/><rect x="74" y="26" width="28" height="14" rx="7"/><path d="M102 33h10M112 24v18h12V24z"/>',
-      loaded: bed + '<path d="M46 16h68v26H46z"/>', lash: bed + '<path d="M54 16h52v26H54zM54 18L32 42M106 18l22 24"/>', wheel: '<path d="M34 52l10-18h16M126 52l-10-18h-16M28 52h104"/><circle cx="80" cy="32" r="18"/><circle cx="80" cy="32" r="6"/>',
-      height: bed + '<path d="M46 16h60v26H46zM132 14v40M128 18l4-4 4 4M128 50l4 4 4-4"/>'
-    }[k] || "";
-    return '<svg class="s5-guide" viewBox="0 0 160 64" aria-hidden="true"><g>' + art + '</g><path class="fr" d="M8 16V6h12M140 6h12v10M152 48v10h-12M20 58H8V48"/></svg>';
-  }
   var S5_ANS = { ok: ["ok", "Matches"], no: ["bad", "Differs"], cant: ["warn", "Can’t see"], rec: ["none", "Recorded"] };
   var S5_IC = {
     close: "m249-207-42-42 231-231-231-231 42-42 231 231 231-231 42 42-231 231 231 231-42 42-231-231-231 231Z",
@@ -3901,7 +3885,7 @@
       (o.save ? '<div class="vr-btns"><button type="button" class="btn sec b44" ' + o.saveAttr + (String(o.value || "").trim() ? "" : " disabled") + ' data-s5-needs="' + o.key + '">' + o.save + '</button>' + linkBtn("Cancel", o.cancelAttr) + '</div>' : "") + '</div>';
   }
   function s5Value(c) { // what the photo should show, in plain words
-    if (!c.d || c.g === "puller" || c.g === "coupling") return "";
+    if (!c.d || c.id === "pFront" || c.id === "pRear") return "";
     if (/^Compare /.test(c.d)) return c.d;
     if (/^(Not |Number not|\[not)|not found$/i.test(c.d)) return c.d + " · " + c.src;
     return c.d === "Required" ? "Required by " + c.src : "Should show " + c.d.replace(/^Chain at/, "chain at") + ", from " + c.src;
@@ -4161,26 +4145,32 @@
     var l = s5Raw(c.s).filter(function (x) { return x.ph; }), k = l.map(function (x) { return x.id; }).indexOf(id), rest = l.slice(k + 1).concat(l.slice(0, k));
     return rest.filter(function (x) { return !x.opt && !s5.photos[x.id] && !s5.ans[x.id]; })[0] || rest.filter(function (x) { return s5.photos[x.id] && !s5.ans[x.id]; })[0] || null;
   }
+  var S5_DOC = { bed: ["stowage", "Support under the cargo"], wheel: ["stowage", "Support under the cargo"], front: ["lashing", "Lashing points"], rear: ["lashing", "Lashing points"] }; // checks whose document can be opened from the pop-up
   function s5Paint() {
-    var id = s5v.id, c = s5Check(id), pid = c ? s5Pid(c) : id, p = s5.photos[pid], a = c && s5.ans[id], edit = s5CanEdit(), own = edit && (c ? c.ph : id === "height"), ask = c && own && p && !s5.note, next = own ? s5NextPhoto(id) : null;
-    $("#photoTitle").textContent = c ? c.n : "Height being measured";
-    $("#photoBox").innerHTML = !p ? (own ? '<button type="button" class="pd-drop" data-s5-drop aria-label="Upload photo: ' + escapeHtml($("#photoTitle").textContent) + '">' + (c && c.g ? s5Guide(c.g) : icon("cam")) + '<span><b><i>Drag and drop the photo here, or click to browse</i><i class="tap">Tap to choose a photo</i></b><small>JPG or PNG</small></span></button>' + (s5v.err ? '<p class="pd-err" role="alert">' + escapeHtml(s5v.err) + '</p>' : "") : '<span class="s5-ph none"><b>No photo</b></span>') : (p === "sample" ? '<span class="s5-ph">' + icon("image") + '<small>Sample photo</small></span>' : '<img src="' + p + '" alt="' + escapeHtml($("#photoTitle").textContent) + '">');
-    var fact = function (k, v, big) { return '<div' + (/^(Source|Compare with|Photo number)$/.test(k) ? ' class="half"' : "") + '><dt>' + k + '</dt><dd' + (big ? ' class="big"' : "") + '>' + escapeHtml(v) + '</dd></div>'; };
-    $("#photoFacts").innerHTML = c ? '<dl>' + (c.d ? fact("Document says", c.d, true) : "") + (c.look ? fact("Look at", c.look) : "") + (c.k === "cond" ? "" : fact(c.d ? "Source" : "Compare with", c.src)) + (c.ph ? fact("Photo number", c.ph) : "") + (c.k === "height" && s5.height ? fact("Loaded height", s5.height) : "") + (a && !ask ? fact("Answer", s5Word(id)) : "") + (s5.notes[id] && !s5v.note ? fact("Note", s5.notes[id]) : "") + '</dl>' : "";
-    var cur = s5v.note ? "no" : a;
-    $("#photoAnswer").innerHTML = !ask ? "" : '<h3>Your answer</h3><div class="s5-ans" role="group" aria-label="Your answer">' + ["ok", "no", "cant"].map(function (k) { return '<button type="button" class="' + k + '" aria-pressed="' + (cur === k) + '" data-s5v="' + k + '">' + S5_ANS[k][1] + '</button>'; }).join("") + '</div>' +
+    var id = s5v.id, c = s5Check(id), pid = c ? s5Pid(c) : id, p = s5.photos[pid], a = c && s5.ans[id], edit = s5CanEdit(), own = edit && (c ? c.ph : id === "height"), ask = c && own && p && !s5.note, next = own ? s5NextPhoto(id) : null, stat = s5.stat[id];
+    var name = c ? c.n : "Height being measured", doc = S5_DOC[String(id).split("~")[0]], open = doc && s3State[doc[0]] && s3State[doc[0]].status === "read";
+    $("#photoTitle").textContent = name;
+    $("#photoNo").textContent = c && c.ph ? "Photo " + c.ph + (c.opt ? " · Conditional" : "") : "";
+    $("#photoBox").innerHTML = p ? (p === "sample" ? '<span class="s5-ph">' + icon("image") + '<small>Sample photo</small></span>' : '<img src="' + p + '" alt="' + escapeHtml(name) + '">') :
+      !own ? '<span class="s5-ph none"><b>No photo</b></span>' :
+      '<div class="pd-drop" data-s5-drop><span class="pd-ic">' + icon("image") + '</span><div><b class="dt">Drag and drop the photo here</b><b class="tap">Add the photo</b><small>JPG or PNG</small></div><button type="button" class="btn ' + (stat ? "quiet" : "pri") + ' b44" id="photoAdd"><span class="dt">Browse files</span><span class="tap">Choose a photo</span></button></div>' + (s5v.err ? '<p class="pd-err" role="alert">' + escapeHtml(s5v.err) + '</p>' : "");
+    $("#photoOv").hidden = !(edit && p);
+    var fact = function (k, v) { return '<div><dt>' + k + '</dt><dd>' + escapeHtml(v) + '</dd></div>'; }, from = !c || c.k === "cond" ? "" : c.src;
+    $("#photoFacts").innerHTML = !c ? "" : (c.d ? '<div class="pd-doc"><small>Document says</small><b>' + escapeHtml(c.d) + '</b><small>' + escapeHtml(from) + (open ? " · " + linkBtn("Open", 'data-s5-doc="' + escapeHtml(doc.join("|")) + '"', "Open the source of " + c.n) : "") + '</small></div>' : "") +
+      '<dl>' + (c.look ? fact(c.opt && !p ? "When to add it" : "Look at", c.look) : "") + (!c.d && from ? fact("Compare with", from) : "") + (c.k === "height" && s5.height ? fact("Loaded height", s5.height) : "") + (a && !ask && !(own && !p) ? fact("Answer", s5Word(id)) : "") + (s5.notes[id] && !s5v.note ? fact("Note", s5.notes[id]) : "") + '</dl>';
+    var cur = s5v.note ? "no" : a, mark = { ok: "check", no: "close", cant: "warning" }, hint = { no: "You add a note", cant: "The Checker decides" };
+    $("#photoAnswer").innerHTML = ask ? '<h3 id="photoAsk">Does the photo match?</h3><div class="pd-ans" role="group" aria-labelledby="photoAsk">' + ["ok", "no", "cant"].map(function (k) { return '<button type="button" class="' + k + '" aria-pressed="' + (cur === k) + '" data-s5v="' + k + '">' + icon(mark[k]) + '<b>' + S5_ANS[k][1] + '</b>' + (hint[k] ? '<small>' + hint[k] + '</small>' : "") + '</button>'; }).join("") + '</div>' +
       (s5v.auto === id && a === "ok" ? '<p class="s5-note">Sample result. We do not read photos in this prototype.</p>' : "") +
-      (s5v.note ? '<div class="s5-form"><label for="photoNote">What did you see?</label><textarea id="photoNote" rows="3" placeholder="For example: the front left chain is loose.">' + escapeHtml(s5v.draft) + '</textarea><div class="vr-btns"><button type="button" class="btn sec b44" data-s5v="save"' + (s5v.draft.trim() ? "" : " disabled") + '>Save note</button>' + linkBtn("Cancel", 'data-s5v="cancel"') + '</div></div>' : "");
-    $("#photoReplace").hidden = $("#photoRemove").hidden = !(edit && p);
-    $("#photoAdd").hidden = !(own && !p);
-    var n = $("#photoNext"); n.hidden = !own || (!c && !p); n.disabled = s5v.note; n.textContent = next ? "Next photo · " + next.ph : "Done"; n.dataset.next = next ? next.id : "";
-    n.className = "btn b44 " + (p && (a || s5.note || !c) ? "pri" : "sec");
+      (s5v.note ? '<div class="s5-form"><label for="photoNote">What did you see?</label><textarea id="photoNote" rows="3" placeholder="For example: the front left chain is loose.">' + escapeHtml(s5v.draft) + '</textarea><div class="vr-btns"><button type="button" class="btn sec b44" data-s5v="save"' + (s5v.draft.trim() ? "" : " disabled") + '>Save note</button>' + linkBtn("Cancel", 'data-s5v="cancel"') + '</div></div>' : "") :
+      c && own && !p ? '<h3 id="photoWhy">No photo?</h3><p class="pd-why">' + (stat === "Not applicable" ? "You marked this photo as not applicable." : stat ? "The Checker decides on this one. You can still add the photo." : "Choose a reason. You can add the photo later.") + '</p><div class="pd-chips" role="group" aria-labelledby="photoWhy">' + ["Missing", "Not accessible"].concat(c.opt ? ["Not applicable"] : []).map(function (w) { return '<button type="button" aria-pressed="' + (stat === w) + '" data-s5v-stat="' + w + '">' + (stat === w ? icon("check") : "") + w + '</button>'; }).join("") + '</div>' : "";
+    var n = $("#photoNext"), set = p ? a || s5.note || !c : stat; n.hidden = !own; n.disabled = s5v.note; n.textContent = next ? "Next: " + next.n : (set ? "Done" : "Close"); n.dataset.next = next ? next.id : "";
+    n.className = "btn b44 " + (set ? "pri" : "quiet"); // one filled button at a time
   }
   function s5View(id) {
     s5v = { id: id, note: false, draft: "", auto: s5v.auto, err: "" };
     s5Paint(); var c = s5Check(id), box = $("#photoDialog"); box.dataset.id = c ? s5Pid(c) : id; if (!box.open) box.showModal(); box.scrollTop = 0;
   }
-  function s5ViewFocus() { var n = document.querySelector("#photoAnswer [aria-pressed=true]") ? $("#photoNext") : document.querySelector("#photoAnswer button") || $("#photoAdd"); if (n && !n.hidden) n.focus(); }
+  function s5ViewFocus() { var n = document.querySelector("#photoAnswer [data-s5v][aria-pressed=true]") ? $("#photoNext") : document.querySelector("#photoAnswer [data-s5v]") || $("#photoAdd") || $("#photoNext"); if (n && !n.hidden) n.focus(); }
   function s5Pick(id) { if (s5.note && s5.note.id !== id) { showToast("Save or cancel your open note first."); return; } s5.pick = id; $("#s5File").value = ""; $("#s5File").click(); }
   function s5Answer(id, a) {
     var c = s5Check(id);
@@ -4279,16 +4269,18 @@
   });
   $("#s5Hint").addEventListener("click", function (event) { var t = event.target.closest("[data-s5-go]"); if (t) s5Go(t.dataset.s5Go); });
   $("#photoAnswer").addEventListener("click", function (event) {
-    var t = event.target.closest("[data-s5v]"); if (!t) return;
-    var k = t.dataset.s5v, id = s5v.id;
+    var w = event.target.closest("[data-s5v-stat]"), t = event.target.closest("[data-s5v]"), id = s5v.id;
+    if (w) { w = w.dataset.s5vStat; MENU.s5.pick(id, s5.stat[id] === w ? "Clear status" : w); s5Paint(); s4Focus('[data-s5v-stat="' + w + '"]'); return; }
+    if (!t) return;
+    var k = t.dataset.s5v;
     if (k === "no") { s5v.note = true; s5v.draft = s5.notes[id] || ""; s5Paint(); $("#photoNote").focus(); document.querySelector("#photoAnswer .vr-btns").scrollIntoView({ block: "nearest" }); return; }
     if (k === "cancel") { s5v.note = false; s5v.draft = ""; s5Paint(); s5ViewFocus(); return; }
     if (k === "save") { s5.notes[id] = s5v.draft.trim(); s5.ans[id] = "no"; delete s5.stat[id]; s5.edit = ""; s5v.note = false; s5v.draft = ""; s5Touch(id); renderStage5(); }
     else { s5v.note = false; s5v.draft = ""; s5v.auto = ""; s5Answer(id, k); }
     s5Paint(); s5ViewFocus();
   });
+  $("#photoFacts").addEventListener("click", function (event) { var t = event.target.closest("[data-s5-doc]"); if (t) { t = t.dataset.s5Doc.split("|"); s3Check(t[0], true, t[1]); } });
   $("#photoAnswer").addEventListener("input", function (event) { if (event.target.id !== "photoNote") return; s5v.draft = event.target.value; document.querySelector('[data-s5v="save"]').disabled = !s5v.draft.trim(); });
-  $("#photoAdd").addEventListener("click", function () { s5Pick(s5v.id); });
   $("#photoNext").addEventListener("click", function () { var id = this.dataset.next; if (id) { s5View(id); s5ViewFocus(); } else $("#photoDialog").close(); });
   $("#photoDialog").addEventListener("close", function () { // a note that is typed but not saved stays open in the list
     var id = s5v.id; if (s5v.note && s5v.draft.trim()) { s5.note = { id: id }; s5.draft = s5v.draft; renderStage5(); s4Focus("#s5Note"); } else s4Focus('[data-s5-view="' + id + '"]') || s4Focus('[data-s5-take="' + id + '"]');
