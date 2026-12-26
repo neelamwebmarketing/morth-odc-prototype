@@ -1755,7 +1755,6 @@
       else hint = tm.anyDeclared ? "Totals are checked. Nothing here is approved yet." : "No totals to compare. You can continue.";
       backLabel = (DOCS.pl.data.packages || []).length ? "Back to package rows" : "Back to documents";
     }
-    $("#s1Crumb").textContent = "MoRTH ODC · New inspection · " + crumb;
     $("#s1Title").textContent = title;
     $("#s1Subtitle").textContent = subtitle;
     $("#s1Caption").textContent = "Movement type is chosen in Stage 2" + (DOCS.inv.sample || DOCS.pl.sample ? " · Sample data" : "");
