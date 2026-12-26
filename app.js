@@ -2981,7 +2981,7 @@
   function s4Tabs() {
     return '<div class="s4-seg" role="tablist" aria-label="Stage 4 steps">' + [["A", "4A · Route intelligence"], ["B", "4B · Asset references"], ["C", "4C · Engineering reference"], ["D", "4D · Movement register"]].map(function (t) {
       var tone = s4Tone(t[0]);
-      return '<button type="button" role="tab" class="s4-tab" aria-selected="' + (s4.cur === t[0]) + '" data-s4-tab="' + t[0] + '">' + t[1] + (tone === "none" ? "" : s4Icon(tone, 16) + '<span class="s2-visually-hidden">' + { ok: "Nothing open", warn: "Has open items", bad: "On hold" }[tone] + '</span>') + '</button>';
+      return '<button type="button" role="tab" class="s4-tab" aria-selected="' + (s4.cur === t[0]) + '" data-s4-tab="' + t[0] + '">' + t[1] + (tone === "none" || tone === "ok" ? "" : s4Icon(tone, 16) + '<span class="s2-visually-hidden">' + { warn: "Has open items", bad: "On hold" }[tone] + '</span>') + '</button>';
     }).join("") + '</div>';
   }
 
