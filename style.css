@@ -1892,3 +1892,31 @@ button.s5-ph:hover{box-shadow:0 0 0 2px #c3c9f7}
   .s5-ph.add i{right:4px;bottom:4px;width:26px;height:26px}.s5-ph.add .ic{width:16px;height:16px}
   .s5-ans{max-width:none}.s5-ans button{min-width:0;flex-direction:row}.s5-row.nophoto .s5-ans{width:100%}
 }
+/* Large photo view: compare, answer, next photo */
+.photo-dialog{width:min(1040px,94vw)}
+.pd-b .s5-ph{height:min(440px,52vh)}.pd-b img{max-height:min(520px,60vh)}
+.pd-s{display:grid;gap:20px}.photo-dialog dd.big{font-size:20px;line-height:28px;font-weight:600}
+#photoAnswer:empty{display:none}#photoAnswer{display:grid;gap:12px;padding-top:20px;border-top:1px solid var(--line)}
+#photoAnswer h3{font-size:14px;line-height:20px;font-weight:500}#photoAnswer .s5-ans{max-width:none}
+.pd-sp{flex:1}.photo-dialog .ck-f .btn{white-space:nowrap}
+.s5-seg .s4-tab em{font-style:normal;font-size:12px;line-height:16px;font-weight:400;color:var(--mut)}
+/* Phone: a short header and a bottom bar with one row of buttons, on every stage */
+@media(max-width:640px){
+  .side nav,.side .user,.side .collapse{display:none}.side .brand{min-height:0;height:48px;padding:0 14px;display:flex;align-items:center}
+  .s2-page-header .crumb{display:none}
+  .s2-title-row{display:flex;gap:12px}.s2-title-row h1{font-size:20px;line-height:28px}.again{margin-top:-8px;white-space:nowrap}
+  .s2-track-row{margin-top:10px;flex-wrap:nowrap}.s2-track-caption{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .s2-milestones{margin:8px 0 12px;padding:4px 0}.s2-milestones li b{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+  .s2n-bar{padding:8px 12px 12px;gap:6px 8px}
+  .s2n-bar .s2n-hint{order:-1;flex-basis:100%;text-align:left;font-size:12px;line-height:16px}.s2n-hint:empty{display:none}
+  .s2n-back{width:44px;min-height:44px;padding:0;justify-content:center;flex:none}.s2n-back span{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+  .s2n-back{font-size:0;gap:0}.s2n-back-ic{width:20px;height:20px}
+  .photo-dialog dl{grid-template-columns:1fr 1fr}.photo-dialog dl div:not(.half){grid-column:1/-1}#photoAnswer .vr-btns{scroll-margin-bottom:130px}
+  .s2n-bar .btn,.s5-page .s2n-bar .btn{height:auto;min-height:44px;padding:4px 12px;flex:none}.s2n-bar .btn.pri{flex:1 1 0;min-width:0;white-space:normal;line-height:18px}
+  .s5-head p{font-size:13px;line-height:18px}
+  .photo-dialog{width:100vw;max-width:none;height:100dvh;max-height:none;margin:0;border-radius:0;padding:12px 16px 0;display:none}.photo-dialog[open]{display:flex;flex-direction:column}
+  .photo-dialog .ck-h h2{font-size:18px;line-height:24px}
+  .photo-dialog .pd-b{margin-top:8px;gap:14px}.pd-b .s5-ph{height:220px}.pd-b img{max-height:38dvh}.pd-s{gap:14px}#photoAnswer{padding-top:14px}
+  .photo-dialog .ck-f{position:sticky;bottom:0;margin:auto -16px 0;padding:10px 16px 12px;background:#fff;border-top:1px solid var(--line);flex-wrap:wrap;gap:8px 12px}
+  .pd-sp{display:none}#photoNext,#photoAdd{flex:1 1 100%}
+}

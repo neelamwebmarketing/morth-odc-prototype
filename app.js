@@ -3845,7 +3845,7 @@
     if (n.open === total) return total + " to answer";
     return [[n.ok, "match"], [n.rec, "recorded"], [n.no, n.no === 1 ? "differs" : "differ"], [n.cant - n.gone, "can’t see"], [n.gone, "no photo"], [n.open, "open"]].filter(function (p) { return p[0]; }).map(function (p) { return p[0] + " " + p[1]; }).join(" · ");
   }
-  function s5Tone(i) { var l = s5In(i), n = s5Tally(l); return !l.length || n.open === l.length ? "none" : (n.open || n.no || n.cant ? "warn" : "ok"); }
+  function s5Tone(i) { var l = s5In(i), n = s5Tally(l); return !l.length || n.open === l.length ? "none" : (n.no || n.cant ? "warn" : n.open ? "none" : "ok"); }
   // What the Checker still has to decide: anything the Maker could not see, or that does not match.
   function s5ToDecide() { return s5All().filter(function (c) { var a = s5.ans[c.id]; return (a === "cant" || a === "no") && !s5.accepted[c.id]; }); }
   function s5Hold() { return s4.C === "nocg"; }
@@ -3874,8 +3874,8 @@
 
   function s5Tabs() {
     return '<div class="s5-bar"><div class="s4-seg s5-seg" role="tablist" aria-label="Loading stages">' + S5_STAGES.map(function (s, i) {
-      var t = s5Tone(i);
-      return '<button type="button" role="tab" class="s4-tab" aria-selected="' + (s5.tab === i) + '" data-s5-tab="' + i + '">' + s.name + (t === "none" ? "" : s4Icon(t, 16) + '<span class="s2-visually-hidden">' + (t === "ok" ? "Done" : "Has open items") + '</span>') + '</button>';
+      var t = s5Tone(i), l = s5In(i), done = l.length - s5Tally(l).open, part = s5CanEdit() && done && done < l.length ? '<em>' + done + ' of ' + l.length + '</em>' : "";
+      return '<button type="button" role="tab" class="s4-tab" aria-selected="' + (s5.tab === i) + '" data-s5-tab="' + i + '">' + s.name + (t === "none" ? "" : s4Icon(t, 16) + '<span class="s2-visually-hidden">' + (t === "ok" ? "Done" : "Has open items") + '</span>') + part + '</button>';
     }).join("") + '</div><span>' + s5Total() + '</span></div>';
   }
   function s5Total() {
@@ -4102,7 +4102,7 @@
     if (!s5.photos[id] && s5.ans[id] === "cant") delete s5.ans[id];
     s5.photos[id] = value; delete s5.stat[id]; s5Touch(id);
     var c = s5Check(id);
-    if (c && c.k === "read" && !s5.ans[id] && !c.unread) { s5.ans[id] = "ok"; showToast("Sample result. We do not read photos in this prototype."); }
+    if (c && c.k === "read" && !s5.ans[id] && !c.unread) { s5.ans[id] = "ok"; s5v.auto = id; }
   }
   function s5RemovePhoto(id) {
     var was = s5.photos[id], a = s5.ans[id], c = s5Check(id);
@@ -4110,15 +4110,34 @@
     s5Touch(id); renderStage5();
     showUndo("Photo removed.", function () { s5.photos[id] = was; if (a) s5.ans[id] = a; renderStage5(); });
   }
-  function s5View(id) {
-    var c = s5Check(id), pid = c ? s5Pid(c) : id, p = s5.photos[pid], a = c && s5.ans[id], edit = s5CanEdit() && !!p;
-    $("#photoTitle").textContent = c ? c.n : "Height being measured";
-    $("#photoBox").innerHTML = !p ? '<span class="s5-ph none">' + (c && c.g && s5CanEdit() ? s5Guide(c.g) : "") + '<b>No photo</b></span>' : (p === "sample" ? '<span class="s5-ph">' + icon("image") + '<small>Sample photo</small></span>' : '<img src="' + p + '" alt="' + escapeHtml($("#photoTitle").textContent) + '">');
-    $("#photoFacts").innerHTML = c ? '<dl>' + (c.look ? '<div><dt>Look at</dt><dd>' + escapeHtml(c.look) + '</dd></div>' : "") + (c.k === "cond" ? "" : (c.d ? '<div><dt>Document says</dt><dd>' + escapeHtml(c.d) + '</dd></div>' : "") + '<div><dt>' + (c.d ? "Source" : "Compare with") + '</dt><dd>' + escapeHtml(c.src) + '</dd></div>') + (c.ph ? '<div><dt>Photo number</dt><dd>' + c.ph + '</dd></div>' : "") + (c.k === "height" && s5.height ? '<div><dt>Loaded height</dt><dd>' + escapeHtml(s5.height) + '</dd></div>' : "") + (a ? '<div><dt>Answer</dt><dd>' + s5Word(id) + '</dd></div>' : "") + (s5.notes[id] ? '<div><dt>Note</dt><dd>' + escapeHtml(s5.notes[id]) + '</dd></div>' : "") + '</dl>' : "";
-    $("#photoReplace").hidden = $("#photoRemove").hidden = !edit;
-    $("#photoDialog").dataset.id = pid; $("#photoDialog").showModal();
+  // The large photo view. The Maker compares and answers here, then goes to the next photo.
+  var s5v = { id: "", note: false, draft: "", auto: "" };
+  function s5NextPhoto(id) { // the next empty photo in this stage, then the next one without an answer
+    var c = s5Check(id); if (!c || !c.ph) return null;
+    var l = s5Raw(c.s).filter(function (x) { return x.ph; }), k = l.map(function (x) { return x.id; }).indexOf(id), rest = l.slice(k + 1).concat(l.slice(0, k));
+    return rest.filter(function (x) { return !x.opt && !s5.photos[x.id] && !s5.ans[x.id]; })[0] || rest.filter(function (x) { return s5.photos[x.id] && !s5.ans[x.id]; })[0] || null;
   }
-  function s5Pick(id) { s5.pick = id; $("#s5File").value = ""; $("#s5File").click(); }
+  function s5Paint() {
+    var id = s5v.id, c = s5Check(id), pid = c ? s5Pid(c) : id, p = s5.photos[pid], a = c && s5.ans[id], edit = s5CanEdit(), own = edit && c && c.ph, ask = own && p && !s5.note, next = own ? s5NextPhoto(id) : null;
+    $("#photoTitle").textContent = c ? c.n : "Height being measured";
+    $("#photoBox").innerHTML = !p ? '<span class="s5-ph none">' + (c && c.g && edit ? s5Guide(c.g) : "") + '<b>No photo</b></span>' : (p === "sample" ? '<span class="s5-ph">' + icon("image") + '<small>Sample photo</small></span>' : '<img src="' + p + '" alt="' + escapeHtml($("#photoTitle").textContent) + '">');
+    var fact = function (k, v, big) { return '<div' + (/^(Source|Compare with|Photo number)$/.test(k) ? ' class="half"' : "") + '><dt>' + k + '</dt><dd' + (big ? ' class="big"' : "") + '>' + escapeHtml(v) + '</dd></div>'; };
+    $("#photoFacts").innerHTML = c ? '<dl>' + (c.d ? fact("Document says", c.d, true) : "") + (c.look ? fact("Look at", c.look) : "") + (c.k === "cond" ? "" : fact(c.d ? "Source" : "Compare with", c.src)) + (c.ph ? fact("Photo number", c.ph) : "") + (c.k === "height" && s5.height ? fact("Loaded height", s5.height) : "") + (a && !ask ? fact("Answer", s5Word(id)) : "") + (s5.notes[id] && !s5v.note ? fact("Note", s5.notes[id]) : "") + '</dl>' : "";
+    var cur = s5v.note ? "no" : a;
+    $("#photoAnswer").innerHTML = !ask ? "" : '<h3>Your answer</h3><div class="s5-ans" role="group" aria-label="Your answer">' + ["ok", "no", "cant"].map(function (k) { return '<button type="button" class="' + k + '" aria-pressed="' + (cur === k) + '" data-s5v="' + k + '">' + S5_ANS[k][1] + '</button>'; }).join("") + '</div>' +
+      (s5v.auto === id && a === "ok" ? '<p class="s5-note">Sample result. We do not read photos in this prototype.</p>' : "") +
+      (s5v.note ? '<div class="s5-form"><label for="photoNote">What did you see?</label><textarea id="photoNote" rows="3" placeholder="For example: the front left chain is loose.">' + escapeHtml(s5v.draft) + '</textarea><div class="vr-btns"><button type="button" class="btn sec b44" data-s5v="save"' + (s5v.draft.trim() ? "" : " disabled") + '>Save note</button>' + linkBtn("Cancel", 'data-s5v="cancel"') + '</div></div>' : "");
+    $("#photoReplace").hidden = $("#photoRemove").hidden = !(edit && p);
+    $("#photoAdd").hidden = !(own && !p);
+    var n = $("#photoNext"); n.hidden = !own; n.disabled = s5v.note; n.textContent = next ? "Next photo · " + next.ph : "Done"; n.dataset.next = next ? next.id : "";
+    n.className = "btn b44 " + (p && (a || s5.note) ? "pri" : "sec");
+  }
+  function s5View(id) {
+    s5v = { id: id, note: false, draft: "", auto: s5v.auto };
+    s5Paint(); var c = s5Check(id), box = $("#photoDialog"); box.dataset.id = c ? s5Pid(c) : id; if (!box.open) box.showModal(); box.scrollTop = 0;
+  }
+  function s5ViewFocus() { var n = document.querySelector("#photoAnswer [aria-pressed=true]") ? $("#photoNext") : document.querySelector("#photoAnswer button") || $("#photoAdd"); if (n && !n.hidden) n.focus(); }
+  function s5Pick(id) { if (s5.note && s5.note.id !== id) { showToast("Save or cancel your open note first."); return; } s5.pick = id; $("#s5File").value = ""; $("#s5File").click(); }
   function s5Answer(id, a) {
     var c = s5Check(id);
     if (s5.note && s5.note.id !== id) { showToast("Save or cancel your open note first."); return; }
@@ -4203,11 +4222,28 @@
   $("#s5File").addEventListener("change", function (event) {
     var f = event.target.files && event.target.files[0]; if (!f || !s5.pick) return;
     if (!/^image\//.test(f.type)) { showToast("Add a photo, for example a JPG or PNG."); return; }
-    s5AddPhoto(s5.pick, fileUrl(f)); renderStage5(); s4Focus('[data-s5-view="' + s5.pick + '"]');
+    s5AddPhoto(s5.pick, fileUrl(f)); renderStage5();
+    if (s5Check(s5.pick)) { s5View(s5.pick); s5ViewFocus(); } else s4Focus('[data-s5-view="' + s5.pick + '"]');
+  });
+  $("#photoAnswer").addEventListener("click", function (event) {
+    var t = event.target.closest("[data-s5v]"); if (!t) return;
+    var k = t.dataset.s5v, id = s5v.id;
+    if (k === "no") { s5v.note = true; s5v.draft = s5.notes[id] || ""; s5Paint(); $("#photoNote").focus(); document.querySelector("#photoAnswer .vr-btns").scrollIntoView({ block: "nearest" }); return; }
+    if (k === "cancel") { s5v.note = false; s5v.draft = ""; s5Paint(); s5ViewFocus(); return; }
+    if (k === "save") { s5.notes[id] = s5v.draft.trim(); s5.ans[id] = "no"; delete s5.stat[id]; s5.edit = ""; s5v.note = false; s5v.draft = ""; s5Touch(id); renderStage5(); }
+    else { s5v.note = false; s5v.draft = ""; s5v.auto = ""; s5Answer(id, k); }
+    s5Paint(); s5ViewFocus();
+  });
+  $("#photoAnswer").addEventListener("input", function (event) { if (event.target.id !== "photoNote") return; s5v.draft = event.target.value; document.querySelector('[data-s5v="save"]').disabled = !s5v.draft.trim(); });
+  $("#photoAdd").addEventListener("click", function () { s5Pick(s5v.id); });
+  $("#photoNext").addEventListener("click", function () { var id = this.dataset.next; if (id) { s5View(id); s5ViewFocus(); } else $("#photoDialog").close(); });
+  $("#photoDialog").addEventListener("close", function () { // a note that is typed but not saved stays open in the grid
+    var id = s5v.id; if (s5v.note && s5v.draft.trim()) { s5.note = { id: id }; s5.draft = s5v.draft; renderStage5(); s4Focus("#s5Note"); } else s4Focus('[data-s5-view="' + id + '"]') || s4Focus('[data-s5-take="' + id + '"]');
+    s5v.note = false; s5v.draft = "";
   });
   $("#photoClose").addEventListener("click", function () { $("#photoDialog").close(); });
   $("#photoDialog").addEventListener("click", function (event) { if (event.target === $("#photoDialog")) $("#photoDialog").close(); });
-  $("#photoReplace").addEventListener("click", function () { $("#photoDialog").close(); s5Pick($("#photoDialog").dataset.id); });
+  $("#photoReplace").addEventListener("click", function () { s5Pick($("#photoDialog").dataset.id); });
   $("#photoRemove").addEventListener("click", function () { $("#photoDialog").close(); s5RemovePhoto($("#photoDialog").dataset.id); });
   $("#s5Back").addEventListener("click", function () {
     if (s5.note) { showToast("Save or cancel your open note first."); return; }
