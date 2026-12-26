@@ -2101,3 +2101,16 @@ button.s5-ph:hover{box-shadow:0 0 0 2px #c3c9f7}
 /* 4B: "Not confirmed" stays on one line */
 @media(min-width:761px){.s4-left .dr{grid-template-columns:40px minmax(0,1fr) 164px 184px}}
 .sec-row>.btn{flex:none}
+/* Stage 4: fewer boxes. Tabs sit on the page, a table is not inside a second box */
+.s4-page .s4-tabs-row{margin:0 0 16px}.s4-page .s4-panel{margin-top:0}
+.c-strip{margin:0}.c-strip .s1-strip-cell{gap:6px}.c-strip small{line-height:16px}
+.c-strip .k-v b{color:var(--ok)}.c-strip .k-c b{color:var(--warn)}.c-strip .k-m b{color:var(--bad)}
+.c-strip~.hold{margin-top:16px}
+@media(min-width:641px){
+  .flat:not(.flat-d){background:none;border:0;padding:0;margin-top:28px}.flat:not(.flat-d) .rc{background:#fff}
+  .c-strip+.flat,.hold+.flat{margin-top:28px}
+  .rc-c .rc-has-x>*{border-bottom:1px solid var(--line)}.rc-c .rc-xr td{padding-top:12px}
+}
+@media(min-width:1001px){.flat-d{background:none;border:0;padding:0;margin-top:0}.flat-d .rc{background:#fff}}
+@media(min-width:1101px){.rc-c:not(.rc-a):not(.rc-d):not(.rc-h) thead th:last-child{width:196px}}
+.rc .s4-saved{margin-top:8px}
