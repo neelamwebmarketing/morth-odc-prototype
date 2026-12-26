@@ -2490,7 +2490,7 @@
       v: [["Trailer arrangement", "6+3+3 modular", 2], ["Trailer", "Goldhofer THP/SL", 2], ["Trailer weight", "26 t", 2], ["Cargo weight", "62,000 kg", 2], ["Wheel seated in saddle", "Required", 5]] },
     { key: "lashing", name: "Lashing / securing plan", purpose: "How the cargo is tied down.", short: "lashing plan", match: /lash|secur/i, file: "Lashing-plan.pdf", line: "Lashing points and stoppers listed · CG height not given", src: "Lashing plan p.2",
       v: [["Lashing points", "Front and rear chain points", 2], ["Cargo width", "3.2 m", 2], ["Trailer weight", "26.4 t", 2], ["CG height", "", 2]] },
-    { key: "permit", name: "MoRTH permit", purpose: "Government approval to move this load. Needed before the route check.", short: "MoRTH permit", match: /permit|morth/i, file: "MoRTH-permit.pdf", line: "2026/HT5/20271 · permitted height 5.48 m · conditions C-03, C-07, C-11", src: "Permit p.1 to 2",
+    { key: "permit", name: "MoRTH permit", purpose: "Government approval to move this load. Needed before Stage 4 opens.", short: "MoRTH permit", match: /permit|morth/i, file: "MoRTH-permit.pdf", line: "2026/HT5/20271 · permitted height 5.48 m · conditions C-03, C-07, C-11", src: "Permit p.1 to 2",
       v: [["Permit number", "2026/HT5/20271", 1], ["Valid until", "[date]", 1], ["National highway route", "[route and km]", 1], ["Permitted height", "5.48 m", 1], ["Vehicle on the permit", "MH46H1063", 1], ["Conditions", "C-03, C-07, C-11", 2]] }
   ];
   var S3_SAMPLES = [["all", "All five read"], ["nocg", "CG not marked"], ["fail", "One could not be read"], ["missing", "Two missing"]];
@@ -2799,7 +2799,7 @@
       html = '<div class="s3-empty"><div class="s3-drop" data-s3-drop>' + icon("upfile") + '<h2>Drag and drop your planning documents here, or click to browse</h2>' +
         '<p>Drop all the files here at once. We read each one, put it in the right place and keep its page as the source.</p>' +
         '<button type="button" class="btn pri b44" data-s3-pick="all">Browse files</button></div>' +
-        '<aside class="s3-what"><h2>Required documents</h2><p>Five documents are needed. The route check opens when the permit is read.</p>' +
+        '<aside class="s3-what"><h2>Required documents</h2><p>Five documents are needed. Stage 4 opens when the permit is read.</p>' +
         S3_DOCS.map(function (d) { return '<div class="s3-what-item">' + icon("doc") + '<div><b>' + escapeHtml(d.name) + '</b><span>' + escapeHtml(d.purpose) + '</span></div></div>'; }).join("") + '</aside></div>';
     } else {
       var all = S3_DOCS.map(function (d) { return s3State[d.key]; }).filter(Boolean), real = all.some(function (e) { return !e.sample; });
@@ -2853,10 +2853,10 @@
     return '<svg class="s4-ic ' + kind + '" style="width:' + size + 'px;height:' + size + 'px" viewBox="0 -960 960 960" aria-hidden="true"><path d="' + S4_PATH[kind] + '"/></svg>';
   }
   var S4_STEPS = {
-    A: { title: "4A · Route check", sub: "We read the route survey, place its points on the map and compare it with the permit you added.", back: "Back to planning documents", next: "Continue to vehicles and crew" },
-    B: { title: "4B · Vehicles and crew", sub: "Cranes, puller, trailer and crew papers. We check vehicle numbers on Vahan where we can.", back: "Back to route check", next: "Continue to weights and sizes" },
-    C: { title: "4C · Weights and sizes", sub: "The values the inspection is checked against. Each one links to its source.", back: "Back to vehicles and crew", next: "Continue to movement" },
-    D: { title: "4D · Movement", sub: "Check the details of this movement before the inspection.", back: "Back to weights and sizes", next: "Continue to inspection" }
+    A: { title: "4A · Route intelligence", sub: "We read the route survey, place its points on the map and compare it with the permit you added.", back: "Back to planning documents", next: "Continue to 4B asset references" },
+    B: { title: "4B · Asset references", sub: "Cranes, puller, trailer and crew papers. We check vehicle numbers on Vahan where we can.", back: "Back to 4A route intelligence", next: "Continue to 4C engineering reference" },
+    C: { title: "4C · Engineering reference", sub: "The values the inspection is checked against. Each one links to its source.", back: "Back to 4B asset references", next: "Continue to 4D movement register" },
+    D: { title: "4D · Movement register", sub: "Check the details of this movement before the inspection.", back: "Back to 4C engineering reference", next: "Continue to inspection" }
   };
   var S4_SAMPLES = {
     A: [["differ", "Bridge span differs"], ["point", "Survey point to check"], ["agree", "Survey and permit agree"]],
@@ -2980,7 +2980,7 @@
   function noteBtn(key) { return s4.noteOpen === key ? "" : secBtn(s4.notes[key] ? "Edit note" : "Add a note for the Checker", 'data-s4-note="' + key + '"'); }
 
   function s4Tabs() {
-    return '<div class="s4-seg" role="tablist" aria-label="Stage 4 steps">' + [["A", "Route check"], ["B", "Vehicles and crew"], ["C", "Weights and sizes"], ["D", "Movement"]].map(function (t) {
+    return '<div class="s4-seg" role="tablist" aria-label="Stage 4 steps">' + [["A", "4A · Route intelligence"], ["B", "4B · Asset references"], ["C", "4C · Engineering reference"], ["D", "4D · Movement register"]].map(function (t) {
       var tone = s4Tone(t[0]);
       return '<button type="button" role="tab" class="s4-tab" aria-selected="' + (s4.cur === t[0]) + '" data-s4-tab="' + t[0] + '">' + t[1] + (tone === "none" ? "" : s4Icon(tone, 16) + '<span class="s2-visually-hidden">' + { ok: "Nothing open", warn: "Has open items", bad: "On hold" }[tone] + '</span>') + '</button>';
     }).join("") + '</div>';
@@ -3789,6 +3789,8 @@
     var cur = step === "B" ? (s4.checked ? s4.result : null) : s4[step];
     $("#s4Body").innerHTML = '<div class="s4-tabs-row">' + s4Tabs() + '</div>' + (step === "B" ? '<div class="s4-panel">' + s4ViewB() + '</div>' : "") + (step === "A" ? s4ViewA() : step === "C" ? s4ViewC() : step === "D" ? s4ViewD() : "") +
       (step === "D" || (step === "A" && realRoute()) || (step === "C" && s3Real("oem")) ? "" : sampleChips("data-s4-sample", S4_SAMPLES[step], cur || "none")) + '<p class="s4-foot">' + s4Foot(step) + '</p>';
+    var seg = $("#s4Body .s4-seg"), on = seg && seg.querySelector('[aria-selected="true"]'); // the open tab stays in view when the row scrolls
+    if (on) seg.scrollLeft = on.offsetLeft - (seg.clientWidth - on.offsetWidth) / 2;
     if (step === "A" && $("#s4MapHost")) s4InitMap();
   }
   function s4Go(step) { s4.cur = step; s4.noteOpen = ""; renderStage4(); window.scrollTo({ top: 0, behavior: "auto" }); }
@@ -3900,13 +3902,13 @@
   var S5_REP = { module: "module", bed: "saddle", sad: "saddle", front: "front chain", rear: "rear chain", tag: "rating tag" };
   var S5_GROUPS = { pFront: ["Puller, trailer & driver", ""], cFront: ["Cargo identity & condition", "Before loading, where you can reach it. Compare with the invoice, packing list and OEM drawing."] };
   var S5_CHECKS = [
-    { id: "pFront", s: 0, k: "cmp", n: "Puller — front / side overview", look: "Cab, body and tyres. Any damage you can see. If it is already coupled, leave it coupled.", d: "MH46H1063", src: "Vehicles and crew (4B)", ph: "V-01" },
-    { id: "pRear", s: 0, k: "cmp", n: "Puller — rear / coupling view", look: "Rear frame and coupling. Any damage you can see.", d: "MH46H1063", src: "Vehicles and crew (4B)", ph: "V-02" },
-    { id: "plateP", s: 0, k: "read", n: "Puller registration / identity close-up", d: "MH46H1063", src: "Vehicles and crew (4B)", ph: "V-03" },
+    { id: "pFront", s: 0, k: "cmp", n: "Puller — front / side overview", look: "Cab, body and tyres. Any damage you can see. If it is already coupled, leave it coupled.", d: "MH46H1063", src: "Asset references (4B)", ph: "V-01" },
+    { id: "pRear", s: 0, k: "cmp", n: "Puller — rear / coupling view", look: "Rear frame and coupling. Any damage you can see.", d: "MH46H1063", src: "Asset references (4B)", ph: "V-02" },
+    { id: "plateP", s: 0, k: "read", n: "Puller registration / identity close-up", d: "MH46H1063", src: "Asset references (4B)", ph: "V-03" },
     { id: "trE", s: 0, k: "cmp", n: "Empty trailer / module overview", look: "The whole trailer with an empty bed. Modules, axles and any damage.", d: "8 lines", src: "Trailer configuration p.1", ph: "1-6" },
     { id: "axle", s: 0, k: "cmp", rep: "module", n: "Empty trailer — module / axle close-up", look: "Axle rows, tyres and frame. Any oil leak or damage.", src: "Trailer configuration and RC", ph: "V-04" },
-    { id: "plateT", s: 0, k: "read", unread: true, rep: "module", n: "Trailer / module identification close-up", d: "MH06AQ7352", src: "Vehicles and crew (4B)", ph: "V-05", d2: ["Compare it with the RC of this module", "Module RC"] },
-    { id: "dl", s: 0, k: "cmp", n: "Driver licence / identity evidence", look: "The licence, clear enough to read. A photo cannot confirm that it is valid.", d: "", src: "Vehicles and crew (4B)", ph: "V-06" },
+    { id: "plateT", s: 0, k: "read", unread: true, rep: "module", n: "Trailer / module identification close-up", d: "MH06AQ7352", src: "Asset references (4B)", ph: "V-05", d2: ["Compare it with the RC of this module", "Module RC"] },
+    { id: "dl", s: 0, k: "cmp", n: "Driver licence / identity evidence", look: "The licence, clear enough to read. A photo cannot confirm that it is valid.", d: "", src: "Asset references (4B)", ph: "V-06" },
     { id: "bed", s: 0, k: "cmp", rep: "bed", n: "Before loading — empty bed / saddle baseline", look: "The bed and saddles before loading. We show this photo again in Saddles and placement.", d: "[support]", src: "Stowage plan p.5", ph: "3-1" },
     { id: "cFront", s: 0, k: "cmp", n: "Front overview", look: "The whole front. Markings and any damage.", src: "Invoice, packing list and OEM drawing", ph: "1-1" },
     { id: "cRear", s: 0, k: "cmp", n: "Rear overview", look: "The whole rear. Markings and any damage.", src: "Invoice, packing list and OEM drawing", ph: "1-2" },
@@ -3994,10 +3996,10 @@
   function s5Sync() {
     var put = function (id, v, src) { var c = s5Check(id); if (!c.was) c.was = [c.d, c.src]; if (v == null) { c.d = c.was[0]; c.src = c.was[1]; } else { c.d = v || "Not found"; c.src = src; } };
     var from = function (id, key, label) { if (!s3Real(key)) { put(id, null); return; } var x = s3V(key, label); put(id, x.v, x.src); };
-    ["puller", "trailer"].forEach(function (k, i) { var e = s4.b[k]; if (anyReal()) put(i ? "plateT" : "plateP", e && e.num ? e.num : "[not added in 4B]", "Vehicles and crew (4B)"); else put(i ? "plateT" : "plateP", null); });
-    ["pFront", "pRear"].forEach(function (id) { if (anyReal()) put(id, s5Check("plateP").d, "Vehicles and crew (4B)"); else put(id, null); });
+    ["puller", "trailer"].forEach(function (k, i) { var e = s4.b[k]; if (anyReal()) put(i ? "plateT" : "plateP", e && e.num ? e.num : "[not added in 4B]", "Asset references (4B)"); else put(i ? "plateT" : "plateP", null); });
+    ["pFront", "pRear"].forEach(function (id) { if (anyReal()) put(id, s5Check("plateP").d, "Asset references (4B)"); else put(id, null); });
     var ax = bVal("config", "Axle lines"); if (anyReal()) { put("trE", ax.v || "Axle lines not found", ax.p ? "Trailer configuration p." + ax.p : "Trailer configuration"); } else put("trE", null);
-    var lic = bOk("driver"); put("dl", lic ? lic.num || bVal("driver", "Licence number").v || "Number not read" : "Not added", "Vehicles and crew (4B)");
+    var lic = bOk("driver"); put("dl", lic ? lic.num || bVal("driver", "Licence number").v || "Number not read" : "Not added", "Asset references (4B)");
     from("bed", "stowage", "Support under the cargo"); from("front", "lashing", "Lashing points"); from("rear", "lashing", "Lashing points"); from("stop", "lashing", "Stoppers"); from("wheel", "stowage", "Support under the cargo"); from("permH", "permit", "Permitted height"); from("clearH", "survey", "Lowest clearance");
     var lim = s5Limit("permH") + "|" + s5Limit("clearH") + "|" + (s5CargoH() || {}).n;
     if (s5.lim !== lim) { s5.lim = lim; if (s5CanEdit() && Number(s5.height) > 0) s5Compare(); }
@@ -4171,8 +4173,8 @@
   }
   function s5RouteItems() {
     var items = routeOpen();
-    if (!items.length) return s5Small("Route items", "From the route check (4A).", '<p class="s5-note">Nothing open.</p>');
-    return s5Small("Route items still open · " + items.length, "From the route check (4A).", '<div class="ops">' + items.map(function (o) {
+    if (!items.length) return s5Small("Route items", "From route intelligence (4A).", '<p class="s5-note">Nothing open.</p>');
+    return s5Small("Route items still open · " + items.length, "From route intelligence (4A).", '<div class="ops">' + items.map(function (o) {
       var on = s5.open === o.key;
       return '<div class="op"><div class="op-t"><b>' + escapeHtml(o.t) + '</b><span>' + escapeHtml(o.s) + '</span></div>' + secBtn(on ? "Hide" : o.btn, 'data-s5-open="' + o.key + '" aria-expanded="' + on + '"') + (on ? '<div class="op-x">' + o.dl + (s4.notes[o.key] ? '<p class="s5-note"><b>Maker’s note:</b> ' + escapeHtml(s4.notes[o.key]) + '</p>' : "") + '</div>' : "") + '</div>';
     }).join("") + '</div>');
@@ -4232,7 +4234,7 @@
   // A3 page 12: "Release pending", and the Maker can continue with checks still open
   function s5Pending(b, open) { b.hint = "Release pending"; b.lead = "Release pending · "; if (open === 1) b.one = s5One(s5All()); else if (open) b.left = s5Left(); }
   function s5Bar() {
-    var n = s5Tally(s5All()), i = s5.tab, busy = !!s5.note, b = { back: i ? "Back to " + S5_STAGES[i - 1].name.toLowerCase() : "Back to movement", next: "", on: true, hint: "", draft: s5CanEdit(), second: "" };
+    var n = s5Tally(s5All()), i = s5.tab, busy = !!s5.note, b = { back: i ? "Back to " + S5_STAGES[i - 1].name.toLowerCase() : "Back to 4D movement register", next: "", on: true, hint: "", draft: s5CanEdit(), second: "" };
     if (s5.phase === "maker") {
       b.next = S5_STAGES[i].next;
       if (busy) { b.on = false; b.hint = "Save or cancel your note to continue."; }

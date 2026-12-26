@@ -2114,3 +2114,7 @@ button.s5-ph:hover{box-shadow:0 0 0 2px #c3c9f7}
 @media(min-width:1001px){.flat-d{background:none;border:0;padding:0;margin-top:0}.flat-d .rc{background:#fff}}
 @media(min-width:1101px){.rc-c:not(.rc-a):not(.rc-d):not(.rc-h) thead th:last-child{width:196px}}
 .rc .s4-saved{margin-top:8px}
+/* Stage 4 tabs: one line that scrolls sideways when the A3 names do not fit */
+@media(max-width:1180px){.s4-tabs-row .s4-seg{display:flex;flex-wrap:nowrap;width:fit-content;max-width:100%;overflow-x:auto;scrollbar-width:none;position:relative}.s4-tabs-row .s4-seg::-webkit-scrollbar{display:none}.s4-tabs-row .s4-tab{flex:none;white-space:nowrap}}
+@media(max-width:640px){.s4-tabs-row .s4-tab{min-height:44px}}
+.rc-d tbody th{white-space:nowrap}
