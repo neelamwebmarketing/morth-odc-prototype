@@ -1819,7 +1819,7 @@ button.s5-ph:hover{box-shadow:0 0 0 2px #c3c9f7}
 @media(max-width:640px){.ra-top{gap:12px}.ra-route .s4-map{flex:none;height:220px}.rc-a tbody tr{row-gap:12px}.rc-a tbody td:nth-child(2){grid-column:1/-1}.rc.rc-a .rc-st{grid-column:auto;margin-top:0}.ra-side .s2n-card,.ra-route,.ra-att{padding:20px 16px}}
 .again{flex:none;justify-self:start;min-height:44px;margin-top:-6px;padding:0}.again[hidden]{display:none}
 .again-dialog{width:min(440px,92vw)}.again-dialog h2{font-size:18px;line-height:26px;font-weight:600}.again-dialog>p{margin-top:8px;font-size:14px;line-height:22px;color:var(--mut)}.again-dialog .ck-f{justify-content:flex-end;margin-top:20px}
-.rc-d thead th:nth-child(1){width:5%}.rc-d thead th:nth-child(2){width:12%}.rc-d thead th:nth-child(3){width:17%}.rc-d thead th:nth-child(4){width:18%}.rc-d thead th:nth-child(5){width:17%}.rc-d thead th:nth-child(6){width:auto}.rc-d thead th:last-child{width:150px}
+.rc-d thead th:nth-child(1){width:5%}.rc-d thead th:nth-child(2){width:12%}.rc-d thead th:nth-child(3){width:17%}.rc-d thead th:nth-child(4){width:18%}.rc-d thead th:nth-child(5){width:17%}.rc-d thead th:nth-child(6){width:auto}.rc-d thead th:last-child{width:138px}
 .rd-v+.rd-v{margin-top:8px}.rc-d td{overflow-wrap:anywhere}.rc-d .rc-st .st{white-space:normal}
 .rc .s4-err{color:var(--bad)}
 @media(max-width:1000px){
@@ -1954,3 +1954,20 @@ button.s5-ph:hover{box-shadow:0 0 0 2px #c3c9f7}
 /* Checks left, by tab */
 .s5-left{display:inline-flex;flex-wrap:wrap;align-items:center;gap:0 14px}
 @media (max-width:760px){.s2n-bar .s2n-hint .s5-left{gap:0 16px}.s2n-bar .s2n-hint .s5-left .lk{min-height:36px;margin:0;padding:0;display:inline-flex;align-items:center}}
+/* Stage 6: values side by side */
+.rc-h thead th:nth-child(1){width:32%}.rc-h thead th:nth-child(2){width:auto}.rc-h thead th:last-child{width:138px}
+.rc-h tbody td.h6-c{overflow-wrap:anywhere}.h6-c div{font-size:13px;line-height:20px}.h6-from{color:var(--mut)}
+.h6-cols{grid-template-columns:minmax(0,1fr) 360px}
+.h6-top{display:flex;align-items:center;gap:16px;flex:none}
+.s6-page .ra-side .ra-permit{gap:10px}.s6-page .ra-side .ra-permit>div{display:grid;grid-template-columns:116px minmax(0,1fr);gap:12px;align-items:start}.s6-page .ra-side .ra-permit dt{font-size:13px;line-height:20px}
+.h6-nx{display:flex;gap:10px;padding:14px 16px;border-radius:8px;background:#eeeffe}.h6-nx i{width:8px;height:8px;margin-top:6px;flex:none;border-radius:50%;background:var(--blue)}.h6-nx p{font-size:14px;line-height:20px;color:var(--ink)}.h6-nx b{font-weight:500}
+.s6-page [data-dr=h6-permit] .dr-a{padding-right:44px}
+@media(max-width:1100px){.h6-cols{grid-template-columns:minmax(0,1fr)}}
+@media(max-width:640px){.rc-h tbody tr{display:grid;grid-template-columns:1fr 1fr;gap:8px 12px}.rc-h tbody th,.rc-h tbody .rc-st{grid-column:1/-1}.rc-h tbody td.h6-c{grid-column:auto}.s6-page [data-dr=h6-permit] .dr-a{padding-right:0}.h6-top{gap:8px}}
+/* Stepper starts at the left edge of the page content, on every stage */
+.s2-milestones li,.s2-milestones li:not(:last-child){padding:0;align-items:flex-start;text-align:left}
+.s2-milestones li:last-child{flex:0 0 auto}
+.s2-milestones li+li::before{display:none}
+.s2-milestones li:not(:last-child)::after{content:"";position:absolute;top:15px;left:calc(50% + 4px);width:24px;height:2px;background:var(--line)}
+.s2-milestones li.done:not(:last-child)::after{background:var(--blue)}
+@media (max-width:760px){.s2-milestones li:not(:last-child)::after{left:calc(50% + 8px);width:16px}}
