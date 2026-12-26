@@ -2032,3 +2032,8 @@ button.s5-ph:hover{box-shadow:0 0 0 2px #c3c9f7}
 @media(min-width:761px) and (max-width:1100px){.tb-h,.vals.tb .vr.s1-value-row{grid-template-columns:150px minmax(0,1fr) 110px 140px 60px}}
 @media(max-width:760px){.vals.tb small:has(>[aria-label="No document"]){display:none}}
 .vals.tb .s1-inline-edit{max-width:480px}
+/* Card headings bold: H3 (20 semi-bold). On a phone the page title is 20, so card headings use Title Small (16 semi-bold) */
+.s2n-card>h2,.s2n-card .doc-h h2,.ra-route h2,.s1t-card h2,.s4-sec-h h2,.s5-card h2,.s5-head h2,.s5-top h2,.s5-choice legend,.s2n-kicker,.rc-stops button b,.s1t-banner b{font-size:20px;line-height:28px;font-weight:600}
+.s2n-card.later h2{font-size:16px;line-height:24px}
+@media(max-width:640px){.s2n-card>h2,.s2n-card .doc-h h2,.ra-route h2,.s1t-card h2,.s4-sec-h h2,.s5-card h2,.s5-head h2,.s5-top h2,.s5-choice legend,.s2n-kicker,.rc-stops button b,.s1t-banner b{font-size:16px;line-height:24px}}
+@media(max-width:640px){.s4-asset-h b,.s4-aside b{font-size:13px;line-height:18px}#stage1 h1{font-size:20px;line-height:28px}}
