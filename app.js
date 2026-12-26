@@ -2008,7 +2008,7 @@
     });
     var tendered = stage2State.movementType === "tendered";
     $("#s2Caption").textContent = (tendered ? "A contract repeats movements on the same corridor" : "One cargo · one permit · one journey") + (DOCS.inv.sample ? " · Sample data" : "");
-    document.querySelectorAll(".steps-4").forEach(function (n) { n.textContent = tendered ? "4A · 4B · 4C · 4D" : "4A · 4B · 4C"; });
+    document.querySelectorAll(".steps-4").forEach(function (n) { n.textContent = "4A · 4B · 4C · 4D"; });
     $("#s2TrackBadge").innerHTML = "<i></i>" + (tendered ? "Tendered · repeat corridor" : "One-time movement");
     updateStage2Hint();
   }
@@ -2711,7 +2711,8 @@
   var S4_STEPS = {
     A: { title: "4A · Route check", sub: "We read the route survey, place its points on the map and compare it with the permit you added.", back: "Back to planning documents", next: "Continue to vehicles and crew" },
     B: { title: "4B · Vehicles and crew", sub: "Cranes, puller, trailer and crew papers. We check vehicle numbers on Vahan where we can.", back: "Back to route check", next: "Continue to weights and sizes" },
-    C: { title: "4C · Weights and sizes", sub: "The values the inspection is checked against. Each one links to its source.", back: "Back to vehicles and crew", next: "Continue to inspection" }
+    C: { title: "4C · Weights and sizes", sub: "The values the inspection is checked against. Each one links to its source.", back: "Back to vehicles and crew", next: "Continue to movement" },
+    D: { title: "4D · Movement", sub: "Check the details of this movement before the inspection.", back: "Back to weights and sizes", next: "Continue to inspection" }
   };
   var S4_SAMPLES = {
     A: [["differ", "Bridge span differs"], ["point", "Survey point to check"], ["agree", "Survey and permit agree"]],
@@ -2782,7 +2783,7 @@
   }
   function isCrew(k) { return B_CREW.some(function (d) { return d.key === k; }); }
 
-  var s4 = { cur: "A", A: "differ", C: "nocg", touched: {}, seen: {}, notes: {}, noteOpen: "", b: {}, checked: false, result: "bad", extra: {}, typing: null, typed: "", typeErr: "", saddle: "", saddleOpen: false, saddleErr: "", lift: null, pick: null, bRows: false, sorting: 0, loose: [], looseId: 0, run: 0 };
+  var s4 = { cur: "A", A: "differ", C: "nocg", touched: {}, seen: {}, notes: {}, noteOpen: "", b: {}, checked: false, result: "bad", extra: {}, typing: null, typed: "", typeErr: "", saddle: "", saddleOpen: false, saddleErr: "", lift: null, moveDate: "", moveOpen: false, moveErr: "", pick: null, bRows: false, sorting: 0, loose: [], looseId: 0, run: 0 };
 
   function s4Defaults() {
     var o = s3State.oem, sig = (s3State.permit ? "p" : "-") + "|" + (o ? o.status + (o.noCg ? "-nocg" : "") : "-");
@@ -2814,6 +2815,7 @@
     if (step !== s4.cur && !s4.seen[step]) return "none";
     if (step === "A") return (realRoute() ? routeOpen().length : s4.A !== "agree") ? "warn" : "ok";
     if (step === "B") return !s4.checked ? "none" : (bItems().length ? "warn" : "ok");
+    if (step === "D") return dMissing().length ? "warn" : "ok";
     return s4.C === "nocg" ? "bad" : (cOpen().length ? "warn" : "ok");
   }
   function s4St(kind, label) { return '<span class="s4-st ' + kind + '"><i></i>' + escapeHtml(label) + '</span>'; }
@@ -2833,7 +2835,7 @@
   function noteBtn(key) { return s4.noteOpen === key ? "" : secBtn(s4.notes[key] ? "Edit note" : "Add a note for the Checker", 'data-s4-note="' + key + '"'); }
 
   function s4Tabs() {
-    return '<div class="s4-seg" role="tablist" aria-label="Stage 4 steps">' + [["A", "Route check"], ["B", "Vehicles and crew"], ["C", "Weights and sizes"]].map(function (t) {
+    return '<div class="s4-seg" role="tablist" aria-label="Stage 4 steps">' + [["A", "Route check"], ["B", "Vehicles and crew"], ["C", "Weights and sizes"], ["D", "Movement"]].map(function (t) {
       var tone = s4Tone(t[0]);
       return '<button type="button" role="tab" class="s4-tab" aria-selected="' + (s4.cur === t[0]) + '" data-s4-tab="' + t[0] + '">' + t[1] + (tone === "none" ? "" : s4Icon(tone, 16) + '<span class="s2-visually-hidden">' + { ok: "Nothing open", warn: "Has open items", bad: "On hold" }[tone] + '</span>') + '</button>';
     }).join("") + '</div>';
@@ -3337,6 +3339,36 @@
       card("safety", "Safety checks", "", cTable("Safety checks", [["Sideways stability", cgRes ? "The limit is not set yet" : "The CG of cargo and trailer together"], ["Forward and braking", "The lashing plan and trailer weight"], ["Hold-down", "The lashing plan"], ["Combined weight", "Cargo, trailer and puller, against the permit"], ["Width on each stretch", "Cargo width against the lanes on the route"]].map(function (c, i) { return [c[0], "", c[1], ["none", !i ? "Cannot assess" : "Calculated later"]]; }), null, ["Check", "What it needs", "State"]));
   }
 
+  /* 4D: the A3 movement register (page 11). A one-time movement has one row, M1 (Varun, 24 Dec). */
+  function dCargo() {
+    var f = isRead(DOCS.inv) && DOCS.inv.data.fields ? DOCS.inv.data.fields.cargoDescription : null;
+    if (f && f.value) return { v: String(f.value), src: "Invoice p." + (f.page || 1) };
+    var names = (isRead(DOCS.pl) ? DOCS.pl.data.packages || [] : []).map(function (p) { return p.description; }).filter(Boolean);
+    return names.length ? { v: names.slice(0, 2).join("; ") + (names.length > 2 ? "; and " + (names.length - 2) + " more" : ""), src: "Packing list" } : null;
+  }
+  function dMissing() {
+    return [["date", s4.moveDate], ["cargo", dCargo()], ["puller", (bOk("puller") || {}).num], ["trailer", (bOk("trailer") || {}).num]].filter(function (x) { return !x[1]; }).map(function (x) { return x[0]; });
+  }
+  function dDay(iso) { var p = iso.split("-"); return Number(p[2]) + " " + ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"][p[1] - 1] + " " + p[0]; }
+  function s4ViewD() {
+    var no = s3V("permit", "Permit number"), cargo = dCargo(), miss = dMissing(), from = rcPlace(stage2State.siteName || ""), to = stage2State.destination ? rcPlace(stage2State.destination) : null, heads = ["No.", "Date", "Cargo", "Puller and trailer", "Cranes", "Permit, e-way bill, LR", "State"];
+    var none = function (t) { return '<span class="rc-n">' + t + '</span>'; }, line = function (html, sub) { return '<div class="rd-v">' + html + (sub ? '<small>' + escapeHtml(sub) + '</small>' : "") + '</div>'; };
+    var veh = function (k, name) { var e = bOk(k); return e && e.num ? line(escapeHtml(e.num), name + (e.from ? " · " + e.from.charAt(0).toLowerCase() + e.from.slice(1) : "")) : line(none(name + " not added")); };
+    var crane = ["crane1", "crane2"].filter(function (k) { return (bOk(k) || {}).num; });
+    var later = function (t) { return line(t + ' <span class="st none quiet">Stage 6</span>'); };
+    var cells = [
+      (s4.moveDate ? line(dDay(s4.moveDate)) : line(none("Not added"))) + (s4.moveOpen ? "" : '<div class="rc-act">' + linkBtn(s4.moveDate ? "Change date" : "Add date", 'data-d-date="open"', (s4.moveDate ? "Change" : "Add") + " the movement date") + '</div>'),
+      cargo ? line(escapeHtml(cargo.v), cargo.src) : line(none("Not found in the invoice or packing list")),
+      veh("puller", "Puller") + veh("trailer", "Trailer"),
+      crane.length ? crane.map(function (k) { return veh(k, k === "crane1" ? "Loading" : "Unloading"); }).join("") : line(none("No crane added")),
+      line("Permit " + (no.v ? escapeHtml(no.v) + '<br>' + rcSrc("MoRTH permit p." + (no.p || 1), "permit|Permit number") : none("number not found"))) + later("E-way bill") + later("LR"),
+      miss.length ? st("warn", "Needs " + (miss.length > 1 ? miss.slice(0, -1).join(", ") + " and " : "") + miss[miss.length - 1]) : st("ok", "Ready")
+    ];
+    return '<section class="s2n-card c-card" data-c-card="movement"><h2>' + escapeHtml(from.town + (to ? " to " + to.town : "")) + '</h2><p class="s2n-desc">' + (to ? "Start and destination from Stage 2." : "Start from Stage 2. No destination was added there.") + ' The e-way bill and LR are added in Stage 6.</p>' +
+      '<table class="rc rc-c rc-d" role="table" aria-label="This movement"><thead role="rowgroup"><tr role="row">' + heads.map(function (h) { return '<th role="columnheader" scope="col">' + h + '</th>'; }).join("") + '</tr></thead><tbody role="rowgroup"><tr role="row"' + (s4.moveOpen ? ' class="rc-has-x"' : "") + '><th role="rowheader" scope="row">M1</th>' +
+      cells.map(function (c, i) { return '<td role="cell"' + (i === 5 ? ' class="rc-st"' : "") + ' data-l="' + heads[i + 1] + '">' + c + '</td>'; }).join("") + '</tr>' +
+      (s4.moveOpen ? '<tr role="row" class="rc-xr"><td role="cell" colspan="7"><label class="type-l" for="dDate">Movement date</label><div class="sheet-pick"><input id="dDate" type="date" value="' + s4.moveDate + '"' + (s4.moveErr ? ' aria-invalid="true" aria-describedby="dDateE"' : "") + '>' + secBtn("Save date", 'data-d-date="save"') + linkBtn("Cancel", 'data-d-date="cancel"') + '</div>' + (s4.moveErr ? '<small class="s4-err" id="dDateE" role="alert">' + s4.moveErr + '</small>' : "") + '</td></tr>' : "") + '</tbody></table></section>';
+  }
   function s4Hint() {
     if (s4.cur === "A" && realRoute()) return routeOpen().length ? "You can continue. The Checker sees every open item." : "Nothing here is approved yet.";
     if (s4.cur === "A") return s4.A === "point" ? "You can continue. The Checker sees every open item." : s4.A === "differ" ? "You can continue. The Checker sees both values." : "Open items carry forward. Nothing here is approved yet.";
@@ -3345,6 +3377,7 @@
       if (!s4.checked) return Object.keys(s4.b).length > 1 ? "You can continue. Papers not checked stay open for the Checker." : "You can add these later. They are needed before the inspection.";
       return bItems().length ? "You can continue. The Checker sees every open item." : "Nothing here is approved yet.";
     }
+    if (s4.cur === "D") return dMissing().length ? "You can continue and add this later." : "Ready means the details are complete. It is not a release.";
     return s4.C === "nocg" ? "You can continue. The Hold is carried to Stage 5." : "You can continue. The Checker sees every open item.";
   }
 
@@ -3605,8 +3638,8 @@
     $("#s4Continue").textContent = cfg.next;
     $("#s4Hint").textContent = s4Hint();
     var cur = step === "B" ? (s4.checked ? s4.result : null) : s4[step];
-    $("#s4Body").innerHTML = '<div class="s4-panel"><div class="s4-tabs-row">' + s4Tabs() + '</div>' + (step === "B" ? s4ViewB() : "") + '</div>' + (step === "A" ? s4ViewA() : step === "C" ? s4ViewC() : "") +
-      ((step === "A" && realRoute()) || (step === "C" && s3Real("oem")) ? "" : sampleChips("data-s4-sample", S4_SAMPLES[step], cur || "none")) + '<p class="s4-foot">' + s4Foot(step) + '</p>';
+    $("#s4Body").innerHTML = '<div class="s4-panel"><div class="s4-tabs-row">' + s4Tabs() + '</div>' + (step === "B" ? s4ViewB() : "") + '</div>' + (step === "A" ? s4ViewA() : step === "C" ? s4ViewC() : step === "D" ? s4ViewD() : "") +
+      (step === "D" || (step === "A" && realRoute()) || (step === "C" && s3Real("oem")) ? "" : sampleChips("data-s4-sample", S4_SAMPLES[step], cur || "none")) + '<p class="s4-foot">' + s4Foot(step) + '</p>';
     if (step === "A" && $("#s4MapHost")) s4InitMap();
   }
   function s4Go(step) { s4.cur = step; s4.noteOpen = ""; renderStage4(); window.scrollTo({ top: 0, behavior: "auto" }); }
@@ -3657,6 +3690,12 @@
     else if (d.bAgain) { s4.result = "clean"; renderStage4(); showToast("Sample result: Vahan answered."); }
     else if (d.bConsent) { s4.b[d.bConsent].consent = true; renderStage4(); showToast("Consent recorded."); }
     else if (d.bEdit) { s4.checked = false; renderStage4(); }
+    else if (d.dDate === "open") { s4.moveOpen = true; s4.moveErr = ""; renderStage4(); s4Focus("#dDate"); }
+    else if (d.dDate === "cancel") { s4.moveOpen = false; s4.moveErr = ""; renderStage4(); s4Focus('[data-d-date="open"]'); }
+    else if (d.dDate === "save") {
+      if (!$("#dDate").value) { s4.moveErr = "Choose the full date."; renderStage4(); s4Focus("#dDate"); return; }
+      s4.moveDate = $("#dDate").value; s4.moveOpen = false; s4.moveErr = ""; renderStage4(); s4Focus('[data-d-date="open"]'); showToast("Movement date added.");
+    }
     else if (d.cSaddle === "open") { s4.saddleOpen = true; s4.saddleErr = ""; renderStage4(); s4Focus("#cSaddle"); }
     else if (d.cSaddle === "cancel") { s4.saddleOpen = false; renderStage4(); s4Focus('[data-c-saddle="open"]'); }
     else if (d.cSaddle === "save") {
@@ -3689,9 +3728,9 @@
       if (name === "drop" && event.dataTransfer.files[0]) { if (t.dataset.bDrop === "all" || event.dataTransfer.files.length > 1) bAddFiles(event.dataTransfer.files); else bFromFile(t.dataset.bDrop, event.dataTransfer.files[0]); }
     });
   });
-  $("#s4Back").addEventListener("click", function () { if (s4.cur === "A") setStage(3); else s4Go(s4.cur === "B" ? "A" : "B"); });
+  $("#s4Back").addEventListener("click", function () { if (s4.cur === "A") setStage(3); else s4Go({ B: "A", C: "B", D: "C" }[s4.cur]); });
   $("#s4Continue").addEventListener("click", function () {
-    if (s4.cur === "A") s4Go("B"); else if (s4.cur === "B") s4Go("C");
+    if (s4.cur === "A") s4Go("B"); else if (s4.cur === "B") s4Go("C"); else if (s4.cur === "C") s4Go("D");
     else setStage(5);
   });
   $("#s4Draft").addEventListener("click", function () { keepNow(); });
@@ -3900,7 +3939,7 @@
     return html;
   }
   function s5Bar() {
-    var n = s5Tally(S5_CHECKS), i = s5.tab, busy = !!s5.note, b = { back: i ? "Back to " + S5_STAGES[i - 1].name.toLowerCase() : "Back to weights and sizes", next: "", on: true, hint: "", draft: s5CanEdit(), second: "" };
+    var n = s5Tally(S5_CHECKS), i = s5.tab, busy = !!s5.note, b = { back: i ? "Back to " + S5_STAGES[i - 1].name.toLowerCase() : "Back to movement", next: "", on: true, hint: "", draft: s5CanEdit(), second: "" };
     if (s5.phase === "maker") {
       b.next = S5_STAGES[i].next;
       if (busy) { b.on = false; b.hint = "Save or cancel your note to continue."; }
@@ -4036,7 +4075,7 @@
       s5Top(); showToast("Sent back. You now see what the Maker sees (prototype only).");
     }
     else if (d.s5Open) { s5.open = s5.open === d.s5Open ? "" : d.s5Open; renderStage5(); s4Focus('[data-s5-open="' + d.s5Open + '"]'); }
-    else if (d.s5Open4c) { s4.cur = "C"; setStage(4); showToast("4C is the Maker’s screen. Continue brings you back to the release."); }
+    else if (d.s5Open4c) { s4.cur = "C"; setStage(4); showToast("4C is the Maker’s screen. Continue through 4D to come back to the release."); }
   });
   $("#s5Body").addEventListener("input", function (event) {
     var k = event.target.dataset.s5Draft; if (!k) return;
@@ -4063,7 +4102,7 @@
     if (s5.phase === "signoff") showToast("The inspections list is not part of this prototype.");
     else if (s5.phase === "release") { s5.phase = "signoff"; s5.signed = false; s5Top(); }
     else if (s5.tab) s5Tab(s5.tab - 1);
-    else { s4.cur = "C"; setStage(4); }
+    else { s4.cur = "D"; setStage(4); }
   });
   $("#s5Draft").addEventListener("click", function () { keepNow(); });
   $("#s5Second").addEventListener("click", function () { s5.sending = true; s5.accept = ""; s5.reason = ""; s5Top(); s4Focus("#s5Reason"); });

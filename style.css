@@ -1815,3 +1815,13 @@ button.s5-ph:hover{box-shadow:0 0 0 2px #c3c9f7}
 @media(max-width:640px){.ra-top{gap:12px}.ra-route .s4-map{flex:none;height:220px}.rc-a tbody tr{row-gap:12px}.rc-a tbody td:nth-child(2){grid-column:1/-1}.rc.rc-a .rc-st{grid-column:auto;margin-top:0}.ra-side .s2n-card,.ra-route,.ra-att{padding:20px 16px}}
 .again{flex:none;justify-self:start;min-height:44px;margin-top:-6px;padding:0}.again[hidden]{display:none}
 .again-dialog{width:min(440px,92vw)}.again-dialog h2{font-size:18px;line-height:26px;font-weight:600}.again-dialog>p{margin-top:8px;font-size:14px;line-height:22px;color:var(--mut)}.again-dialog .ck-f{justify-content:flex-end;margin-top:20px}
+.rc-d thead th:nth-child(1){width:5%}.rc-d thead th:nth-child(2){width:12%}.rc-d thead th:nth-child(3){width:17%}.rc-d thead th:nth-child(4){width:18%}.rc-d thead th:nth-child(5){width:17%}.rc-d thead th:nth-child(6){width:auto}.rc-d thead th:last-child{width:150px}
+.rd-v+.rd-v{margin-top:8px}.rc-d td{overflow-wrap:anywhere}.rc-d .rc-st .st{white-space:normal}
+.rc .s4-err{color:var(--bad)}
+@media(max-width:1000px){
+  .rc.rc-d,.rc-d tbody{display:block}.rc-d thead{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+  .rc-d tbody tr{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:16px;padding:8px 0}
+  .rc-d tbody th,.rc-d tbody td{padding:0;border:0}.rc-d tbody th,.rc-d .rc-xr td{grid-column:1/-1}
+  .rc-d td[data-l]::before{content:attr(data-l);display:block;font-size:12px;line-height:18px;color:var(--mut)}
+}
+@media(max-width:640px){.rc-d tbody tr{grid-template-columns:repeat(2,minmax(0,1fr))}}
