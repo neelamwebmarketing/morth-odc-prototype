@@ -3348,7 +3348,7 @@
   function docNum(x) { return x.n != null ? x.n : (pdNumKg(x.v) != null ? pdNumKg(x.v) : pdNumM(x.v)); }
   function cGroups() {
     var nocg = s4.C === "nocg", chart = bOk("load1") || bOk("load2"), ck = bOk("load1") ? "load1" : "load2", conf = bOk("config"), axle = bVal("config", "Axle lines"), sad = s4.saddle;
-    var P = ["none", "Provisional", "provisional"], W = ["warn", "Conflict", "conflict"], M = ["bad", "Missing", "missing"];
+    var P = ["warn", "Provisional", "provisional"], W = ["bad", "Conflict", "conflict"], M = ["bad", "Missing", "missing"];
     if (anyReal()) {
       var one = function (name, key, label) { var x = s3V(key, label); return x.v ? [name, x.v, x.src, P, ["s3", key, label]] : [name, "", x.src, M]; };
       var cmp = function (name, list, tol) { // the same value in several documents
@@ -3448,7 +3448,7 @@
     var cg = pick("Cargo centre of gravity (CG)", "Cargo CG height"); cg[1] = cg[1].replace(/ height$/, " above the cargo base");
     var trailer = function (label) {
       var x = bVal("config", label);
-      return x.v ? [label, x.v + " from the ground", conf.from, ["none", "Provisional"], ["b", "config"]] : [label, "", conf ? "Not found in the trailer configuration" : "Trailer configuration not added in 4B", need];
+      return x.v ? [label, x.v + " from the ground", conf.from, ["warn", "Provisional"], ["b", "config"]] : [label, "", conf ? "Not found in the trailer configuration" : "Trailer configuration not added in 4B", need];
     };
     return [pick("Cargo weight", "Cargo weight"), cg, pick("Trailer weight", "Trailer weight"), cgTrailer(need), trailer("Trailer deck height"),
       s4.saddle ? ["Saddle or packing height", s4.saddle + " m", "Added by you", ["info", "Added by you"]] : ["Saddle or packing height", "", "Add the saddle height in the Vehicle group", need]];
@@ -3462,7 +3462,7 @@
     }
     var differ = got.some(function (x) { return x.v !== got[0].v; });
     return [L, got.map(function (x) { return x.v; }).filter(function (v, i, a) { return a.indexOf(v) === i; }).join(" or "), got.map(function (x) { return x.src; }).join(" · "),
-      differ ? ["warn", "Conflict"] : !/from the ground$/.test(got[0].v) ? ["warn", /(above|from) /.test(got[0].v) ? "Not from the ground" : "Start point not given"] : got.length > 1 ? ["ok", "Verified"] : ["none", "Provisional"], ["s3", got[0].k, L]];
+      differ ? ["bad", "Conflict"] : !/from the ground$/.test(got[0].v) ? ["warn", /(above|from) /.test(got[0].v) ? "Not from the ground" : "Start point not given"] : got.length > 1 ? ["ok", "Verified"] : ["warn", "Provisional"], ["s3", got[0].k, L]];
   }
   function cgResult(rows) {
     if (rows.some(function (r) { return !r[1] || r[3][1] === "Conflict" || r[3][1] === "Not from the ground" || r[3][1] === "Start point not given"; })) return null;
@@ -3478,7 +3478,7 @@
     var cgIn = cgInputs(all), cgRes = cgResult(cgIn), cgMiss = cgIn.some(function (r) { return !r[1]; });
     var card = function (key, name, desc, table) { return '<section class="s2n-card c-card flat" data-c-card="' + key + '"><h2>' + name + '</h2>' + (desc ? '<p class="s2n-desc">' + desc + '</p>' : "") + table + '</section>'; };
     // Same strip as the package totals in Stage 1. The line under each number says what the word means.
-    var kpis = [["verified", "Verified", "v", "verified", "Two documents agree, or the OEM drawing gives the CG"], ["provisional", "Provisional", "", "one_doc", anyReal() ? "Only one document gives it" : "The source is not final yet"], ["conflict", "Conflicts", "c", "differ", "Two documents differ, and we show both"], ["missing", "Missing", "m", "not_found", "No document gives it yet"]];
+    var kpis = [["verified", "Verified", "v", "verified", "Two documents agree, or the OEM drawing gives the CG"], ["provisional", "Provisional", "p", "one_doc", anyReal() ? "Only one document gives it" : "The source is not final yet"], ["conflict", "Conflicts", "c", "differ", "Two documents differ, and we show both"], ["missing", "Missing", "m", "not_found", "No document gives it yet"]];
     return '<div class="s1-strip c-strip">' + kpis.map(function (c) { return '<div class="s1-strip-cell ' + (n[c[0]] && c[2] ? "k-" + c[2] : "") + '"><div class="s1-strip-label"><span class="s1-strip-ico"><svg viewBox="0 -960 960 960" aria-hidden="true"><path d="' + STRIP_ICON[c[3]] + '"/></svg></span><span>' + c[1] + '</span></div><div class="s1-strip-value"><b>' + (n[c[0]] || 0) + '</b></div><small>' + c[4] + '</small></div>'; }).join("") + '</div>' +
       (nocg ? '<section class="hold"><div>' + s4Icon("bad", 20) + '<div><b>Engineering Hold: cargo centre of gravity (CG) is missing</b><p>The OEM drawing does not mark it. The Hold is shown in Stage 5 and blocks release there. This screen never releases anything.</p></div></div>' + secBtn("Add OEM drawing", 'data-b-pick="oem"') + '</section>' : "") +
       groups.map(function (g) { return card(g.key, g.name, "", cTable(g.name, g.rows, open)); }).join("") +

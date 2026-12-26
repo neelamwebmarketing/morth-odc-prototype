@@ -2104,7 +2104,7 @@ button.s5-ph:hover{box-shadow:0 0 0 2px #c3c9f7}
 /* Stage 4: fewer boxes. Tabs sit on the page, a table is not inside a second box */
 .s4-page .s4-tabs-row{margin:0 0 16px}.s4-page .s4-panel{margin-top:0}
 .c-strip{margin:0}.c-strip .s1-strip-cell{gap:6px}.c-strip small{line-height:16px}
-.c-strip .k-v b{color:var(--ok)}.c-strip .k-c b{color:var(--warn)}.c-strip .k-m b{color:var(--bad)}
+.c-strip .k-v b{color:var(--ok)}.c-strip .k-p b{color:var(--warn)}.c-strip .k-c b{color:var(--bad)}.c-strip .k-m b{color:var(--bad)}
 .c-strip~.hold{margin-top:16px}
 @media(min-width:641px){
   .flat:not(.flat-d){background:none;border:0;padding:0;margin-top:28px}.flat:not(.flat-d) .rc{background:#fff}
