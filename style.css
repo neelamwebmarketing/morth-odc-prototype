@@ -1846,6 +1846,8 @@ button.s5-ph:hover{box-shadow:0 0 0 2px #c3c9f7}
 .main{max-width:none}.stage-view.s2-page{max-width:1760px!important;margin-left:auto!important;margin-right:auto!important}
 .s2-track-badge{flex:none;white-space:nowrap}
 @media(max-width:640px){.s2-track-row{flex-wrap:wrap}}
+.row-menu p{padding:8px 12px 4px;font-size:12px;line-height:16px;color:var(--mut)}
+.s5-m{display:flex;justify-content:space-between;gap:8px;font-size:12px;line-height:16px;color:var(--mut)}
 /* Stage 5: photo grid. The photo leads, and each tile shows only what is needed now. */
 .s5-group+.s5-group{margin-top:28px;padding-top:24px;border-top:1px solid var(--line)}
 .s5-g{margin-bottom:16px}
@@ -1860,7 +1862,7 @@ button.s5-ph:hover{box-shadow:0 0 0 2px #c3c9f7}
 .s5-ph.add:hover .fr{stroke:var(--blue)}
 .s5-ph.add i{position:absolute;right:8px;bottom:8px;width:32px;height:32px;display:grid;place-items:center;border-radius:50%;background:#fff;box-shadow:0 1px 2px rgba(18,21,29,.14)}
 .s5-ph.add .ic{width:18px;height:18px;color:var(--blue)}
-.s5-b{display:flex;align-items:flex-start;justify-content:space-between;gap:4px}.s5-b .dots{flex:none;margin:-10px -10px -10px 0}
+.s5-b{display:flex;align-items:flex-start;justify-content:space-between;gap:4px}.s5-b{position:relative}.s5-b .s5-t{flex:1}.s5-b .dots{flex:none;margin:-14px -14px -10px 0}
 .s5-tile .s5-t{gap:2px}.s5-tile .s5-t span,.s5-tile .s5-t em{color:var(--mut)}
 .s5-tile .s5-r{justify-content:space-between}.s5-tile .s5-r>.lk{margin:-10px 0}
 .s5-tile .s5-x{margin-top:0}

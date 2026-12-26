@@ -1413,7 +1413,7 @@
     var parts = btn.dataset.menu.split(":"), h = MENU[parts[0]];
     var m = document.createElement("div");
     m.id = "rowMenu"; m.className = "row-menu"; m.setAttribute("role", "menu");
-    m.innerHTML = h.items ? h.items.map(function (x) { return '<button type="button" role="menuitem" data-menu-do="' + x[0] + '">' + icon(x[1]) + x[2] + '</button>'; }).join("") : '<button type="button" role="menuitem" data-menu-do="replace">' + icon("swap") + 'Replace</button>' +
+    m.innerHTML = h.items ? '<p role="presentation">' + h.title + '</p>' + h.items(parts[1]).map(function (x) { return '<button type="button" role="menuitem" data-menu-do="' + x[0] + '">' + icon(x[1]) + x[0] + '</button>'; }).join("") : '<button type="button" role="menuitem" data-menu-do="replace">' + icon("swap") + 'Replace</button>' +
       (h.canRemove && !h.canRemove(parts[1]) ? "" : '<button type="button" role="menuitem" class="danger" data-menu-do="remove">' + icon("trash") + 'Remove</button>');
     document.body.appendChild(m);
     var r = btn.getBoundingClientRect(), top = r.bottom + 4;
@@ -1426,7 +1426,7 @@
     var act = event.target.closest("[data-menu-do]"), btn = event.target.closest("[data-menu]");
     if (act && menuOpen) {
       var p = menuOpen.dataset.menu.split(":"), what = act.dataset.menuDo;
-      closeMenu(); MENU[p[0]][what](p[1]); return;
+      closeMenu(); if (MENU[p[0]].pick) MENU[p[0]].pick(p[1], what); else MENU[p[0]][what](p[1]); return;
     }
     if (btn) { if (btn === menuOpen) closeMenu(); else openMenu(btn); return; }
     if (menuOpen) closeMenu();
@@ -3750,41 +3750,41 @@
     { name: "Load-out check", next: "Send to Checker", sub: "Take the final photos and measure the loaded height. We compare the height with the permit and the route survey." }
   ];
   var S5_REP = { module: "module", bed: "saddle", sad: "saddle", front: "front chain", rear: "rear chain", tag: "rating tag" };
-  var S5_GROUPS = { pFront: ["Puller, trailer and driver", ""], cFront: ["Cargo", "Before loading, where you can reach it. Compare with the invoice, packing list and OEM drawing."] };
+  var S5_GROUPS = { pFront: ["Puller, trailer & driver", ""], cFront: ["Cargo identity & condition", "Before loading, where you can reach it. Compare with the invoice, packing list and OEM drawing."] };
   var S5_CHECKS = [
-    { id: "pFront", s: 0, k: "cmp", g: "puller", n: "Puller, front and side", look: "Cab, body and tyres. Any damage you can see. If it is already coupled, leave it coupled.", d: "MH46H1063", src: "Vehicles and crew (4B)", ph: "V-01" },
-    { id: "pRear", s: 0, k: "cmp", g: "coupling", n: "Puller, rear and coupling", look: "Rear frame and coupling. Any damage you can see.", d: "MH46H1063", src: "Vehicles and crew (4B)", ph: "V-02" },
-    { id: "plateP", s: 0, k: "read", g: "plate", n: "Puller number plate", d: "MH46H1063", src: "Vehicles and crew (4B)", ph: "V-03" },
-    { id: "trE", s: 0, k: "cmp", g: "trailer", n: "Empty trailer", look: "The whole trailer with an empty bed. Modules, axles and any damage.", d: "8 lines", src: "Trailer configuration p.1", ph: "1-6" },
-    { id: "axle", s: 0, k: "cmp", g: "axle", rep: "module", n: "Trailer axles and tyres", look: "Axle rows, tyres and frame. Any oil leak or damage.", src: "Trailer configuration and RC", ph: "V-04" },
-    { id: "plateT", s: 0, k: "read", unread: true, g: "plate", rep: "module", n: "Trailer number plate", d: "MH06AQ7352", src: "Vehicles and crew (4B)", ph: "V-05", d2: ["Compare it with the RC of this module", "Module RC"] },
-    { id: "dl", s: 0, info: true, n: "Driver licence" },
-    { id: "bed", s: 0, k: "cmp", g: "support", rep: "bed", n: "Empty bed and saddles", look: "The bed and saddles before loading. We show this photo again in Saddles and placement.", d: "[support]", src: "Stowage plan p.5", ph: "3-1" },
-    { id: "cFront", s: 0, k: "cmp", g: "cargo", n: "Cargo, front", look: "The whole front. Markings and any damage.", src: "Invoice, packing list and OEM drawing", ph: "1-1" },
-    { id: "cRear", s: 0, k: "cmp", g: "cargo", n: "Cargo, rear", look: "The whole rear. Markings and any damage.", src: "Invoice, packing list and OEM drawing", ph: "1-2" },
-    { id: "cLeft", s: 0, k: "cmp", g: "side", n: "Cargo, left side", look: "The whole left side. Markings and any damage.", src: "Invoice, packing list and OEM drawing", ph: "1-3" },
-    { id: "cRight", s: 0, k: "cmp", g: "side", n: "Cargo, right side", look: "The whole right side. Compare it with the left side.", src: "Invoice, packing list and OEM drawing", ph: "1-4" },
-    { id: "cPlate", s: 0, k: "cmp", g: "plate", n: "Cargo nameplate", look: "Serial number, model and equipment number.", src: "Invoice, packing list and OEM drawing", ph: "1-5" },
-    { id: "lift1", s: 1, k: "cmp", g: "lift", n: "Lifting overview", look: "How the cargo is lifted, and where it is.", src: "Lift plan", ph: "2-1" },
-    { id: "lift2", s: 1, k: "cmp", g: "chain", n: "Lifting gear", look: "Slings, chains, hooks and shackles. Any damage you can see.", src: "Lift plan", ph: "2-2" },
-    { id: "lift3", s: 1, k: "cmp", g: "chain", n: "Lifting point", look: "Where the gear is fixed to the cargo, and its condition.", src: "OEM drawing", ph: "2-3" },
-    { id: "lift4", s: 1, k: "cmp", g: "plate", n: "Rating tag on the lifting gear", look: "The tag, close enough to read.", src: "Lifting gear papers", ph: "2-4" },
-    { id: "sad1", s: 2, k: "cmp", g: "loaded", rep: "sad", n: "Cargo on the saddle", look: "Cargo seated in place, facing the right way.", src: "Stowage plan", ph: "3-2" },
-    { id: "sad2", s: 2, k: "cmp", g: "support", rep: "sad", n: "Saddle close-up", look: "Saddle in line and touching the cargo. Any damage.", src: "Stowage plan", ph: "3-3" },
+    { id: "pFront", s: 0, k: "cmp", g: "puller", n: "Puller — front / side overview", look: "Cab, body and tyres. Any damage you can see. If it is already coupled, leave it coupled.", d: "MH46H1063", src: "Vehicles and crew (4B)", ph: "V-01" },
+    { id: "pRear", s: 0, k: "cmp", g: "coupling", n: "Puller — rear / coupling view", look: "Rear frame and coupling. Any damage you can see.", d: "MH46H1063", src: "Vehicles and crew (4B)", ph: "V-02" },
+    { id: "plateP", s: 0, k: "read", g: "plate", n: "Puller registration / identity close-up", d: "MH46H1063", src: "Vehicles and crew (4B)", ph: "V-03" },
+    { id: "trE", s: 0, k: "cmp", g: "trailer", n: "Empty trailer / module overview", look: "The whole trailer with an empty bed. Modules, axles and any damage.", d: "8 lines", src: "Trailer configuration p.1", ph: "1-6" },
+    { id: "axle", s: 0, k: "cmp", g: "axle", rep: "module", n: "Empty trailer — module / axle close-up", look: "Axle rows, tyres and frame. Any oil leak or damage.", src: "Trailer configuration and RC", ph: "V-04" },
+    { id: "plateT", s: 0, k: "read", unread: true, g: "plate", rep: "module", n: "Trailer / module identification close-up", d: "MH06AQ7352", src: "Vehicles and crew (4B)", ph: "V-05", d2: ["Compare it with the RC of this module", "Module RC"] },
+    { id: "dl", s: 0, k: "cmp", g: "plate", n: "Driver licence / identity evidence", look: "The licence, clear enough to read. A photo cannot confirm that it is valid.", d: "", src: "Vehicles and crew (4B)", ph: "V-06" },
+    { id: "bed", s: 0, k: "cmp", g: "support", rep: "bed", n: "Before loading — empty bed / saddle baseline", look: "The bed and saddles before loading. We show this photo again in Saddles and placement.", d: "[support]", src: "Stowage plan p.5", ph: "3-1" },
+    { id: "cFront", s: 0, k: "cmp", g: "cargo", n: "Front overview", look: "The whole front. Markings and any damage.", src: "Invoice, packing list and OEM drawing", ph: "1-1" },
+    { id: "cRear", s: 0, k: "cmp", g: "cargo", n: "Rear overview", look: "The whole rear. Markings and any damage.", src: "Invoice, packing list and OEM drawing", ph: "1-2" },
+    { id: "cLeft", s: 0, k: "cmp", g: "side", n: "Left-side overview", look: "The whole left side. Markings and any damage.", src: "Invoice, packing list and OEM drawing", ph: "1-3" },
+    { id: "cRight", s: 0, k: "cmp", g: "side", n: "Right-side overview", look: "The whole right side. Compare it with the left side.", src: "Invoice, packing list and OEM drawing", ph: "1-4" },
+    { id: "cPlate", s: 0, k: "cmp", g: "plate", n: "Cargo/equipment nameplate", look: "Serial number, model and equipment number.", src: "Invoice, packing list and OEM drawing", ph: "1-5" },
+    { id: "lift1", s: 1, k: "cmp", g: "lift", n: "Lifting/handling overview", look: "How the cargo is lifted, and where it is.", src: "Lift plan", ph: "2-1" },
+    { id: "lift2", s: 1, k: "cmp", g: "chain", n: "Lifting gear condition", look: "Slings, chains, hooks and shackles. Any damage you can see.", src: "Lift plan", ph: "2-2" },
+    { id: "lift3", s: 1, k: "cmp", g: "chain", n: "Lifting-point close-up", look: "Where the gear is fixed to the cargo, and its condition.", src: "OEM drawing", ph: "2-3" },
+    { id: "lift4", s: 1, k: "cmp", g: "plate", n: "Rating plate/tag close-up", look: "The tag, close enough to read.", src: "Lifting gear papers", ph: "2-4" },
+    { id: "sad1", s: 2, k: "cmp", g: "loaded", rep: "sad", n: "After stowing", look: "Cargo seated in place, facing the right way.", src: "Stowage plan", ph: "3-2" },
+    { id: "sad2", s: 2, k: "cmp", g: "support", rep: "sad", n: "Saddle/support close-up", look: "Saddle in line and touching the cargo. Any damage.", src: "Stowage plan", ph: "3-3" },
     { id: "sad3", s: 2, k: "cmp", g: "support", rep: "sad", n: "Contact surface", look: "Packing, stoppers, gaps and dirt where the cargo rests.", src: "Stowage plan", ph: "3-4" },
     { id: "ba", s: 2, k: "cmp", n: "Before and after loading", look: "Compare the photos taken before loading with the loaded trailer.", src: "Photos 1-6 and 3-1" },
     { id: "over", s: 3, k: "cmp", g: "lash", n: "Lashing overview", look: "All chains, their number and direction.", d: "", src: "Lashing plan p.2", ph: "4-1" },
     { id: "front", s: 3, k: "cmp", g: "chain", rep: "front", n: "Front chain point", look: "Both ends of the chain, edge protection and condition.", d: "Chain at the front", src: "Lashing plan p.2", ph: "4-2" },
     { id: "rear", s: 3, k: "cmp", g: "chain", rep: "rear", n: "Rear chain point", look: "Both ends of the chain, edge protection and condition.", d: "Chain at the rear", src: "Lashing plan p.2", ph: "4-3" },
-    { id: "wheel", s: 3, k: "cmp", g: "wheel", n: "Wheel seated in saddle", look: "Cargo seated in the saddle, with the stopper in view.", d: "Required", src: "Stowage plan p.5", ph: "4-4" },
+    { id: "wheel", s: 3, k: "cmp", g: "wheel", n: "Wheel in saddle", look: "Cargo seated in the saddle, with the stopper in view.", d: "Required", src: "Stowage plan p.5", ph: "4-4" },
     { id: "stop", s: 3, k: "cmp", pid: "wheel", n: "Stopper at rear saddle", look: "Use photo 4-4. If you cannot see the stopper, take a closer photo.", d: "Stopper listed", src: "Lashing plan p.2" },
-    { id: "tag", s: 3, k: "cmp", opt: true, g: "plate", rep: "tag", n: "Rating tag close-up", look: "Only if you cannot read a chain’s rating in the other photos.", src: "Lashing plan", ph: "4-R" },
+    { id: "tag", s: 3, k: "cmp", opt: true, g: "plate", rep: "tag", n: "Marking/rating close-up", look: "Only if you cannot read a chain’s rating in the other photos.", src: "Lashing plan", ph: "4-R" },
     { id: "permH", s: 4, k: "height", n: "Permitted height", d: "5.48 m at most", src: "MoRTH permit p.1" },
     { id: "clearH", s: 4, k: "height", n: "Lowest clearance on the route", d: "[m]", src: "Route survey [page]" },
-    { id: "endF", s: 4, k: "cmp", g: "loaded", n: "Final photo, front", look: "Cargo in its final place. Any movement or damage.", src: "Photo 1-1", ph: "5-1" },
-    { id: "endR", s: 4, k: "cmp", g: "lash", n: "Final photo, rear", look: "Rear of the cargo, with its chains and stoppers.", src: "Photo 1-2", ph: "5-2" },
-    { id: "endT", s: 4, k: "cmp", g: "loaded", n: "Final photo, trailer", look: "The whole loaded trailer and its number plate.", src: "Photo 1-6", ph: "5-3" },
-    { id: "fix", s: 4, k: "cmp", opt: true, g: "chain", n: "Correction photo", look: "Only if something was repaired, tightened or moved.", src: "The check that was corrected", ph: "5-4" }
+    { id: "endF", s: 4, k: "cmp", g: "loaded", n: "Final front condition", look: "Cargo in its final place. Any movement or damage.", src: "Photo 1-1", ph: "5-1" },
+    { id: "endR", s: 4, k: "cmp", g: "lash", n: "Final rear condition", look: "Rear of the cargo, with its chains and stoppers.", src: "Photo 1-2", ph: "5-2" },
+    { id: "endT", s: 4, k: "cmp", g: "loaded", n: "Final trailer condition", look: "The whole loaded trailer and its number plate.", src: "Photo 1-6", ph: "5-3" },
+    { id: "fix", s: 4, k: "cmp", opt: true, g: "chain", n: "Corrective-action photo", look: "Only if something was repaired, tightened or moved.", src: "The check that was corrected", ph: "5-4" }
   ];
   // Simple framing drawings. They are guides, never evidence.
   function s5Guide(k) {
@@ -3801,7 +3801,7 @@
     }[k] || "";
     return '<svg class="s5-guide" viewBox="0 0 160 64" aria-hidden="true"><g>' + art + '</g><path class="fr" d="M8 16V6h12M140 6h12v10M152 48v10h-12M20 58H8V48"/></svg>';
   }
-  var S5_ANS = { ok: ["ok", "Matches"], no: ["bad", "Doesn’t match"], cant: ["warn", "Can’t see"], rec: ["none", "Recorded"] };
+  var S5_ANS = { ok: ["ok", "Matches"], no: ["bad", "Differs"], cant: ["warn", "Can’t see"], rec: ["none", "Recorded"] };
   var S5_IC = {
     close: "m249-207-42-42 231-231-231-231 42-42 231 231 231-231 42 42-231 231 231 231-42 42-231-231-231 231Z",
     off: "m629-419-44-44q26-71-27-118t-115-24l-44-44q17-11 38-16t43-5q71 0 120.5 49.5T650-500q0 22-5.5 43.5T629-419Zm129 129-40-40q49-36 85.5-80.5T857-500q-50-111-150-175.5T490-740q-42 0-86 8t-69 19l-46-47q35-16 89.5-28T485-800q143 0 261.5 81.5T920-500q-26 64-67 117t-95 93Zm58 226L648-229q-35 14-79 21.5t-89 7.5q-146 0-265-81.5T40-500q20-52 55.5-101.5T182-696L56-822l42-43 757 757-39 44ZM223-654q-37 27-71.5 71T102-500q51 111 153.5 175.5T488-260q33 0 65-4t48-12l-64-64q-11 5-27 7.5t-30 2.5q-70 0-120-49t-50-121q0-15 2.5-30t7.5-27l-97-97Z",
@@ -3810,7 +3810,7 @@
   };
   Object.keys(S5_IC).forEach(function (k) { IC[k] = S5_IC[k]; });
 
-  function s5Fresh() { return { v: 2, more: {}, noLift: false, phase: "maker", tab: 0, ans: {}, notes: {}, photos: {}, height: "", heightEdit: false, heightErr: "", edit: "", note: null, draft: "", accepted: {}, accept: "", sending: false, reason: "", changed: false, signed: false, decision: "", choice: "", why: "", at: {}, open: "", pick: "", sample: "start" }; }
+  function s5Fresh() { return { v: 2, more: {}, noLift: false, phase: "maker", tab: 0, ans: {}, notes: {}, photos: {}, stat: {}, height: "", heightEdit: false, heightErr: "", edit: "", note: null, draft: "", accepted: {}, accept: "", sending: false, reason: "", changed: false, signed: false, decision: "", choice: "", why: "", at: {}, open: "", pick: "", sample: "start" }; }
   var s5 = s5Fresh();
   function s5Copy(c, n) { // the second module, saddle or chain is the same check with its own photo and answer
     var o = Object.create(c); o.n = c.n + " · " + S5_REP[c.rep] + " " + n;
@@ -3828,7 +3828,7 @@
     }
     return out;
   }
-  function s5In(i) { return i === 1 && s5.noLift ? [] : s5Raw(i).filter(function (c) { return !c.info && (!c.opt || s5.photos[c.id] || s5.ans[c.id]); }); }
+  function s5In(i) { return i === 1 && s5.noLift ? [] : s5Raw(i).filter(function (c) { return (!c.opt || s5.photos[c.id] || s5.ans[c.id]); }); }
   function s5All() { return [0, 1, 2, 3, 4].reduce(function (a, i) { return a.concat(s5In(i)); }, []); }
   function s5Before() { return s5Raw(0).filter(function (c) { return /^(trE|bed)/.test(c.id) && s5.photos[c.id]; }); }
   function s5Pid(c) { return c.ph ? c.id : c.pid || (c.id === "ba" ? (s5Before()[0] || { id: "bed" }).id : "height"); }
@@ -3836,14 +3836,14 @@
   function s5CanEdit() { return s5.phase === "maker" || s5.phase === "back"; }
   function s5Now() { return new Date().toLocaleString("en-IN", { day: "numeric", month: "short", year: "numeric", hour: "numeric", minute: "2-digit" }); }
   function s5Tally(list) {
-    var n = { ok: 0, rec: 0, no: 0, cant: 0, open: 0 };
-    list.forEach(function (c) { n[s5.ans[c.id] || "open"]++; });
+    var n = { ok: 0, rec: 0, no: 0, cant: 0, open: 0, gone: 0 };
+    list.forEach(function (c) { n[s5.ans[c.id] || "open"]++; if (s5.ans[c.id] === "cant" && s5.stat[c.id]) n.gone++; });
     return n;
   }
   function s5TallyText(n, total) {
     if (!total) return "Not applicable";
     if (n.open === total) return total + " to answer";
-    return [[n.ok, "match"], [n.rec, "recorded"], [n.no, n.no === 1 ? "doesn’t match" : "don’t match"], [n.cant, "can’t see"], [n.open, "open"]].filter(function (p) { return p[0]; }).map(function (p) { return p[0] + " " + p[1]; }).join(" · ");
+    return [[n.ok, "match"], [n.rec, "recorded"], [n.no, n.no === 1 ? "differs" : "differ"], [n.cant - n.gone, "can’t see"], [n.gone, "no photo"], [n.open, "open"]].filter(function (p) { return p[0]; }).map(function (p) { return p[0] + " " + p[1]; }).join(" · ");
   }
   function s5Tone(i) { var l = s5In(i), n = s5Tally(l); return !l.length || n.open === l.length ? "none" : (n.open || n.no || n.cant ? "warn" : "ok"); }
   // What the Checker still has to decide: anything the Maker could not see, or that does not match.
@@ -3854,6 +3854,7 @@
     var items = bItems(), bad = items.filter(function (i) { return i.kind === "bad"; });
     return items.length ? [bad.length ? "bad" : "warn", items.length + " open" + (bad.length ? ": " + bad[0].t.toLowerCase() : ""), !!bad.length] : ["ok", "Nothing open", false];
   }
+  function s5Word(id) { return (s5.ans[id] === "cant" && s5.stat[id]) || (S5_ANS[s5.ans[id]] || ["", "Not answered"])[1]; } // Missing and Not accessible are photo statuses in Varun's file
   function s5Leg() { var e = routeEnds(); return e.start + " to " + e.end; }
   // The document side of each check comes from the uploaded files when there are any.
   function s5Sync() {
@@ -3862,7 +3863,8 @@
     ["puller", "trailer"].forEach(function (k, i) { var e = s4.b[k]; if (anyReal()) put(i ? "plateT" : "plateP", e && e.num ? e.num : "[not added in 4B]", "Vehicles and crew (4B)"); else put(i ? "plateT" : "plateP", null); });
     ["pFront", "pRear"].forEach(function (id) { if (anyReal()) put(id, s5Check("plateP").d, "Vehicles and crew (4B)"); else put(id, null); });
     var ax = bVal("config", "Axle lines"); if (anyReal()) { put("trE", ax.v || "Axle lines not found", ax.p ? "Trailer configuration p." + ax.p : "Trailer configuration"); } else put("trE", null);
-    from("bed", "stowage", "Support under the cargo"); from("front", "lashing", "Lashing points"); from("rear", "lashing", "Lashing points"); from("stop", "lashing", "Stoppers"); from("wheel", "stowage", "Support under the cargo"); s5Check("wheel").n = s3Real("stowage") && !/saddle/i.test(s3V("stowage", "Support under the cargo").v) ? "Support under the cargo" : "Wheel seated in saddle"; from("permH", "permit", "Permitted height"); from("clearH", "survey", "Lowest clearance");
+    var lic = bOk("driver"); put("dl", lic ? lic.num || bVal("driver", "Licence number").v || "Number not read" : "Not added", "Vehicles and crew (4B)");
+    from("bed", "stowage", "Support under the cargo"); from("front", "lashing", "Lashing points"); from("rear", "lashing", "Lashing points"); from("stop", "lashing", "Stoppers"); from("wheel", "stowage", "Support under the cargo"); from("permH", "permit", "Permitted height"); from("clearH", "survey", "Lowest clearance");
     var lim = s5Limit("permH") + "|" + s5Limit("clearH");
     if (s5.lim !== lim) { s5.lim = lim; if (s5CanEdit() && Number(s5.height) > 0) s5Compare(); }
   }
@@ -3888,7 +3890,7 @@
   }
   function s5Buttons(c) {
     var cur = s5.note && s5.note.id === c.id ? "no" : s5.ans[c.id];
-    return '<div class="s5-ans" role="group" aria-label="' + escapeHtml(c.n) + '">' + [["ok", "Matches"], ["no", "Doesn’t match"], ["cant", "Can’t see"]].map(function (o) {
+    return '<div class="s5-ans" role="group" aria-label="' + escapeHtml(c.n) + '">' + [["ok", "Matches"], ["no", "Differs"], ["cant", "Can’t see"]].map(function (o) {
       return '<button type="button" class="' + o[0] + '" aria-pressed="' + (cur === o[0]) + '" data-s5-ans="' + c.id + ":" + o[0] + '">' + o[1] + '</button>';
     }).join("") + '</div>';
   }
@@ -3899,17 +3901,16 @@
   function s5Row(c) {
     var a = s5.ans[c.id], edit = s5CanEdit(), p = s5.photos[c.id], noteOpen = s5.note && s5.note.id === c.id, detail = escapeHtml(c.d || ""), hint = "", right, below = "";
     if (c.k === "cond") detail = s5.notes[c.id] ? escapeHtml(s5.notes[c.id]) : "Write what you see";
-    if (c.info) { var lic = bOk("driver"), licNo = lic ? lic.num || bVal("driver", "Licence number").v || "Number not read" : ""; return '<div class="s5-row nophoto" data-s5-row="dl"><div class="s5-t"><b>Driver licence</b><span>' + (lic ? escapeHtml(licNo) : "Not added") + '</span><small>Vehicles and crew (4B) · no new photo needed</small></div><div class="s5-r">' + (lic ? st("ok", "Added in 4B") : st("warn", "Not added in 4B")) + '</div></div>'; }
-    var bare = c.ph && !p, change = function () { return st(S5_ANS[a][0], S5_ANS[a][1]) + linkBtn("Change", 'data-s5-edit="' + c.id + '"', "Change answer for " + c.n); };
+    var bare = c.ph && !p, change = function () { return st(S5_ANS[a][0], s5Word(c.id)) + linkBtn("Change", 'data-s5-edit="' + c.id + '"', "Change answer for " + c.n); };
     if (c.look) detail = escapeHtml(c.look);
     var src = c.k === "cond" ? (a ? "Written by " + (s5Checker() ? "the Maker" : "you") : "Your words") : (c.look && c.d ? c.d + " · " : "") + c.src;
     if (!edit) {
-      right = st(S5_ANS[a][0], s5.accepted[c.id] ? S5_ANS[a][1] + " · accepted" : S5_ANS[a][1]) + (p ? "" : linkBtn("View", 'data-s5-view="' + c.id + '"', "View " + c.n));
+      right = st(a ? S5_ANS[a][0] : "none", !a && s5.stat[c.id] ? s5.stat[c.id] : s5Word(c.id) + (s5.accepted[c.id] ? " · accepted" : "")) + (p ? "" : linkBtn("View", 'data-s5-view="' + c.id + '"', "View " + c.n));
     } else if (bare && a && !noteOpen) {
-      right = st(S5_ANS[a][0], S5_ANS[a][1]) + linkBtn("Change", 'data-s5-clear="' + c.id + '"', "Change answer for " + c.n);
+      right = st(S5_ANS[a][0], s5Word(c.id)) + linkBtn("Change", 'data-s5-clear="' + c.id + '"', "Change answer for " + c.n);
       hint = "The Checker decides on this one. You can still add a photo.";
     } else if (bare && !a) {
-      right = "";
+      right = s5.stat[c.id] ? st("none", s5.stat[c.id]) + linkBtn("Change", 'data-s5-clear="' + c.id + '"', "Change photo status for " + c.n) : "";
     } else if (c.k === "read") {
       if (!a || s5.edit === c.id || noteOpen) { right = s5Buttons(c); if (c.unread && !a) hint = "We could not read this photo. Compare it yourself."; }
       else right = change();
@@ -3929,9 +3930,9 @@
     else if (c.k !== "cond" && s5.notes[c.id]) below = '<p class="s5-note"><b>' + (s5Checker() ? "Maker’s note:" : "Your note:") + '</b> ' + escapeHtml(s5.notes[c.id]) + '</p>';
     if (s5.accepted[c.id]) below += '<p class="s5-note"><b>Checker’s note:</b> ' + escapeHtml(s5.accepted[c.id]) + '</p>';
     if (c.ph) { // a tile: the photo first, then only what is needed now
-      var value = c.d && c.g !== "puller" && c.g !== "coupling" ? '<small>' + escapeHtml(c.d + " · " + c.src) + '</small>' : "", todo = edit && (!a || noteOpen || s5.edit === c.id);
-      return '<div class="s5-tile" data-s5-row="' + c.id + '">' + s5Photo(c.id, c.n) + '<div class="s5-b"><div class="s5-t"><b>' + escapeHtml(c.n) + '</b>' + (c.look && todo ? '<span>' + detail + '</span>' : "") + value + (hint ? '<em>' + hint + '</em>' : "") + '</div>' +
-        (bare && todo ? '<button type="button" class="dots" data-menu="s5:' + c.id + '" aria-haspopup="menu" aria-expanded="false" aria-label="More options for ' + escapeHtml(c.n) + '">' + icon("more") + '</button>' : "") + '</div>' +
+      var value = c.d && c.g !== "puller" && c.g !== "coupling" ? '<small>' + escapeHtml(c.d + " · " + c.src) + '</small>' : "", todo = edit && !(bare && s5.stat[c.id]) && (!a || noteOpen || s5.edit === c.id);
+      return '<div class="s5-tile" data-s5-row="' + c.id + '">' + s5Photo(c.id, c.n) + '<div class="s5-b"><div class="s5-t"><p class="s5-m"><span>' + c.ph + '</span>' + (bare && todo ? '<span>' + (c.opt ? "Conditional" : "Needed") + '</span>' : "") + '</p><b>' + escapeHtml(c.n) + '</b>' + (c.look && todo ? '<span>' + detail + '</span>' : "") + value + (hint ? '<em>' + hint + '</em>' : "") + '</div>' +
+        (bare && todo ? '<button type="button" class="dots" data-menu="s5:' + c.id + '" aria-haspopup="menu" aria-expanded="false" aria-label="Photo status: ' + escapeHtml(c.n) + '">' + icon("more") + '</button>' : "") + '</div>' +
         (right ? '<div class="s5-r">' + right + '</div>' : "") + (below ? '<div class="s5-x">' + below + '</div>' : "") + '</div>';
     }
     return '<div class="s5-row nophoto" data-s5-row="' + c.id + '"><div class="s5-t"><b>' + escapeHtml(c.n) + '</b><span>' + detail + '</span>' + (hint ? '<em>' + hint + '</em>' : "") + '<small>' + escapeHtml(src) + '</small></div><div class="s5-r">' + right + '</div>' + (below ? '<div class="s5-x">' + below + '</div>' : "") + '</div>';
@@ -3949,8 +3950,13 @@
     return html;
   }
   MENU.s5 = {
-    items: [["cant", "off", "Can’t take this photo"], ["more", "image", "View details"]],
-    cant: function (id) { s5Answer(id, "cant"); }, more: function (id) { s5View(id); }
+    title: "Photo status",
+    items: function (id) { return [["Missing", "image"], ["Not accessible", "off"]].concat(s5Check(id).opt ? [["Not applicable", "close"]] : []); },
+    pick: function (id, word) {
+      if (s5.note) { showToast("Save or cancel your open note first."); return; }
+      if (word === "Not applicable") { s5.stat[id] = word; s5Touch(id); renderStage5(); s4Focus('[data-s5-clear="' + id + '"]'); return; }
+      s5Answer(id, "cant"); s5.stat[id] = word; renderStage5(); s4Focus('[data-s5-clear="' + id + '"]');
+    }
   };
   function s5StageCard() {
     var i = s5.tab, s = S5_STAGES[i], list = s5In(i), n = s5Tally(list), tone = s5Tone(i), edit = s5CanEdit(), skip = s5.phase === "signoff" ? s5ToDecide() : [];
@@ -3966,12 +3972,12 @@
       var open = edit && (!s5.height || s5.heightEdit);
       html += '<div class="s5-height">' + s5Photo("height", "Height being measured") + '<div><label for="s5Height">Loaded height in metres</label><div class="s5-hrow">' + (open ? '<input id="s5Height" type="number" inputmode="decimal" min="0.1" max="10" step="0.01" value="' + escapeHtml(s5.height) + '" placeholder="Enter the height"' + (s5.heightErr ? ' aria-invalid="true" aria-describedby="s5HeightE"' : "") + '>' + secBtn("Use this height", 'data-s5-height="save"') + (s5.height ? linkBtn("Cancel", 'data-s5-height="cancel"') : "") : '<b>' + escapeHtml(s5.height) + (s5.height.charAt(0) === "[" ? "" : " m") + '</b>' + (edit ? secBtn("Change height", 'data-s5-height="edit"') : "")) + '</div>' + (s5.heightErr ? '<small class="s4-err" id="s5HeightE">' + s5.heightErr + '</small>' : "") + '<small>Take a photo while the height is measured.</small></div></div>';
     }
-    var skipIds = skip.map(function (c) { return c.id; }), shown = (edit ? s5Raw(i) : s5Raw(i).filter(function (c) { return c.info || list.some(function (x) { return x.id === c.id; }); })).filter(function (c) { return skipIds.indexOf(c.id) < 0; });
+    var skipIds = skip.map(function (c) { return c.id; }), shown = (edit ? s5Raw(i) : s5Raw(i).filter(function (c) { return (c.opt && s5.stat[c.id]) || list.some(function (x) { return x.id === c.id; }); })).filter(function (c) { return skipIds.indexOf(c.id) < 0; });
     return html + '<div class="s5-rows">' + s5List(shown, edit) + '</div></section>';
   }
   function s5Counts() {
     var n = s5Tally(s5All());
-    return '<div class="s4-kpis s4-counts">' + [[n.ok, "Match", "v"], [n.rec, "Recorded", ""], [n.no, "Doesn’t match", "c"], [n.cant, "Can’t see", "c"]].filter(function (c) { return c[0]; }).map(function (c) { return '<div class="' + c[2] + '"><b>' + c[0] + '</b><span>' + c[1] + '</span></div>'; }).join("") + '</div>';
+    return '<div class="s4-kpis s4-counts">' + [[n.ok, "Match", "v"], [n.rec, "Recorded", ""], [n.no, "Differs", "c"], [n.cant - n.gone, "Can’t see", "c"], [n.gone, "No photo", "c"]].filter(function (c) { return c[0]; }).map(function (c) { return '<div class="' + c[2] + '"><b>' + c[0] + '</b><span>' + c[1] + '</span></div>'; }).join("") + '</div>';
   }
   function s5Small(title, sub, inner) { return '<section class="s5-card">' + s4Sec(title, sub) + inner + '</section>'; }
 
@@ -4020,10 +4026,10 @@
     if (s5.phase === "signoff") {
       if (s5.sending) html += '<section class="s5-card">' + s4Sec("Send back to the Maker", "Say what needs to change. The Maker sees this at the top of the inspection.") + s5Form({ id: "s5Reason", key: "reason", label: "Reason", value: s5.reason, save: "Send back to Maker", saveAttr: 'data-s5-back="send"', cancelAttr: 'data-s5-back="cancel"' }) + '</section>';
       var dec = s5ToDecide();
-      if (dec.length) html += '<section class="s5-card s5-decide"><div class="s5-head"><div><h2>' + dec.length + (dec.length === 1 ? " check" : " checks") + ' to decide</h2><p>' + (dec.some(function (c) { return s5.ans[c.id] === "no"; }) ? "The Maker found a difference, or could not see something on site." : "The Maker could not see " + (dec.length === 1 ? "this" : "these") + " on site.") + '</p></div></div><div class="s5-rows">' + dec.map(function (c) {
+      if (dec.length) html += '<section class="s5-card s5-decide"><div class="s5-head"><div><h2>' + dec.length + (dec.length === 1 ? " check" : " checks") + ' to decide</h2><p>' + (dec.some(function (c) { return s5.ans[c.id] === "no"; }) ? "The Maker found a difference, or could not see something on site." : dec.every(function (c) { return s5.stat[c.id]; }) ? "The Maker has no photo for " + (dec.length === 1 ? "this." : "these.") : (dec.some(function (c) { return s5.stat[c.id]; }) ? "The Maker could not see or photograph " : "The Maker could not see ") + (dec.length === 1 ? "this" : "these") + " on site.") + '</p></div></div><div class="s5-rows">' + dec.map(function (c) {
         var a = s5.ans[c.id], on = s5.accept === c.id;
-        return '<div class="s5-row" data-s5-row="' + c.id + '">' + s5Photo(s5Pid(c), c.n) + '<div class="s5-t"><b>' + escapeHtml(c.n) + '</b><span>' + escapeHtml(c.d) + '</span><small>' + escapeHtml(c.src) + (c.ph && !s5.photos[c.id] ? " · No photo" : "") + '</small></div><div class="s5-r">' + st(S5_ANS[a][0], S5_ANS[a][1]) + (on || a === "no" ? "" : secBtn("Accept with a note", 'data-s5-accept="' + c.id + '"')) + '</div>' +
-          (s5.notes[c.id] || on || a === "no" ? '<div class="s5-x">' + (s5.notes[c.id] ? '<p class="s5-note"><b>Maker’s note:</b> ' + escapeHtml(s5.notes[c.id]) + '</p>' : "") + (a === "no" ? '<p class="s5-note">This does not match. Send it back to the Maker.</p>' : "") + (on ? s5Form({ id: "s5Acc", key: "draft", label: "Your note", value: s5.draft, ph: "Say why this is acceptable.", save: "Accept check", saveAttr: 'data-s5-acc="save"', cancelAttr: 'data-s5-acc="cancel"' }) : "") + '</div>' : "") + '</div>';
+        return '<div class="s5-row" data-s5-row="' + c.id + '">' + s5Photo(s5Pid(c), c.n) + '<div class="s5-t"><b>' + escapeHtml(c.n) + '</b><span>' + escapeHtml(c.d) + '</span><small>' + escapeHtml(c.src) + (c.ph ? " · " + (s5.photos[c.id] ? "Photo " + c.ph : "No photo") : "") + '</small></div><div class="s5-r">' + st(S5_ANS[a][0], s5Word(c.id)) + (on || a === "no" ? "" : secBtn("Accept with a note", 'data-s5-accept="' + c.id + '"')) + '</div>' +
+          (s5.notes[c.id] || on || a === "no" ? '<div class="s5-x">' + (s5.notes[c.id] ? '<p class="s5-note"><b>Maker’s note:</b> ' + escapeHtml(s5.notes[c.id]) + '</p>' : "") + (a === "no" ? '<p class="s5-note">This differs. Send it back to the Maker.</p>' : "") + (on ? s5Form({ id: "s5Acc", key: "draft", label: "Your note", value: s5.draft, ph: "Say why this is acceptable.", save: "Accept check", saveAttr: 'data-s5-acc="save"', cancelAttr: 'data-s5-acc="cancel"' }) : "") + '</div>' : "") + '</div>';
       }).join("") + '</div></section>';
     }
     if (s5.phase === "done") {
@@ -4094,7 +4100,7 @@
   function s5AddPhoto(id, value) {
     if (s5.photos[id] && s5.photos[id] !== "sample") URL.revokeObjectURL(s5.photos[id]);
     if (!s5.photos[id] && s5.ans[id] === "cant") delete s5.ans[id];
-    s5.photos[id] = value; s5Touch(id);
+    s5.photos[id] = value; delete s5.stat[id]; s5Touch(id);
     var c = s5Check(id);
     if (c && c.k === "read" && !s5.ans[id] && !c.unread) { s5.ans[id] = "ok"; showToast("Sample result. We do not read photos in this prototype."); }
   }
@@ -4108,7 +4114,7 @@
     var c = s5Check(id), pid = c ? s5Pid(c) : id, p = s5.photos[pid], a = c && s5.ans[id], edit = s5CanEdit() && !!p;
     $("#photoTitle").textContent = c ? c.n : "Height being measured";
     $("#photoBox").innerHTML = !p ? '<span class="s5-ph none">' + (c && c.g && s5CanEdit() ? s5Guide(c.g) : "") + '<b>No photo</b></span>' : (p === "sample" ? '<span class="s5-ph">' + icon("image") + '<small>Sample photo</small></span>' : '<img src="' + p + '" alt="' + escapeHtml($("#photoTitle").textContent) + '">');
-    $("#photoFacts").innerHTML = c ? '<dl>' + (c.look ? '<div><dt>Look at</dt><dd>' + escapeHtml(c.look) + '</dd></div>' : "") + (c.k === "cond" ? "" : (c.d ? '<div><dt>Document says</dt><dd>' + escapeHtml(c.d) + '</dd></div>' : "") + '<div><dt>' + (c.d ? "Source" : "Compare with") + '</dt><dd>' + escapeHtml(c.src) + '</dd></div>') + (c.ph ? '<div><dt>Photo number</dt><dd>' + c.ph + '</dd></div>' : "") + (c.k === "height" && s5.height ? '<div><dt>Loaded height</dt><dd>' + escapeHtml(s5.height) + '</dd></div>' : "") + (a ? '<div><dt>Answer</dt><dd>' + S5_ANS[a][1] + '</dd></div>' : "") + (s5.notes[id] ? '<div><dt>Note</dt><dd>' + escapeHtml(s5.notes[id]) + '</dd></div>' : "") + '</dl>' : "";
+    $("#photoFacts").innerHTML = c ? '<dl>' + (c.look ? '<div><dt>Look at</dt><dd>' + escapeHtml(c.look) + '</dd></div>' : "") + (c.k === "cond" ? "" : (c.d ? '<div><dt>Document says</dt><dd>' + escapeHtml(c.d) + '</dd></div>' : "") + '<div><dt>' + (c.d ? "Source" : "Compare with") + '</dt><dd>' + escapeHtml(c.src) + '</dd></div>') + (c.ph ? '<div><dt>Photo number</dt><dd>' + c.ph + '</dd></div>' : "") + (c.k === "height" && s5.height ? '<div><dt>Loaded height</dt><dd>' + escapeHtml(s5.height) + '</dd></div>' : "") + (a ? '<div><dt>Answer</dt><dd>' + s5Word(id) + '</dd></div>' : "") + (s5.notes[id] ? '<div><dt>Note</dt><dd>' + escapeHtml(s5.notes[id]) + '</dd></div>' : "") + '</dl>' : "";
     $("#photoReplace").hidden = $("#photoRemove").hidden = !edit;
     $("#photoDialog").dataset.id = pid; $("#photoDialog").showModal();
   }
@@ -4118,7 +4124,7 @@
     if (s5.note && s5.note.id !== id) { showToast("Save or cancel your open note first."); return; }
     if (a === "no") { s5.note = { id: id }; s5.draft = s5.notes[id] || ""; renderStage5(); s4Focus("#s5Note"); return; }
     if (id === "ba" && a === "ok" && !s5Before().length) { showToast("There is no photo from before loading to compare with. Choose Can’t see."); return; }
-    s5.note = null; s5.ans[id] = a; s5.edit = ""; delete s5.notes[id]; s5Touch(id); renderStage5();
+    s5.note = null; s5.ans[id] = a; delete s5.stat[id]; s5.edit = ""; delete s5.notes[id]; s5Touch(id); renderStage5();
     s4Focus('[data-s5-ans="' + id + ":" + a + '"]');
     s4Focus('[data-s5-edit="' + id + '"]');
     if (c.ph && !s5.photos[id]) s4Focus('[data-s5-clear="' + id + '"]');
@@ -4130,7 +4136,7 @@
     if (kind === "start") { s5Top(); return; }
     if (!s4.checked) loadStage4B("clean");
     s5.at = { sent: "[date and time]", back: "[date and time]", decided: "[date and time]" };
-    var fill = function (c) { if (c.info || c.opt || c.k === "height") return; if (c.ph) s5.photos[c.id] = "sample"; s5.ans[c.id] = "ok"; };
+    var fill = function (c) { if (c.opt || c.k === "height") return; if (c.ph) s5.photos[c.id] = "sample"; s5.ans[c.id] = "ok"; };
     s5Raw(0).forEach(fill);
     if (kind === "read") { delete s5.ans.plateT; s5Top(); return; }
     [1, 2, 3].forEach(function (i) { s5Raw(i).forEach(fill); });
@@ -4156,12 +4162,12 @@
     else if (d.s5Sample) s5Load(d.s5Sample);
     else if (d.s5Take) s5Pick(d.s5Take);
     else if (d.s5View) s5View(d.s5View);
-    else if (d.s5Clear) { delete s5.ans[d.s5Clear]; s5Touch(d.s5Clear); renderStage5(); s4Focus('[data-s5-take="' + d.s5Clear + '"]'); }
+    else if (d.s5Clear) { delete s5.ans[d.s5Clear]; delete s5.stat[d.s5Clear]; s5Touch(d.s5Clear); renderStage5(); s4Focus('[data-s5-take="' + d.s5Clear + '"]'); }
     else if (d.s5More) { s5.more[d.s5More] = (s5.more[d.s5More] || 0) + 1; s5.sample = null; renderStage5(); s4Focus('[data-s5-less="' + d.s5More + '"]'); }
     else if (d.s5Less) {
       if (s5.note) { showToast("Save or cancel your open note first."); return; }
       var rep = d.s5Less, end = "~" + (s5.more[rep] + 1), was = {};
-      S5_CHECKS.filter(function (c) { return c.rep === rep; }).forEach(function (c) { ["photos", "ans", "notes", "accepted"].forEach(function (k) { if (s5[k][c.id + end] != null) { was[k + "|" + c.id + end] = s5[k][c.id + end]; delete s5[k][c.id + end]; } }); });
+      S5_CHECKS.filter(function (c) { return c.rep === rep; }).forEach(function (c) { ["photos", "ans", "notes", "accepted", "stat"].forEach(function (k) { if (s5[k][c.id + end] != null) { was[k + "|" + c.id + end] = s5[k][c.id + end]; delete s5[k][c.id + end]; } }); });
       s5.more[rep]--; renderStage5(); showUndo("Removed " + S5_REP[rep] + " " + end.slice(1), function () { s5.more[rep]++; Object.keys(was).forEach(function (k) { var p = k.split("|"); s5[p[0]][p[1]] = was[k]; }); renderStage5(); });
     }
     else if (d.s5Ans) { x = d.s5Ans.split(":"); s5Answer(x[0], x[1]); }
