@@ -1356,7 +1356,7 @@
       var diff = r.diff == null ? '<span class="s1t-dash">—</span>' : (Math.abs(r.diff) < 0.005 ? "0" + (r.unit ? " " + r.unit : "") : escapeHtml((r.diff < 0 ? "−" : "+") + fmt(Math.abs(r.diff), 2) + (r.unit ? " " + r.unit : "")));
       var at = sourceText("pl", m.data[r.key] && m.data[r.key].page, decl.sourceRow);
       var src = !r.source ? '<span class="s1t-dash">—</span>' : (r.source === "maker" ? "Added by you" : '<button type="button" class="src-lk" data-source="pl" data-page="' + ((m.data[r.key] && m.data[r.key].page) || 1) + '" data-value="' + (r.declared == null ? "" : escapeHtml(fmt(r.declared, 2) + (r.unit ? " " + r.unit : ""))) + '" data-label="' + escapeHtml(r.label) + '" data-rownum="' + (String(decl.sourceRow || "").match(/^(?:row )?(\d+)$/) || ["", ""])[1] + '"' + sourceAria("pl", at) + '>' + escapeHtml(at) + '</button>');
-      html += '<tr><th scope="row">' + escapeHtml(r.label) + '</th><td class="num">' + (r.declared == null ? "Not stated" : escapeHtml(fmt(r.declared, 2) + (r.unit ? " " + r.unit : ""))) + '</td><td class="num">' + s1tNum(r.computed, r.unit) + '</td><td class="num' + (r.differs ? " warn" : "") + '">' + diff + '</td><td><span class="s1t-pill ' + r.kind + '">' + s1tIcon(r.kind === "ok" ? "check_circle" : (r.kind === "none" ? "info" : "error"), 16) + escapeHtml(r.result) + '</span></td><td class="s1t-src">' + src + '</td></tr>';
+      html += '<tr><th scope="row">' + escapeHtml(r.label) + '</th><td class="num">' + (r.declared == null ? "Not stated" : escapeHtml(fmt(r.declared, 2) + (r.unit ? " " + r.unit : ""))) + '</td><td class="num">' + s1tNum(r.computed, r.unit) + '</td><td class="num' + (r.differs ? " warn" : "") + '">' + diff + '</td><td><span class="s1t-pill ' + r.kind + '">' + "<i></i>" + escapeHtml(r.result) + '</span></td><td class="s1t-src">' + src + '</td></tr>';
     });
     html += '</tbody></table></div>' + totalsPanel(m) + '<p class="s1t-foot">Each value keeps its source. This compares the packing list with its own rows. Nothing here is approved yet.</p></section>';
     $("#s1Content").innerHTML = html + sampleChips("data-s1-sample", S1_SAMPLES);
@@ -1377,10 +1377,9 @@
     chev: "M480-344 240-584l43-43 197 197 197-197 43 43-240 240Z"
   };
   function icon(name, cls) { return '<svg class="ic ' + (cls || "") + '" viewBox="0 -960 960 960" aria-hidden="true"><path d="' + IC[name] + '"/></svg>'; }
-  // kind: ok, warn, bad, info, none. Status is always an icon or dot plus words.
-  function st(kind, label, quiet) {
-    var mark = kind === "ok" ? icon("check") : (kind === "warn" || kind === "bad" ? icon("warning") : "<i></i>");
-    return '<span class="st ' + kind + (quiet ? " quiet" : "") + '">' + mark + escapeHtml(label) + '</span>';
+  // kind: ok, warn, bad, info, none. Status is always a dot plus words.
+  function st(kind, label) { // the design system's Status pill: a dot plus words, always
+    return '<span class="st ' + kind + '"><i></i>' + escapeHtml(label) + '</span>';
   }
   function linkBtn(label, attrs, aria) { return '<button type="button" class="lk" ' + attrs + (aria ? ' aria-label="' + escapeHtml(aria) + '"' : "") + '>' + escapeHtml(label) + '</button>'; }
   function secBtn(label, attrs, ic) { return '<button type="button" class="btn sec b44" ' + attrs + '>' + (ic ? icon(ic) : "") + escapeHtml(label) + '</button>'; }
@@ -1398,7 +1397,7 @@
   function valRow(o) {
     return '<div class="vr s1-value-row" data-row="' + escapeHtml(o.id || "") + '"><span class="vr-n">' + escapeHtml(o.name) + '</span>' +
       '<div class="vr-v"><b class="' + (o.value ? "" : "mut") + '">' + escapeHtml(o.value || "No value") + '</b><small>' + (o.sourceHtml || escapeHtml(o.source || "")) + '</small></div>' +
-      '<div class="vr-s">' + st(o.status[0], o.status[1], o.status[0] === "ok") + '</div><div class="vr-a">' + (o.action || "") + '</div>' +
+      '<div class="vr-s">' + st(o.status[0], o.status[1]) + '</div><div class="vr-a">' + (o.action || "") + '</div>' +
       '<div class="vr-x s1-field-value">' + (o.extra || "") + '</div></div>';
   }
 
@@ -3369,7 +3368,7 @@
         { key: "vehicle", name: "Vehicle", rows: [one("Trailer", "stowage", "Trailer"), one("Trailer arrangement", "stowage", "Trailer arrangement"),
           conf ? (conf.vals && !axle.v ? ["Axle lines", "", "Not found in the trailer configuration", M] : ["Axle lines", conf.vals ? axle.v : "8 lines", conf.vals ? conf.from : "Trailer configuration (4B) · sample", P, ["b", "config"]]) : ["Axle lines", "", "Trailer configuration not added in 4B", M],
           cmp("Trailer weight", CMP.tweight, 1),
-          sad ? ["Loaded height", "", "Saddle height " + sad + " m, added by you", ["none", "Calculated later", "later"]] : ["Loaded height", "", "Needs the saddle height", M]] },
+          sad ? ["Loaded height", "", "Saddle height " + sad + " m, added by you", ["info", "Calculated later", "later"]] : ["Loaded height", "", "Needs the saddle height", M]] },
         { key: "securing", name: "Securing", rows: [one("Lashing points", "lashing", "Lashing points"), one("Stoppers", "lashing", "Stoppers"), one("Support under the cargo", "stowage", "Support under the cargo")] }
       ];
     }
@@ -3385,7 +3384,7 @@
         ["Trailer", "Goldhofer THP/SL", "Stowage plan p.2", P, ["s3", "stowage", "Trailer"]],
         conf ? (conf.vals && !axle.v ? ["Axle lines", "", "Not found in the trailer configuration", M] : ["Axle lines", conf.vals ? axle.v : "8 lines", conf.vals ? conf.from : "Trailer configuration (4B)", P, ["b", "config"]]) : ["Axle lines", "", "Trailer configuration not added in 4B", M],
         ["Trailer weight", "26 t or 26.4 t", "Stowage plan p.2 · Lashing plan p.2", W, ["s3", "stowage", "Trailer weight"]],
-        sad ? ["Loaded height", "", "Saddle height " + sad + " m, added by you", ["none", "Calculated later", "later"]] : ["Loaded height", "", "Needs the saddle height", M]] },
+        sad ? ["Loaded height", "", "Saddle height " + sad + " m, added by you", ["info", "Calculated later", "later"]] : ["Loaded height", "", "Needs the saddle height", M]] },
       { key: "securing", name: "Securing", rows: [
         ["Lashing points", "Front and rear chain points", "Lashing plan p.2", P, ["s3", "lashing", "Lashing points"]],
         ["Wheel seated in saddle", "Required", "Stowage plan p.5", P, ["s3", "stowage", "Wheel seated in saddle"]]] }
@@ -3484,8 +3483,8 @@
       (nocg ? '<section class="hold"><div>' + s4Icon("bad", 20) + '<div><b>Engineering Hold: cargo centre of gravity (CG) is missing</b><p>The OEM drawing does not mark it. The Hold is shown in Stage 5 and blocks release there. This screen never releases anything.</p></div></div>' + secBtn("Add OEM drawing", 'data-b-pick="oem"') + '</section>' : "") +
       groups.map(function (g) { return card(g.key, g.name, "", cTable(g.name, g.rows, open)); }).join("") +
       card("cg", "CG of cargo and trailer together", "On the trailer, the cargo sits higher, so the two share one balance point. We work it out from the weight and CG height of each, measured from the ground. The higher it is, the more easily the load can tip.",
-        cTable("CG of cargo and trailer together", cgIn.concat([cgRes ? ["Result", cgRes.v, cgRes.how, ["none", "Calculated"]] : ["Result", "", cgMiss ? "Worked out only when all six inputs are known" : cgIn.some(function (r) { return r[3][1] === "Conflict"; }) ? "Two documents give different values. Fix that first" : "The plan must give the trailer CG height from the ground", ["none", "Cannot assess"]]]))) +
-      card("safety", "Safety checks", "", cTable("Safety checks", [["Sideways stability", cgRes ? "The limit is not set yet" : "The CG of cargo and trailer together"], ["Forward and braking", "The lashing plan and trailer weight"], ["Hold-down", "The lashing plan"], ["Combined weight", "Cargo, trailer and puller, against the permit"], ["Width on each stretch", "Cargo width against the lanes on the route"]].map(function (c, i) { return [c[0], "", c[1], ["none", !i ? "Cannot assess" : "Calculated later"]]; }), null, ["Check", "What it needs", "State"]));
+        cTable("CG of cargo and trailer together", cgIn.concat([cgRes ? ["Result", cgRes.v, cgRes.how, ["info", "Calculated"]] : ["Result", "", cgMiss ? "Worked out only when all six inputs are known" : cgIn.some(function (r) { return r[3][1] === "Conflict"; }) ? "Two documents give different values. Fix that first" : "The plan must give the trailer CG height from the ground", ["bad", "Cannot assess"]]]))) +
+      card("safety", "Safety checks", "", cTable("Safety checks", [["Sideways stability", cgRes ? "The limit is not set yet" : "The CG of cargo and trailer together"], ["Forward and braking", "The lashing plan and trailer weight"], ["Hold-down", "The lashing plan"], ["Combined weight", "Cargo, trailer and puller, against the permit"], ["Width on each stretch", "Cargo width against the lanes on the route"]].map(function (c, i) { return [c[0], "", c[1], !i ? ["bad", "Cannot assess"] : ["info", "Calculated later"]]; }), null, ["Check", "What it needs", "State"]));
   }
 
   /* 4D: the A3 movement register (page 11). A one-time movement has one row, M1 (Varun, 24 Dec). */
