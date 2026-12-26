@@ -1916,3 +1916,12 @@ button.s5-ph:hover{box-shadow:0 0 0 2px #c3c9f7}
   .photo-dialog .ck-f{position:sticky;bottom:0;margin:auto -16px 0;padding:10px 16px 12px;background:#fff;border-top:1px solid var(--line);flex-wrap:wrap;gap:8px 12px}
   .pd-sp{display:none}#photoNext,#photoAdd{flex:1 1 100%}
 }
+
+/* Stage 5: photos are added in the large view */
+.pd-drop{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:20px;width:100%;height:min(440px,52vh);padding:20px;border:1.5px dashed #9aa3f0;border-radius:8px;background:#f7f8ff;color:var(--mut);cursor:pointer;text-align:center}
+.pd-drop:hover,.pd-drop.over{background:#eef0ff;border-color:var(--blue)}.pd-drop:focus-visible{outline:2px solid var(--blue);outline-offset:2px}.pd-drop *{pointer-events:none}
+.pd-drop .s5-guide{width:60%;height:55%}.pd-drop .ic{width:40px;height:40px}
+.pd-drop span{display:grid;gap:4px}.pd-drop b{font-size:15px;line-height:22px;font-weight:500;color:var(--blue)}.pd-drop small{font-size:13px;line-height:18px;color:var(--mut)}
+.pd-err{margin:8px 0 0;font-size:14px;line-height:20px;color:#b42318}
+@media (max-width:640px){.pd-drop{height:220px;gap:10px}}
+.pd-drop i{font-style:normal}.pd-drop .tap{display:none}@media (hover:none),(max-width:640px){.pd-drop i{display:none}.pd-drop .tap{display:inline}}

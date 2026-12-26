@@ -3967,7 +3967,8 @@
     pick: function (id, word) {
       var back = function () { s4Focus('[data-menu="s5:' + id + '"]'); };
       if (s5.note) { showToast("Save or cancel your open note first."); return; }
-      if (word === "Upload photo" || word === "Replace photo") { s5Pick(id); return; }
+      if (word === "Upload photo") { s5View(id); s5ViewFocus(); return; }
+      if (word === "Replace photo") { s5Pick(id); return; }
       if (word === "Remove photo") { s5RemovePhoto(id); back(); return; }
       if (word === "Clear status") { delete s5.ans[id]; delete s5.stat[id]; s5Touch(id); renderStage5(); back(); return; }
       if (word === "Not applicable") { delete s5.ans[id]; s5.stat[id] = word; s5Touch(id); } else { s5Answer(id, "cant"); s5.stat[id] = word; }
@@ -4139,16 +4140,16 @@
     showUndo("Photo removed.", function () { s5.photos[id] = was; if (a) s5.ans[id] = a; if (note) s5.notes[id] = note; renderStage5(); });
   }
   // The large photo view. The Maker compares and answers here, then goes to the next photo.
-  var s5v = { id: "", note: false, draft: "", auto: "" };
+  var s5v = { id: "", note: false, draft: "", auto: "", err: "" };
   function s5NextPhoto(id) { // the next empty photo in this stage, then the next one without an answer
     var c = s5Check(id); if (!c || !c.ph) return null;
     var l = s5Raw(c.s).filter(function (x) { return x.ph; }), k = l.map(function (x) { return x.id; }).indexOf(id), rest = l.slice(k + 1).concat(l.slice(0, k));
     return rest.filter(function (x) { return !x.opt && !s5.photos[x.id] && !s5.ans[x.id]; })[0] || rest.filter(function (x) { return s5.photos[x.id] && !s5.ans[x.id]; })[0] || null;
   }
   function s5Paint() {
-    var id = s5v.id, c = s5Check(id), pid = c ? s5Pid(c) : id, p = s5.photos[pid], a = c && s5.ans[id], edit = s5CanEdit(), own = edit && c && c.ph, ask = own && p && !s5.note, next = own ? s5NextPhoto(id) : null;
+    var id = s5v.id, c = s5Check(id), pid = c ? s5Pid(c) : id, p = s5.photos[pid], a = c && s5.ans[id], edit = s5CanEdit(), own = edit && (c ? c.ph : id === "height"), ask = c && own && p && !s5.note, next = own ? s5NextPhoto(id) : null;
     $("#photoTitle").textContent = c ? c.n : "Height being measured";
-    $("#photoBox").innerHTML = !p ? '<span class="s5-ph none">' + (c && c.g && edit ? s5Guide(c.g) : "") + '<b>' + (own ? "No photo yet" : "No photo") + '</b></span>' : (p === "sample" ? '<span class="s5-ph">' + icon("image") + '<small>Sample photo</small></span>' : '<img src="' + p + '" alt="' + escapeHtml($("#photoTitle").textContent) + '">');
+    $("#photoBox").innerHTML = !p ? (own ? '<button type="button" class="pd-drop" data-s5-drop aria-label="Upload photo: ' + escapeHtml($("#photoTitle").textContent) + '">' + (c && c.g ? s5Guide(c.g) : icon("cam")) + '<span><b><i>Drag and drop the photo here, or click to browse</i><i class="tap">Tap to choose a photo</i></b><small>JPG or PNG</small></span></button>' + (s5v.err ? '<p class="pd-err" role="alert">' + escapeHtml(s5v.err) + '</p>' : "") : '<span class="s5-ph none"><b>No photo</b></span>') : (p === "sample" ? '<span class="s5-ph">' + icon("image") + '<small>Sample photo</small></span>' : '<img src="' + p + '" alt="' + escapeHtml($("#photoTitle").textContent) + '">');
     var fact = function (k, v, big) { return '<div' + (/^(Source|Compare with|Photo number)$/.test(k) ? ' class="half"' : "") + '><dt>' + k + '</dt><dd' + (big ? ' class="big"' : "") + '>' + escapeHtml(v) + '</dd></div>'; };
     $("#photoFacts").innerHTML = c ? '<dl>' + (c.d ? fact("Document says", c.d, true) : "") + (c.look ? fact("Look at", c.look) : "") + (c.k === "cond" ? "" : fact(c.d ? "Source" : "Compare with", c.src)) + (c.ph ? fact("Photo number", c.ph) : "") + (c.k === "height" && s5.height ? fact("Loaded height", s5.height) : "") + (a && !ask ? fact("Answer", s5Word(id)) : "") + (s5.notes[id] && !s5v.note ? fact("Note", s5.notes[id]) : "") + '</dl>' : "";
     var cur = s5v.note ? "no" : a;
@@ -4157,11 +4158,11 @@
       (s5v.note ? '<div class="s5-form"><label for="photoNote">What did you see?</label><textarea id="photoNote" rows="3" placeholder="For example: the front left chain is loose.">' + escapeHtml(s5v.draft) + '</textarea><div class="vr-btns"><button type="button" class="btn sec b44" data-s5v="save"' + (s5v.draft.trim() ? "" : " disabled") + '>Save note</button>' + linkBtn("Cancel", 'data-s5v="cancel"') + '</div></div>' : "");
     $("#photoReplace").hidden = $("#photoRemove").hidden = !(edit && p);
     $("#photoAdd").hidden = !(own && !p);
-    var n = $("#photoNext"); n.hidden = !own; n.disabled = s5v.note; n.textContent = next ? "Next photo · " + next.ph : "Done"; n.dataset.next = next ? next.id : "";
-    n.className = "btn b44 " + (p && (a || s5.note) ? "pri" : "sec");
+    var n = $("#photoNext"); n.hidden = !own || (!c && !p); n.disabled = s5v.note; n.textContent = next ? "Next photo · " + next.ph : "Done"; n.dataset.next = next ? next.id : "";
+    n.className = "btn b44 " + (p && (a || s5.note || !c) ? "pri" : "sec");
   }
   function s5View(id) {
-    s5v = { id: id, note: false, draft: "", auto: s5v.auto };
+    s5v = { id: id, note: false, draft: "", auto: s5v.auto, err: "" };
     s5Paint(); var c = s5Check(id), box = $("#photoDialog"); box.dataset.id = c ? s5Pid(c) : id; if (!box.open) box.showModal(); box.scrollTop = 0;
   }
   function s5ViewFocus() { var n = document.querySelector("#photoAnswer [aria-pressed=true]") ? $("#photoNext") : document.querySelector("#photoAnswer button") || $("#photoAdd"); if (n && !n.hidden) n.focus(); }
@@ -4207,7 +4208,7 @@
     var d = t.dataset, x;
     if (d.s5Tab != null) { if (s5.note) { showToast("Save or cancel your open note first."); return; } s5Tab(Number(d.s5Tab)); s4Focus('[data-s5-tab="' + d.s5Tab + '"]'); }
     else if (d.s5Sample) s5Load(d.s5Sample);
-    else if (d.s5Take) s5Pick(d.s5Take);
+    else if (d.s5Take) { if (s5.note) { showToast("Save or cancel your open note first."); return; } s5View(d.s5Take); s5ViewFocus(); } // every photo is added in the large view
     else if (d.s5View) s5View(d.s5View);
     else if (d.s5More) { s5.more[d.s5More] = (s5.more[d.s5More] || 0) + 1; s5.sample = null; renderStage5(); s4Focus('[data-s5-less="' + d.s5More + '"]'); }
     else if (d.s5Less) {
@@ -4245,11 +4246,21 @@
     $("#s5Continue").disabled = !b.on; $("#s5Hint").textContent = legText(b.hint);
   });
   $("#s5Body").addEventListener("keydown", function (event) { if (event.key === "Enter" && event.target.id === "s5Height") { event.preventDefault(); s5SaveHeight(); } });
-  $("#s5File").addEventListener("change", function (event) {
-    var f = event.target.files && event.target.files[0]; if (!f || !s5.pick) return;
-    if (!/^image\//.test(f.type)) { showToast("Add a photo, for example a JPG or PNG."); return; }
+  function s5Take(f) { // a chosen or dropped photo
+    if (!f || !s5.pick) return;
+    var bad = !/^image\//.test(f.type) || /hei[cf]/i.test(f.type) ? "This file is not a JPG or PNG. Choose another photo." : "";
+    if (bad) { if ($("#photoDialog").open && !s5.photos[s5.pick]) { s5v.err = bad; s5Paint(); s5ViewFocus(); } else showToast(bad); return; }
     s5AddPhoto(s5.pick, fileUrl(f)); renderStage5();
-    if (s5Check(s5.pick)) { s5View(s5.pick); s5ViewFocus(); } else s4Focus('[data-s5-view="' + s5.pick + '"]');
+    s5View(s5.pick); s5ViewFocus();
+  }
+  $("#s5File").addEventListener("change", function (event) { s5Take(event.target.files && event.target.files[0]); });
+  $("#photoBox").addEventListener("click", function (event) { if (event.target.closest("[data-s5-drop]")) s5Pick(s5v.id); });
+  ["dragover", "dragleave", "drop"].forEach(function (name) { // drop anywhere in the pop-up while the photo is missing
+    $("#photoDialog").addEventListener(name, function (event) {
+      event.preventDefault(); var box = document.querySelector("[data-s5-drop]"); if (!box) return;
+      box.classList.toggle("over", name === "dragover");
+      if (name === "drop") { s5.pick = s5v.id; s5Take(event.dataTransfer.files[0]); }
+    });
   });
   $("#photoAnswer").addEventListener("click", function (event) {
     var t = event.target.closest("[data-s5v]"); if (!t) return;
