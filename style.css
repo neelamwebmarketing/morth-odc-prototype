@@ -1946,3 +1946,6 @@ button.s5-ph:hover{box-shadow:0 0 0 2px #c3c9f7}
 .pd-ov button:focus-visible,.pd-ans button:focus-visible,.pd-chips button:focus-visible{outline:2px solid var(--blue);outline-offset:2px}
 @media(max-width:640px){.photo-dialog .ck-h{flex-wrap:nowrap}.photo-dialog .ck-h h2{min-width:0}.pd-b .s5-ph,.pd-b img,.pd-drop{height:240px;max-height:none}.pd-drop{gap:10px;padding:14px}#photoNext{flex:1 1 100%;height:auto;min-height:44px;white-space:normal}.photo-dialog dl{grid-template-columns:1fr}}
 .pd-chips button:nth-child(3)[aria-pressed=true]{background:#eef0ff;border-color:var(--blue);color:var(--blue)}
+/* Release panel: the open items are named under their row */
+.s5-card.s5-rel .s5-open{grid-column:1/-1;margin-top:-4px}.s5-open ul{list-style:none;margin:0;padding:0;display:grid;gap:10px}.s5-open li{overflow-wrap:anywhere}
+.s5-open b{display:block;font-size:14px;line-height:20px;font-weight:500}.s5-open span{display:block;font-size:13px;line-height:19px;color:var(--mut)}.s5-open .nt{color:var(--ink)}.s5-open .lk{min-height:44px;padding:0;margin-bottom:-10px}

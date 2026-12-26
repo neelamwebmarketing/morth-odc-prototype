@@ -3637,7 +3637,7 @@
     $("#s4Sub").textContent = cfg.sub;
     document.querySelector("#stage4 .s2-track-caption").textContent = "One cargo · one permit · one journey" + (anyReal() ? "" : " · Sample data");
     $("#s4BackLabel").textContent = cfg.back;
-    $("#s4Continue").textContent = cfg.next;
+    $("#s4Continue").textContent = s4.from5 ? "Back to loading inspection" : cfg.next;
     $("#s4Hint").textContent = s4Hint();
     var cur = step === "B" ? (s4.checked ? s4.result : null) : s4[step];
     $("#s4Body").innerHTML = '<div class="s4-panel"><div class="s4-tabs-row">' + s4Tabs() + '</div>' + (step === "B" ? s4ViewB() : "") + '</div>' + (step === "A" ? s4ViewA() : step === "C" ? s4ViewC() : step === "D" ? s4ViewD() : "") +
@@ -3730,8 +3730,9 @@
       if (name === "drop" && event.dataTransfer.files[0]) { if (t.dataset.bDrop === "all" || event.dataTransfer.files.length > 1) bAddFiles(event.dataTransfer.files); else bFromFile(t.dataset.bDrop, event.dataTransfer.files[0]); }
     });
   });
-  $("#s4Back").addEventListener("click", function () { if (s4.cur === "A") setStage(3); else s4Go({ B: "A", C: "B", D: "C" }[s4.cur]); });
+  $("#s4Back").addEventListener("click", function () { s4.from5 = false; if (s4.cur === "A") setStage(3); else s4Go({ B: "A", C: "B", D: "C" }[s4.cur]); });
   $("#s4Continue").addEventListener("click", function () {
+    if (s4.from5) { s4.from5 = false; setStage(5); return; }
     if (s4.cur === "A") s4Go("B"); else if (s4.cur === "B") s4Go("C"); else if (s4.cur === "C") s4Go("D");
     else setStage(5);
   });
@@ -4000,7 +4001,10 @@
   function s5Release() {
     var hold = s5Hold(), pap = s5Papers(), ro = routeOpen(), bad = pap[2], route = s5Leg(), km = "", n;
     if (realRoute()) { var e = routeEnds(); km = s3V("survey", "Route length").v; route = rcPlace(e.start).town + " to " + rcPlace(e.end).town + (km ? " · " + km : ""); }
-    var line = function (name, tone, text) { return '<div><dt>' + name + '</dt><dd>' + st(tone, text) + '</dd></div>'; }, open = function (list, name) { return list + " open" + (list === 1 && name ? " · " + name : ""); };
+    var line = function (name, tone, text, more) { return '<div><dt>' + name + '</dt><dd>' + st(tone, text) + '</dd>' + (more || "") + '</div>'; };
+    var what = function (items, tab, act) { // names what is open, so nobody has to look for it
+      return !items.length ? "" : '<dd class="s5-open"><ul>' + items.map(function (x) { return '<li><b>' + escapeHtml(x.t) + '</b>' + (x.s ? '<span>' + escapeHtml(x.s) + '</span>' : "") + (x.key && s4.notes[x.key] ? '<span class="nt">Note: ' + escapeHtml(s4.notes[x.key]) + '</span>' : "") + '</li>'; }).join("") + '</ul>' + (s5CanEdit() ? linkBtn(act, 'data-s5-go4="' + tab + '"') : "") + '</dd>';
+    };
     n = s4.checked ? bItems().length : 0;
     var need = [s5.signed ? "" : "the Checker’s sign-off", hold ? "the Engineering Hold closed" : "", bad ? "the vehicle papers fixed" : ""].filter(Boolean);
     var box = { release: ["ok", "Released.", "The move can start after the handoff is complete."], hold: ["bad", "Kept on Hold.", "The move cannot start."], reject: ["bad", "Rejected.", "The move cannot start."] }[s5.decision] ||
@@ -4008,8 +4012,8 @@
     return '<aside class="s5-card s5-rel" aria-label="Release for {leg}"><h2>Release for {leg}</h2><p>' + escapeHtml(route) + '</p><dl>' +
       line("Inspection sign-off (Checker)", s5.signed ? "ok" : "none", s5.signed ? "Signed off" : "Waiting") +
       line("Engineering Hold · cargo CG", hold ? "bad" : "ok", hold ? "Open · blocks" : "Closed") +
-      line("Vehicle and crew papers (4B)", bad ? "bad" : pap[0], !s4.checked ? "Not checked yet" : n ? n + " open" + (bad ? " · blocks" : "") : "Nothing open") +
-      line("Route items (4A)", ro.length ? "warn" : "ok", ro.length ? open(ro.length, ro[0].short) : "Nothing open") + '</dl>' +
+      line("Vehicle and crew papers (4B)", bad ? "bad" : pap[0], !s4.checked ? "Not checked yet" : n ? n + " open" + (bad ? " · blocks" : "") : "Nothing open", what(n ? bItems().map(function (x) { return { t: x.t }; }) : [], "B", "Open 4B")) +
+      line("Route items (4A)", ro.length ? "warn" : "ok", ro.length ? ro.length + " open" : "Nothing open", s5.phase === "release" ? "" : what(ro, "A", ro.every(function (x) { return s4.notes[x.key]; }) ? "Open 4A" : "Add a note in 4A")) + '</dl>' +
       '<div class="s5-res ' + box[0] + '"><i></i><p><b>' + box[1] + '</b> ' + box[2] + '</p></div>' +
       (realRoute() ? "" : '<small>Leg 2 needs its own inspection and release, because the trailer changes at Shahapur.</small>') + '</aside>';
   }
@@ -4237,6 +4241,7 @@
       s5Top(); showToast("Sent back. You now see what the Maker sees (prototype only).");
     }
     else if (d.s5Open) { s5.open = s5.open === d.s5Open ? "" : d.s5Open; renderStage5(); s4Focus('[data-s5-open="' + d.s5Open + '"]'); }
+    else if (d.s5Go4) { if (s5.note) { showToast("Save or cancel your open note first."); return; } s4.from5 = true; s4.cur = d.s5Go4; setStage(4); window.scrollTo(0, 0); }
     else if (d.s5Open4c) { s4.cur = "C"; setStage(4); showToast("4C is the Maker’s screen. Continue through 4D to come back to the release."); }
   });
   $("#s5Body").addEventListener("input", function (event) {
