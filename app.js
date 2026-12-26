@@ -3951,9 +3951,11 @@
     return '<div class="s5-row nophoto" data-s5-row="' + c.id + '"><div class="s5-t"><b>' + escapeHtml(c.n) + '</b><span>' + detail + '</span>' + (hint ? '<em>' + hint + '</em>' : "") + (src ? '<small>' + escapeHtml(src) + '</small>' : "") + '</div><div class="s5-r">' + right + '</div>' + (below ? '<div class="s5-x">' + below + '</div>' : "") + '</div>';
   }
   function s5List(shown, edit) { // photos first, then the checks without a photo
-    var photos = shown.filter(function (c) { return c.ph; }), rows = shown.filter(function (c) { return !c.ph; }), reps = [];
+    var photos = shown.filter(function (c) { return c.ph; }), rows = shown.filter(function (c) { return !c.ph; }), reps = [], seat = -1, stop;
+    photos.forEach(function (c, i) { if (/^wheel(~|$)/.test(c.id)) seat = i; }); // the stopper is checked in the "Wheel in saddle" photo, so it sits right under it
+    if (seat > -1) { stop = rows.filter(function (c) { return c.id === "stop"; })[0]; rows = rows.filter(function (c) { return c !== stop; }); }
     photos.forEach(function (c) { if (edit && c.rep && reps.indexOf(c.rep) < 0 && (!c.opt || s5.photos[c.id])) reps.push(c.rep); });
-    var main = photos.length ? '<div class="s5-photos">' + photos.map(s5Row).join("") + '</div>' : "", list = rows.length ? '<div class="s5-list">' + rows.map(s5Row).join("") + '</div>' : "";
+    var main = photos.length ? '<div class="s5-photos">' + photos.map(function (c, i) { return s5Row(c) + (stop && i === seat ? s5Row(stop) : ""); }).join("") + '</div>' : "", list = rows.length ? '<div class="s5-list">' + rows.map(s5Row).join("") + '</div>' : "";
     var add = reps.length ? '<div class="s5-add">' + reps.map(function (k) { var more = s5.more[k] || 0; return linkBtn("Add another " + S5_REP[k], 'data-s5-more="' + k + '"') + (more ? linkBtn("Remove " + S5_REP[k] + " " + (more + 1), 'data-s5-less="' + k + '"') : ""); }).join("") + '</div>' : "";
     return shown.length && shown[0].k === "height" ? list + main + add : main + add + list;
   }
@@ -4070,13 +4072,26 @@
     if (s5.phase === "maker" && s5.tab === 4 && !n.open) html += s5Small("All five stages are answered · " + s5All().length + " checks", "", s5Counts());
     return html;
   }
+  function s5One(l) { var o = l.filter(function (c) { return !s5.ans[c.id]; }); return o.length === 1 ? o[0].id : ""; } // the only check left, so the bar can name it
+  function s5Hint(b) {
+    var c = b.one && s5Check(b.one);
+    $("#s5Hint").innerHTML = c ? "1 check needs you: " + linkBtn(c.n, 'data-s5-go="' + c.id + '"') : escapeHtml(legText(b.hint));
+  }
+  function s5Go(id) { // open the tab, bring the check into view and mark it for a moment
+    var c = s5Check(id); if (!c) return;
+    if (s5.tab !== c.s) s5Tab(c.s);
+    var row = document.querySelector('[data-s5-row="' + id + '"]'); if (!row) return;
+    var to = row.querySelector(".s5-ans button") || row.querySelector(".s5-n") || row.querySelector("button"); if (to) to.focus({ preventScroll: true });
+    row.scrollIntoView({ block: "center" }); row.classList.add("found"); setTimeout(function () { row.classList.remove("found"); }, 2000);
+  }
   function s5Bar() {
     var n = s5Tally(s5All()), i = s5.tab, busy = !!s5.note, b = { back: i ? "Back to " + S5_STAGES[i - 1].name.toLowerCase() : "Back to movement", next: "", on: true, hint: "", draft: s5CanEdit(), second: "" };
     if (s5.phase === "maker") {
       b.next = S5_STAGES[i].next;
       if (busy) { b.on = false; b.hint = "Save or cancel your note to continue."; }
       else if (i === 4) { b.on = !n.open; b.hint = !s5.height ? "Add the loaded height to finish." : (n.open ? n.open + (n.open === 1 ? " check is" : " checks are") + " not answered yet." : (n.cant + n.no ? "The Checker decides on the " + (n.cant + n.no) + (n.cant + n.no === 1 ? " open check." : " open checks.") : "The Checker looks at it next.")); }
-      else { var m = s5Tally(s5In(i)); b.hint = m.open === s5In(i).length ? "You can add these in any order." : (m.open ? m.open + (m.open === 1 ? " check needs you." : " checks need you.") : (m.cant ? "You can continue. The Checker sees what you could not see." : "You can continue.")); }
+      else { var m = s5Tally(s5In(i)); b.hint = m.open === s5In(i).length ? "You can add these in any order." : (m.open ? m.open + (m.open === 1 ? " check needs you." : " checks need you.") : (m.cant ? "You can continue. The Checker sees what you could not see." : "You can continue.")); if (m.open === 1) b.one = s5One(s5In(i)); }
+      if (i === 4 && !busy && s5.height && n.open === 1) b.one = s5One(s5All());
     } else if (s5.phase === "back") {
       b.next = "Send to Checker again"; b.on = s5.changed && !n.open && !busy;
       b.hint = busy ? "Save or cancel your note to continue." : (n.open ? n.open + (n.open === 1 ? " check is" : " checks are") + " not answered yet." : (s5.changed ? "Ready to send again." : "Fix what the Checker asked for."));
@@ -4110,7 +4125,7 @@
     $("#s5Body").innerHTML = legText((rel ? "" : s5Tabs()) + '<div class="s5-cols"><div class="s5-main">' + s5Main() + '</div>' + s5Release() + '</div>' +
       (s5.phase === "sent" ? '<div class="s4-sample"><span>Prototype only:</span><button type="button" data-s5-sample="open">Open as the Checker</button></div>' : "") +
       sampleChips("data-s5-sample", S5_SAMPLES.filter(function (k) { return !s3Real("oem") || (k[0] === "hold" ? s5Hold() : ((k[0] !== "decide" && k[0] !== "done") || !s5Hold())); }), s5.sample) + '<p class="s4-foot">' + (anyReal() ? "Planning values come from your files. Vehicle numbers read from photos and all sample states are samples." : "Values and results are samples.") + ' Your photos stay in this browser. We do not read them in this prototype, and Vahan is not connected.</p>');
-    $("#s5BackLabel").textContent = b.back; $("#s5Hint").textContent = legText(b.hint); $("#s5Draft").hidden = !b.draft;
+    $("#s5BackLabel").textContent = b.back; s5Hint(b); $("#s5Draft").hidden = !b.draft;
     $("#s5Second").hidden = !b.second; $("#s5Second").textContent = b.second || "Send back";
     $("#s5Continue").hidden = !b.next; $("#s5Continue").textContent = legText(b.next); $("#s5Continue").disabled = !b.on;
     s5User();
@@ -4243,7 +4258,7 @@
     if (event.target.id === "s5NoLift") { s5.noLift = event.target.checked; s5.note = null; s5.sample = null; if (s5.phase === "back") s5.changed = true; renderStage5(); s4Focus("#s5NoLift"); return; }
     if (event.target.name !== "s5Choice") return;
     s5.choice = event.target.value; s5.sample = null; var b = s5Bar();
-    $("#s5Continue").disabled = !b.on; $("#s5Hint").textContent = legText(b.hint);
+    $("#s5Continue").disabled = !b.on; s5Hint(b);
   });
   $("#s5Body").addEventListener("keydown", function (event) { if (event.key === "Enter" && event.target.id === "s5Height") { event.preventDefault(); s5SaveHeight(); } });
   function s5Take(f) { // a chosen or dropped photo
@@ -4262,6 +4277,7 @@
       if (name === "drop") { s5.pick = s5v.id; s5Take(event.dataTransfer.files[0]); }
     });
   });
+  $("#s5Hint").addEventListener("click", function (event) { var t = event.target.closest("[data-s5-go]"); if (t) s5Go(t.dataset.s5Go); });
   $("#photoAnswer").addEventListener("click", function (event) {
     var t = event.target.closest("[data-s5v]"); if (!t) return;
     var k = t.dataset.s5v, id = s5v.id;

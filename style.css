@@ -1925,3 +1925,8 @@ button.s5-ph:hover{box-shadow:0 0 0 2px #c3c9f7}
 .pd-err{margin:8px 0 0;font-size:14px;line-height:20px;color:#b42318}
 @media (max-width:640px){.pd-drop{height:220px;gap:10px}}
 .pd-drop i{font-style:normal}.pd-drop .tap{display:none}@media (hover:none),(max-width:640px){.pd-drop i{display:none}.pd-drop .tap{display:inline}}
+/* The stopper check sits under the photo it uses; the bottom bar names the last open check */
+.s5-photos .s5-row.nophoto{padding:16px 12px 16px 92px}.s5-prow.cur+.s5-row{border-top-color:transparent}
+.s2n-hint .lk{display:inline;min-height:0;padding:12px 0;margin:-12px 0;font-size:inherit;line-height:inherit;text-align:inherit}
+.found{background:#eef0ff!important;border-radius:8px;transition:background .3s}
+@media(max-width:760px){.s5-photos .s5-row.nophoto{padding:12px 0 16px 76px;gap:8px 0}}
