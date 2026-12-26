@@ -1616,6 +1616,14 @@
     return docRow(o);
   }
   function s1Panel(title, sub, inner) { return '<section class="s2n-card val-card"><h2>' + escapeHtml(title) + '</h2><p class="s2n-desc">' + escapeHtml(sub) + '</p>' + inner + '</section>'; }
+  // Stage 1 brief, section 7: Item, Value, Source, Status. The last column holds the Edit link.
+  function s1Table(name, rows) {
+    var head = ["Item", "Value", "Source", "Status"].map(function (h) { return '<span role="columnheader">' + h + '</span>'; }).join("") + '<span role="columnheader" aria-label="Edit"></span>';
+    return '<div class="vals tb" role="table" aria-label="' + name + '"><div class="tb-h" role="row">' + head + '</div>' + rows.map(function (h) {
+      return h.replace('<div class="vr ', '<div role="row" class="vr ').replace('<span class="vr-n">', '<span role="rowheader" class="vr-n">').replace('<div class="vr-v"><b ', '<div class="vr-v" role="presentation"><b role="cell" ').replace("</b><small>", '</b><small role="cell">')
+        .replace('<small role="cell">Added by you</small>', '<small role="cell"><span aria-label="No document">\u2014</span></small>').replace('<div class="vr-s">', '<div role="cell" class="vr-s">').replace('<div class="vr-a">', '<div role="cell" class="vr-a">');
+    }).join("") + '</div>';
+  }
   function s1Wait(b, p) { return '<div class="val-wait"><b>' + escapeHtml(b) + '</b><p>' + escapeHtml(p) + '</p></div>'; }
   var S1_SAMPLES = [["ok", "Both read"], ["check", "Values to check"], ["differs", "A total differs"], ["over", "Net above gross"]];
 
@@ -1636,12 +1644,12 @@
       // Until both files are added there is nothing to show, so only the two document rows appear.
       var added = (s1Has("inv") ? 1 : 0) + (s1Has("pl") ? 1 : 0), waiting = !read && added < 2 && DOCS.inv.status !== "reading" && DOCS.pl.status !== "reading" && DOCS.pl.status !== "workbook";
       var isum = "Who is trading, on what terms, and what the cargo is worth.", psum = "How many pieces, how big each one is, and how heavy.";
-      if (isRead(DOCS.inv)) { var ir = invoiceRows(); toCheck += openCount(ir); left = '<div class="vals">' + ir.join("") + '</div>'; }
+      if (isRead(DOCS.inv)) { var ir = invoiceRows(); toCheck += openCount(ir); left = s1Table("From the invoice", ir); }
       else left = DOCS.inv.status === "reading" ? s1Wait("Reading the invoice", "The values show here when it is read.") : (DOCS.inv.status === "error" ? s1Wait("The invoice could not be read", "Replace the file to see its values here.") : s1Wait("No invoice added", "Seller, buyer, Incoterm, cargo, HSN code and cargo value show here when you add it."));
-      if (isRead(DOCS.pl)) { var pr = packingRows(); toCheck += openCount(pr); right = '<div class="vals">' + pr.join("") + '</div>'; }
+      if (isRead(DOCS.pl)) { var pr = packingRows(); toCheck += openCount(pr); right = s1Table("From the packing list", pr); }
       else right = DOCS.pl.status === "reading" ? s1Wait("Reading the packing list", "Packages, sizes and weights show here when it is read.") : (DOCS.pl.status === "workbook" ? s1Wait("Pick a worksheet first", "Packages, sizes and weights show here after you pick the sheet.") : (DOCS.pl.status === "error" ? s1Wait("The packing list could not be read", "Replace the file to see its values here.") : s1Wait("No packing list added", "Packages, sizes and weights show here when you add it.")));
       html = '<section class="s2n-card doc-card"><div class="doc-h"><div><h2>Documents</h2><p class="s2n-desc">The invoice gives trade details and value. The packing list gives size and weight.</p></div><span>' + (waiting ? added + " of 2 added" : read + " of 2 read") + (toCheck ? " · " + toCheck + " to check" : "") + '</span></div><div class="drs">' + s1DocRow("inv") + s1DocRow("pl") + '</div></section>' +
-        (waiting ? "" : '<div class="val-grid">' + s1Panel("From the invoice", isum, left) + s1Panel("From the packing list", psum, right) + '</div>');
+        (waiting ? "" : '<div class="val-grid one">' + s1Panel("From the invoice", isum, left) + s1Panel("From the packing list", psum, right) + '</div>');
       if (isRead(DOCS.pl) && !(DOCS.pl.data.packages || []).length && (DOCS.pl.data.cargoLines || []).length) {
         html += '<section class="s2n-card"><h2>Cargo lines from the packing list</h2><p class="s2n-desc">This PDF groups packages by cargo line. Each group stays as one line.</p>' + renderCargoLines(DOCS.pl.data.cargoLines) + '</section>';
       }

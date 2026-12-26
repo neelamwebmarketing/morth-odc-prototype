@@ -2011,3 +2011,24 @@ button.s5-ph:hover{box-shadow:0 0 0 2px #c3c9f7}
 @media(max-width:760px){.stage-view .s2n-bar .btn,#stage1 .s2n-bar .btn{line-height:20px}}
 .agree{line-height:20px}
 .s5-card .ops{margin-top:12px}.s5-card .op{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px 16px;align-items:center;padding:12px 0;border-top:1px solid var(--line)}.s5-card .op-t b,.s5-card .op-t span{display:block}.s5-card .op-t span{color:var(--mut)}.s5-card .op-x{grid-column:1/-1}
+/* Stage 1 tables with vertical lines */
+.val-grid.one{grid-template-columns:minmax(0,1fr)}
+.val-grid.one .val-card{padding-bottom:24px}
+.tb-h{display:none}
+@media(min-width:761px){
+.s2n-card>.s2n-desc+.vals.tb{margin-top:12px}
+.vals.tb{border:1px solid var(--line);border-radius:8px;overflow:hidden}
+.tb-h,.vals.tb .vr.s1-value-row{display:grid;grid-template-columns:190px minmax(0,1fr) 200px 160px 72px;gap:0;padding:0;min-height:0;align-items:stretch}
+.tb-h{background:#f4f6f9}.tb-h>span{padding:8px 12px;font-size:13px;line-height:18px;font-weight:600;color:var(--mut)}
+.vals.tb .vr.s1-value-row{border-top:1px solid var(--line)}
+.vals.tb .vr-v{display:contents}
+.vals.tb .vr>.vr-n,.vals.tb .vr-v>b,.vals.tb .vr-v>small,.vals.tb .vr>.vr-s,.vals.tb .vr>.vr-a{display:flex;align-items:center;min-width:0;min-height:44px;padding:8px 12px;font-size:13px;line-height:18px;overflow-wrap:anywhere}
+.vals.tb .vr>.vr-n{font-weight:500;color:var(--ink)}.vals.tb .vr-v>b{font-weight:400}.vals.tb .vr-v>small{color:var(--mut)}
+.vals.tb .vr>.vr-a{justify-content:center;padding:0}.vals.tb .vr-a .lk{padding:0;min-height:44px;width:100%;justify-content:center;font-size:13px;line-height:18px}
+.vals.tb .src-lk{font-size:13px;line-height:18px;color:var(--blue)}
+.tb-h>span+span,.vals.tb .vr-v>b,.vals.tb .vr-v>small,.vals.tb .vr>.vr-s,.vals.tb .vr>.vr-a{border-left:1px solid var(--line)}
+.vals.tb .vr .vr-x.s1-field-value{grid-column:1/-1;justify-self:stretch;width:auto;max-width:none}.vals.tb .vr .vr-x.s1-field-value:not(:empty){padding:12px;border-top:1px solid var(--line)}
+}
+@media(min-width:761px) and (max-width:1100px){.tb-h,.vals.tb .vr.s1-value-row{grid-template-columns:150px minmax(0,1fr) 110px 140px 60px}}
+@media(max-width:760px){.vals.tb small:has(>[aria-label="No document"]){display:none}}
+.vals.tb .s1-inline-edit{max-width:480px}
